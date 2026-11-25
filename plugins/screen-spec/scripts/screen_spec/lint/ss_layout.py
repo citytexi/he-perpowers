@@ -5,7 +5,7 @@ from collections import defaultdict
 from .. import compat
 from ..compat import ERROR, WARNING
 from . import screens
-from .core import REGISTRY_FILE, Issue
+from .core import REGISTRY_FILE, Issue, guarded
 
 CFG = compat.CONFIG_FILE
 REG = REGISTRY_FILE
@@ -20,10 +20,10 @@ def _issue(rule, level, path, message):
 def check(ctx):
     if ctx.file_scan_error:
         yield _issue("SS-01", WARNING, ".", f"git ls-files 실패로 파일 시스템 전체를 검사했다: {ctx.file_scan_error}")
-    yield from _config(ctx)
+    yield from guarded(ctx, __name__, CFG, lambda: _config(ctx))
     yield from _layout(ctx)
     yield from _folders(ctx)
-    yield from _registry(ctx)
+    yield from guarded(ctx, __name__, REG, lambda: _registry(ctx))
 
 
 def _config(ctx):
@@ -98,7 +98,7 @@ def _folders(ctx):
     names = defaultdict(list)
     for sf in folders:
         by_id[sf.screen_id].append(sf)
-        yield from _folder(ctx, sf, prefixes)
+        yield from guarded(ctx, __name__, sf.rel, lambda: _folder(ctx, sf, prefixes))
     for rel in ctx.files:
         if rel.startswith("raw/"):
             names[ctx.nfc(rel.rsplit("/", 1)[-1])].append(rel)

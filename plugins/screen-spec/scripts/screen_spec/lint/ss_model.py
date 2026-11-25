@@ -5,7 +5,7 @@ from collections import Counter
 from .. import compat
 from ..compat import ERROR, WARNING
 from . import screens
-from .core import Issue
+from .core import Issue, guarded
 
 RESERVED = {"entry", "next", "screen", "external", "back", "y", "n", "yes", "no", "on", "off",
             "true", "false", "null"}
@@ -46,14 +46,18 @@ def check(ctx):
             rel = sf.versions[v].get("model")
             if rel is None:
                 continue
-            model = load_model(ctx, rel)
-            if model is None:
-                err = ctx.cache["models"][rel][1]
-                yield _issue("SS-09", ERROR, rel, f"화면 모델을 읽을 수 없다: {err}")
-                continue
-            yield from _fields(ctx, sf, v, rel, model)
-            yield from _ids(rel, model)
-            yield from _targets(ctx, rel, model, registry, planned)
+            yield from guarded(ctx, __name__, rel, lambda: _model(ctx, sf, v, rel, registry, planned))
+
+
+def _model(ctx, sf, v, rel, registry, planned):
+    model = load_model(ctx, rel)
+    if model is None:
+        err = ctx.cache["models"][rel][1]
+        yield _issue("SS-09", ERROR, rel, f"화면 모델을 읽을 수 없다: {err}")
+        return
+    yield from _fields(ctx, sf, v, rel, model)
+    yield from _ids(rel, model)
+    yield from _targets(ctx, rel, model, registry, planned)
 
 
 def _fields(ctx, sf, v, rel, model):

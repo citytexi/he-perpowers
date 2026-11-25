@@ -5,7 +5,7 @@ from collections import Counter
 
 from ..compat import ERROR
 from . import screens
-from .core import Issue
+from .core import Issue, guarded
 from .specdoc import FRONT_KEYS, HEADERS, SECTIONS, STATE_LABELS, first_table, load_doc
 from .ss_model import KINDS, load_model
 
@@ -21,14 +21,18 @@ def check(ctx):
             rel = sf.versions[v].get("md")
             if rel is None:
                 continue
-            doc = load_doc(ctx, rel)
-            if doc is None:
-                err = ctx.cache["docs"][rel][1]
-                yield Issue("SS-11", ERROR, rel, f"기획 문서를 읽을 수 없다: {err}")
-                continue
-            model_rel = sf.versions[v].get("model")
-            model = load_model(ctx, model_rel) if model_rel else None
-            yield from _issues(ctx, sf, v, rel, doc, model)
+            yield from guarded(ctx, __name__, rel, lambda: _doc(ctx, sf, v, rel))
+
+
+def _doc(ctx, sf, v, rel):
+    doc = load_doc(ctx, rel)
+    if doc is None:
+        err = ctx.cache["docs"][rel][1]
+        yield Issue("SS-11", ERROR, rel, f"기획 문서를 읽을 수 없다: {err}")
+        return
+    model_rel = sf.versions[v].get("model")
+    model = load_model(ctx, model_rel) if model_rel else None
+    yield from _issues(ctx, sf, v, rel, doc, model)
 
 
 def _issues(ctx, sf, v, rel, doc, model):

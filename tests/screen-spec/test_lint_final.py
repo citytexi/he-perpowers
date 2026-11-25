@@ -47,8 +47,8 @@ class CrashTest(Base):
                 root, sha = lintcase.make_repo(d, dict([replace(MODEL, "    kind: offline", f"    kind: {kind}")]))
                 code, got = lintcase.lint(root, sha)
                 self.assertEqual(code, 1)
-                self.assertEqual(only(got, "SS-10", "SS-ERR")[("SS-10", ERR, MODEL)], 1)
-                self.assertFalse(only(got, "SS-ERR"))
+                self.assertEqual(only(got, "SS-10", "LINT-ERR")[("SS-10", ERR, MODEL)], 1)
+                self.assertFalse(only(got, "LINT-ERR"))
 
 
 class GuardTest(Base):
@@ -61,7 +61,7 @@ class GuardTest(Base):
 
         with mock.patch.object(lintpkg, "RULES", [boom, lintpkg.ss_layout.check]):
             issues = lintpkg.run(root, None)
-        errs = [i for i in issues if i.rule == "SS-ERR"]
+        errs = [i for i in issues if i.rule == "LINT-ERR"]
         self.assertEqual(len(errs), 1)
         self.assertEqual((errs[0].level, errs[0].path), (ERR, "."))
         self.assertIn("ValueError: 첫 줄", errs[0].message)

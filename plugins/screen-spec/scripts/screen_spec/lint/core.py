@@ -1,5 +1,6 @@
 """lint 공통부: 위반 표현, 검사 대상 파일 수집, 규칙이 공유하는 컨텍스트."""
 import os
+import re
 import subprocess
 import unicodedata
 from dataclasses import dataclass, field
@@ -26,8 +27,38 @@ def sort_key(i):
     return (i.path, i.rule, i.message)
 
 
+_ESCAPES = {"\\": "\\\\", "\t": "\\t", "\n": "\\n", "\r": "\\r"}
+_CONTROL = re.compile("[\\\\\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def _escape(text):
+    """역슬래시, 제어 문자(C0·DEL·C1), 줄·문단 구분 문자(U+2028·U+2029)를 이스케이프한다. 한 줄이 언제나 탭으로 나뉜 4칸이 되게 한다."""
+    def sub(m):
+        c = m.group()
+        return _ESCAPES.get(c) or ("\\x%02x" % ord(c) if ord(c) < 0x100 else "\\u%04x" % ord(c))
+    return _CONTROL.sub(sub, str(text))
+
+
 def format_issue(i):
-    return f"{i.rule}\t{i.level}\t{i.path}\t{i.message}"
+    return f"{i.rule}\t{i.level}\t{_escape(i.path)}\t{_escape(i.message)}"
+
+
+INTERNAL = "LINT-ERR"
+
+
+def internal_error(module, path, exc):
+    """규칙 코드의 예기치 않은 예외를 위반 한 줄로 바꾼다. 저장소 규칙 위반이 아니라 플러그인 버그다."""
+    first = (str(exc).splitlines() or [""])[0]
+    return Issue(INTERNAL, compat.ERROR, path,
+                 f"검사 중 내부 오류({module}): {type(exc).__name__}: {first}. 플러그인 저장소에 이슈를 연다")
+
+
+def guarded(ctx, module, rel, fn):
+    """fn()이 내는 위반 목록. 예외가 나면 그 파일(rel)의 LINT-ERR 한 줄로 바꾸고 다른 파일 검사는 계속한다."""
+    try:
+        return list(fn())
+    except Exception as exc:  # noqa: BLE001 - 파일 하나의 검사 버그가 나머지 파일을 막지 않게 한다
+        return [internal_error(module.rsplit(".", 1)[-1], rel, exc)]
 
 
 def _one_line(text):

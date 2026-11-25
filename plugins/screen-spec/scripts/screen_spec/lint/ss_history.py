@@ -3,7 +3,7 @@ import re
 
 from ..compat import ERROR
 from . import screens
-from .core import Issue
+from .core import Issue, guarded
 from .specdoc import HEADERS, first_table, load_doc
 from .ss_model import load_model
 
@@ -21,14 +21,18 @@ def check(ctx):
             rel = sf.versions[v].get("md")
             if rel is None:
                 continue
-            doc = load_doc(ctx, rel)
-            if doc is None:
-                continue
-            seen = set()
-            for rule, msg in _issues(ctx, sf, v, doc):
-                if (rule, msg) not in seen:
-                    seen.add((rule, msg))
-                    yield Issue(rule, ERROR, rel, msg)
+            yield from guarded(ctx, __name__, rel, lambda: _doc(ctx, sf, v, rel))
+
+
+def _doc(ctx, sf, v, rel):
+    doc = load_doc(ctx, rel)
+    if doc is None:
+        return
+    seen = set()
+    for rule, msg in _issues(ctx, sf, v, doc):
+        if (rule, msg) not in seen:
+            seen.add((rule, msg))
+            yield Issue(rule, ERROR, rel, msg)
 
 
 def _rows(ctx, doc):
