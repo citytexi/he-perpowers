@@ -189,6 +189,10 @@ claude plugin update screen-spec@he-perpowers
     fetch-depth: 0
 ```
 
+- `actions/checkout` 기본값(`fetch-depth: 1`)은 얕은 clone이다. 이때 SS-16은 오류를 낸다.
+- SS-16의 커밋 범위 검사는 `pull_request` 검사에서 뜻이 있다. 기준 브랜치 자체에 `push`할 때는 HEAD가 기준과 같아 커밋 범위를 생략한다.
+- `actions/checkout`은 `origin/HEAD`를 만들지 않는다. 설정에 `lint.base_ref`(예: `origin/develop`)를 꼭 적거나 `--base`를 준다.
+
 ## Obsidian
 
 위키를 Obsidian으로 열 때:

@@ -362,6 +362,7 @@ next:
 - `--root`는 git 저장소의 하위 폴더여도 된다. 이때 SS-16은 그 폴더의 `raw/`만 보고, 경로는 `--root` 기준으로 적는다.
 - 규칙 하나가 예기치 않게 실패하면 `SS-ERR\t오류\t.\t검사 중 내부 오류(<모듈>): <예외>: <첫 줄>…` 한 줄을 내고 나머지 검사를 계속한다. 이 줄은 플러그인 버그이므로 저장소 규칙 위반이 아니다.
 - 검사 대상 파일은 git이 보는 파일(추적 파일과, 무시되지 않은 추적 전 파일)이다. 이름이 `.`으로 시작하는 파일은 건너뛴다.
+- `git ls-files`가 실패하면 파일 시스템 전체를 검사하고 `SS-01\t경고\t.\tgit ls-files 실패로 파일 시스템 전체를 검사했다: <이유>`를 낸다. SS-16은 그대로 검사한다.
 - 이름 비교는 NFC 정규화 뒤에 한다(§0).
 - 출력은 위반 한 건에 한 줄이다: `<SS-ID>\t<오류|경고>\t<저장소 루트 기준 경로>\t<메시지>`. 경로, 그다음 SS-ID 순으로 정렬한다. 테스트는 SS-ID와 경로만 비교한다.
 - 오류가 하나라도 있으면 종료 코드 1이다. 경고는 종료 코드에 영향을 주지 않는다. 표에 "경고"라고 적지 않은 검사는 모두 오류다.
@@ -399,18 +400,24 @@ next:
 
 - 비교 기준은 `--base` 인자, 없으면 설정의 `lint.base_ref`다.
 - 검사 범위는 세 가지다.
-  - 커밋: `git -c core.quotePath=false diff --name-status --diff-filter=a <merge-base>..HEAD -- ':(top)raw/'`
-  - 인덱스: `git -c core.quotePath=false diff --cached --name-status --diff-filter=a -- ':(top)raw/'`
-  - 작업 트리: `git -c core.quotePath=false diff --name-status --diff-filter=a -- ':(top)raw/'`
-- `--diff-filter=a`는 추가(A)를 뺀 모든 변경이다. 결과가 하나라도 있으면 위반이다.
+  - 커밋: `git log --full-history --reverse --root -c -M -z --name-status --format=%H <merge-base>..HEAD -- ':(top)raw/'`
+  - 인덱스: `git diff --cached -z --name-status --diff-filter=a -- ':(top)raw/'`
+  - 작업 트리: `git diff -z --name-status --diff-filter=a -- ':(top)raw/'`
+- 추가(A)와 복사(C)를 뺀 모든 변경이 위반이다. 결과가 하나라도 있으면 위반이다.
 - 커밋 범위는 브랜치의 커밋을 하나씩 검사한다. 한 브랜치에서 파일을 추가한 뒤 다음 커밋에서 고치면 전체 diff에는 추가로만 보이기 때문이다.
+- 병합 커밋은 모든 부모와 다른 경로만 본다(`-c`, combined diff). 기준 브랜치를 병합해 들어온 변경은 이 브랜치의 위반이 아니다.
+- `-z`로 읽으므로 경로는 따옴표 없이 그대로 적는다.
+- git은 `GIT_DIR`, `GIT_WORK_TREE`, `GIT_PREFIX`, `GIT_COMMON_DIR`을 뺀 환경에서 `-C <--root>`로 실행한다. 훅이 이 변수를 내보내도 `--root`가 하위 폴더인지 바르게 안다.
 - 상황별 동작:
 
 | 상황 | 동작 |
 |---|---|
+| git 실행 파일이 없음 | 경고, SS-16 생략 |
 | git 저장소가 아님 | 경고, SS-16 생략 |
+| `--root`의 최상위 기준 위치(`rev-parse --show-prefix`)를 구할 수 없음 | 경고, SS-16 생략 |
+| 얕은 저장소(기준 ref 유무와 무관) | 오류, 커밋 범위만 생략. CI는 `fetch-depth: 0`으로 받는다(#5) |
 | 기준 ref가 없음 | 경고, 커밋 범위만 생략 |
-| merge-base를 구할 수 없음(얕은 clone) | 오류. CI는 `fetch-depth: 0`으로 받는다(#5) |
+| merge-base를 구할 수 없음 | 오류, 커밋 범위만 생략 |
 | HEAD가 기준과 같음 | 커밋 범위는 `@{upstream}..HEAD`. upstream도 없으면 경고, 커밋 범위만 생략 |
 
 ### 검사하지 않는 규칙
@@ -437,6 +444,6 @@ next:
 
 ### #6이 만들 fixture
 
-예시(`examples/`)를 복사한 정상 트리를 기준으로, 위반을 하나만 심은 사례를 SS-ID마다 하나 이상 만든다. 기대 출력은 (SS-ID, 경로)로 적는다. SS-16은 임시 git 저장소를 만드는 스크립트로 만든다(수정, 삭제, 이름 변경, 심볼릭 링크로 타입 변경, 추가만 함, 커밋 안 된 수정, stage만 한 수정, 기준 ref 없음, 얕은 clone, 하위 폴더에서 실행).
+예시(`examples/`)를 복사한 정상 트리를 기준으로, 위반을 하나만 심은 사례를 SS-ID마다 하나 이상 만든다. 기대 출력은 (SS-ID, 경로)로 적는다. SS-16은 임시 git 저장소를 만드는 스크립트로 만든다(수정, 삭제, 이름 변경, 심볼릭 링크로 타입 변경, 추가만 함, 커밋 안 된 수정, stage만 한 수정, 기준 ref 없음, 얕은 clone, 하위 폴더에서 실행, 기준 브랜치 병합, 따옴표·탭이 든 경로, 훅 환경 변수).
 
 예시 자체의 기대 출력: 오류 0, 경고 2(SS-20: `A-002`, `H-001`은 등록만 되고 아직 기획하지 않았다).
