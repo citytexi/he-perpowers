@@ -40,9 +40,9 @@ class Base(unittest.TestCase):
 
 class CrashTest(Base):
     def test_non_scalar_kind(self):
-        for kind in ("[offline]", "{a: 1}"):
+        for n, kind in enumerate(("[offline]", "{a: 1}")):
             with self.subTest(kind=kind):
-                d = self.dir / ("k" + str(abs(hash(kind))))
+                d = self.dir / f"k{n}"
                 d.mkdir()
                 root, sha = lintcase.make_repo(d, dict([replace(MODEL, "    kind: offline", f"    kind: {kind}")]))
                 code, got = lintcase.lint(root, sha)

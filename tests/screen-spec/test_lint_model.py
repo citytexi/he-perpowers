@@ -66,10 +66,6 @@ class ModelTest(unittest.TestCase):
         if any(k[1] == ERR for k in expected):
             self.assertEqual(code, 1)
 
-    def test_full_output_of_example(self):
-        root, sha = lintcase.make_repo(self.dir)
-        self.assertEqual(lintcase.lint(root, sha), (0, BASE_OUT))
-
     def test_unreadable(self):
         self.check({MODEL: "a: [\n"}, [("SS-09", ERR, MODEL)])
 

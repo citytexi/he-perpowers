@@ -1,4 +1,5 @@
 """SS-11·SS-12·SS-17·SS-18(기획 문서) 사례 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k doc"""
+import datetime
 import sys
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
 from lintcase import BASE_OUT, EXAMPLE, only, replace  # noqa: E402
@@ -59,9 +61,6 @@ class DocTest(unittest.TestCase):
         self.assertEqual(lintcase.lint(root, sha), (0, BASE_OUT))
 
     # --- SS-11
-    def test_example_clean(self):
-        self.full({})
-
     def test_key_missing(self):
         self.check(md_edit("app: sample\n", ""), one("SS-11"))
 
@@ -72,6 +71,9 @@ class DocTest(unittest.TestCase):
         self.check(md_edit("date: 2026-11-25", "date: 2026/11/25"), one("SS-11"))
 
     def test_date_object_ok(self):
+        # 예시의 date: 는 따옴표 없는 YAML 날짜라 datetime.date로 읽히고, 그대로 통과한다
+        from screen_spec.lint import specdoc
+        self.assertIsInstance(specdoc.parse(TEXT).frontmatter["date"], datetime.date)
         self.full({})
 
     def test_date_string_ok(self):
@@ -139,6 +141,20 @@ class DocTest(unittest.TestCase):
         both = {MD: TEXT.replace(na, na.replace("| | |\n", "| 없음 | |\n"))
                          .replace(tbd, tbd.replace("| | |\n", "| | 없음 |\n"))}
         self.check(both, Counter({("SS-17", ERR, MD): 2}))
+
+    def test_na_row_with_empty_content(self):
+        row = line_of("| 권한 거부 |")
+        self.check(md_edit(row, "| 권한 거부 | 해당 없음 | | | |\n"), one("SS-17"))
+
+    def test_state_id_not_in_model(self):
+        # 기타 행의 상태 ID가 모델에 없다. 다른 위반은 없다
+        row = line_of("| 권한 거부 |")
+        self.check(md_edit(row, row + "| 기타 | ghost | 모델에 없는 상태 | | |\n"), one("SS-17"))
+
+    def test_extra_row_must_be_custom_label(self):
+        # 기본 세트 8행 뒤에 기타가 아닌 라벨의 행이 온다
+        row = line_of("| 권한 거부 |")
+        self.check(md_edit(row, row + "| 빈 | 해당 없음 | 또 다른 빈 상태 | | |\n"), one("SS-17"))
 
     def test_tbd_without_section(self):
         self.check(md_edit(TEXT[TEXT.index("## 미확정 사항"):],

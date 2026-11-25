@@ -191,6 +191,37 @@ class LintGitTest(unittest.TestCase):
         self.commit3()
         self.check(self.c1, hit(ERR, MD), 1)
 
+    def test_changes_outside_raw_are_ignored(self):
+        (self.root / "README.md").write_text("a\n", encoding="utf-8")
+        (self.root / "other.txt").write_text("b\n", encoding="utf-8")
+        self.commit3()
+        (self.root / "README.md").write_text("a2\n", encoding="utf-8")
+        self.commit3()
+        (self.root / "other.txt").unlink()
+        self.commit3()
+        (self.root / "README.md").write_text("a3\n", encoding="utf-8")  # 작업 트리 변경
+        git(self.root, "add", "README.md")
+        (self.root / "README.md").write_text("a4\n", encoding="utf-8")  # 인덱스와 작업 트리 모두
+        self.check(self.c1, NONE, 0)
+
+    def test_message_kinds(self):
+        def kinds(base):
+            return ss16_lines(run_lint(["--root", str(self.root), "--base", base]).stdout)
+
+        git(self.root, "mv", MD, D + "x.md")
+        self.commit3()
+        (level, path, msg), = kinds(self.c1)
+        self.assertEqual((level, path), (ERR, MD))
+        self.assertIn("이름 변경", msg)
+        self.assertNotIn("삭제", msg)
+        git(self.root, "reset", "-q", "--hard", self.c2)
+        (self.root / MD).unlink()
+        os.symlink("elsewhere", self.root / MD)
+        self.commit3()
+        (level, path, msg), = kinds(self.c1)
+        self.assertEqual((level, path), (ERR, MD))
+        self.assertIn("타입 변경", msg)
+
     def special_names(self, subdir=None):
         quote, tab, back = D + 'a"b.md', D + "t\tb.md", D + "b\\c.md"
         tmp = self.tmp / ("sp-" + (subdir or "top"))

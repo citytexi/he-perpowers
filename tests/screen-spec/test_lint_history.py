@@ -82,6 +82,18 @@ class HistoryTest(unittest.TestCase):
         n = md_of("v0.0.2")
         self.check(bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=[("첫 승인본", "처음")]), one("SS-13", n))
 
+    def test_rows_out_of_order(self):
+        # v0.0.3 문서의 이력에 행은 모두 있는데 v0.0.2와 v0.0.3 행의 순서가 바뀌었다
+        base = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
+        edits = bump("v0.0.3", row("v0.0.3", "없음"), base=base)
+        n = md_of("v0.0.3")
+        lines = edits[n].split("\n")
+        a = next(i for i, l in enumerate(lines) if l.startswith("| v0.0.2 |"))
+        self.assertTrue(lines[a + 1].startswith("| v0.0.3 |"))
+        lines[a], lines[a + 1] = lines[a + 1], lines[a]
+        edits[n] = "\n".join(lines)
+        self.check(edits, one("SS-13", n))
+
     def test_format(self):
         n = md_of("v0.0.2")
         self.check(bump("v0.0.2", row("v0.0.2", "+Help")), one("SS-13", n))
@@ -125,6 +137,29 @@ class HistoryTest(unittest.TestCase):
     def test_missing_id(self):
         n = md_of("v0.1.0")
         self.check(self.minor("~logo"), one("SS-15", n))
+
+    def test_tilde_on_unknown_id(self):
+        # ghost는 부모에도 지금도 없다. 행에 ~ghost만 더하고 모델은 안 바꾼 패치 올림
+        n = md_of("v0.0.2")
+        self.check(bump("v0.0.2", row("v0.0.2", "~ghost"), doc_sub=NOTE), one("SS-15", n))
+
+    def test_removed_id_missing_from_row(self):
+        # 마이너 올림에서 retry-button이 사라졌는데 행이 다른 변경(~logo)이나 다른 ID만 적는다
+        n = md_of("v0.1.0")
+        model_sub = [("  - id: retry-button\n    type: button\n    description: 토큰·버전 확인 다시 시도. 안내 문구 아래\n", "")]
+        doc_sub = [("| retry-button | 토큰·버전 확인 다시 시도. `check-failed`, `offline`에서만 보인다 |\n", "")]
+        for ids in ("~logo", "+help-link"):
+            with self.subTest(ids=ids):
+                sub = self.dir / ids.strip("~+")
+                sub.mkdir()
+                root, sha = lintcase.make_repo(sub, bump("v0.1.0", row("v0.1.0", ids),
+                                                         model_sub=model_sub, doc_sub=doc_sub))
+                code, got = lintcase.lint(root, sha)
+                got = only(got, *RULES)
+                # 삭제 누락은 항상 나온다. ~logo는 logo가 안 바뀌었으니 ~logo 자체도 어긋나지 않는다(양쪽에 있음)
+                want = Counter({("SS-15", ERR, n): 1}) if ids == "~logo" else Counter({("SS-15", ERR, n): 2})
+                self.assertEqual(got, want)
+                self.assertEqual(code, 1)
 
     def test_wrong_plus(self):
         n = md_of("v0.0.2")

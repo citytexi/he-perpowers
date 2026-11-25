@@ -61,13 +61,15 @@ class LintCoreTest(unittest.TestCase):
         self.assertIsNotNone(ctx.registry_error)
         self.assertIn("n.bin", ctx.files)
 
-    def test_cli_exit_codes(self):
-        code, out = lintcase.lint(self.dir, None)  # 빈 폴더. lint가 정상 종료하고 줄이 4칸 형식이면 된다
-        self.assertIn(code, (0, 1))
-        res = subprocess.run(lintcase.CLI + ["lint", "--root", str(self.dir)], capture_output=True, text=True)
+    def test_cli_empty_folder_exits_1_with_ss00(self):
+        res = subprocess.run(lintcase.CLI + ["lint", "--root", str(self.dir)], capture_output=True,
+                             text=True, encoding="utf-8", check=False)
         self.assertEqual(res.stderr, "")
-        for line in res.stdout.splitlines():
-            self.assertEqual(len(line.split("\t")), 4)
+        self.assertEqual(res.returncode, 1)
+        lines = [l.split("\t") for l in res.stdout.splitlines()]
+        self.assertTrue(lines)
+        self.assertTrue(all(len(f) == 4 for f in lines), lines)
+        self.assertIn(("SS-00", "오류", "screen-spec.config.yaml"), [tuple(f[:3]) for f in lines])
 
     def test_helpers(self):
         rel, text = lintcase.replace(MD, "A-001", "A-009", count=2)

@@ -55,9 +55,6 @@ class LayoutTest(unittest.TestCase):
         if any(k[1] == ERR for k in expected):
             self.assertEqual(code, 1)
 
-    def test_clean_example(self):
-        self.check({}, [])
-
     def test_config_missing(self):
         self.check({CFG: None}, [("SS-00", ERR, CFG)])
 
@@ -100,6 +97,18 @@ class LayoutTest(unittest.TestCase):
         edits = {}
         move(edits, MD, new)
         self.check(edits, [("SS-03", ERR, new), ("SS-06", ERR, MODEL)])
+
+    def test_filename_wrong_id_name_or_extension(self):
+        # 폴더 A-001_스플래시에 형식은 맞지만 ID·이름·확장자가 폴더와 다른 파일을 하나씩 더한다
+        for n, name in enumerate(("A-002-스플래시-기획-v0.0.1.md", "A-001-시작-기획-v0.0.1.md",
+                                  "A-001-스플래시-기획-v0.0.1.txt")):
+            with self.subTest(name=name):
+                sub = self.dir / f"c{n}"
+                sub.mkdir()
+                root, sha = lintcase.make_repo(sub, {D + name: "x"})
+                code, got = lintcase.lint(root, sha)
+                self.assertEqual(only(got, *RULES), Counter([("SS-03", ERR, D + name)]))
+                self.assertEqual(code, 1)
 
     def test_name_format(self):
         edits = rename_folder("A-001_스플래시--화면", "A-001-스플래시--화면")
