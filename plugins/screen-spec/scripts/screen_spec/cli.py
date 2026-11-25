@@ -5,7 +5,7 @@
                    [--impl-path <폴더>]... [--dry-run]
   screen-spec sync [--root .] [--dry-run] [--force]
   screen-spec check [--root .]
-  screen-spec lint [--root .] [--base <ref>]
+  screen-spec lint [--root .] [--base <ref>] [--notes]
   screen-spec version
 """
 import argparse
@@ -59,6 +59,7 @@ def main(argv=None):
     p_lint = sub.add_parser("lint", help="저장 규칙을 검사한다")
     p_lint.add_argument("--root")
     p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 없으면 설정의 lint.base_ref, 그것도 없으면 origin/HEAD")
+    p_lint.add_argument("--notes", action="store_true", help="참고 수준(종료 코드에 세지 않음)도 출력한다")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -116,7 +117,7 @@ def main(argv=None):
             print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
-        issues = lint.run(root, args.base)
+        issues = lint.run(root, args.base, args.notes)
         for issue in issues:
             print(lint.format_issue(issue))
         return 1 if any(i.level == compat.ERROR for i in issues) else 0

@@ -27,7 +27,14 @@ class ExampleLint(unittest.TestCase):
     def test_example_lint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, first = lintcase.make_repo(tmp)
-            self.assertEqual(lintcase.lint(root, first), (0, BASE_OUT))
+            self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
+
+    def test_example_lint_notes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, first = lintcase.make_repo(tmp)
+            code, out = lintcase.lint(root, first, rules=None, notes=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(out - Counter({k: v for k, v in out.items() if k[1] == "참고"}), BASE_OUT)
 
     def test_draft_left(self):
         code, out = run({D + RAW_NAME: "x"})

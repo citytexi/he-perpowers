@@ -76,6 +76,15 @@ class GenerateTest(unittest.TestCase):
     def test_retired(self):
         self.assertEqual(wikigen.retired(), [])
 
+    def test_template_has_no_sensitive_pattern(self):
+        from screen_spec.lint import wiki
+        for flags in ((False, False), (True, False), (False, True), (True, True)):
+            for paths in ((), ("docs/", "src/a/")):
+                s = wikigen.WikiSettings(paths, *flags)
+                for key, data in wikigen.generate(s).items():
+                    with self.subTest(settings=s, file=key):
+                        self.assertEqual(wiki.sensitive_hits(data.decode("utf-8")), [])
+
 
 RULES_HEADINGS = ["디렉터리 구조", "공통 규칙", "근거 우선순위", "판본 상태 작업", "페이지 생성 기준", "파일명",
                   "ingest", "query", "lint", "페이지 템플릿 공통 규약", "open-questions", "이미지", "확장성 경로",
