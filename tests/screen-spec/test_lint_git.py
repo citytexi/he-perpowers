@@ -205,7 +205,9 @@ class LintGitTest(unittest.TestCase):
         (root / back).write_text("b2\n", encoding="utf-8")
         res = run_lint(["--root", str(root), "--base", c1])
         got = [(lv, path) for lv, path, _ in ss16_lines(res.stdout)]
-        self.assertEqual(got, sorted([(ERR, quote), (ERR, tab), (ERR, back)]))
+        # 출력은 경로의 탭과 역슬래시를 이스케이프한다(storage-rules §9 실행)
+        esc_tab, esc_back = D + "t\\tb.md", D + "b\\\\c.md"
+        self.assertEqual(got, sorted([(ERR, quote), (ERR, esc_tab), (ERR, esc_back)]))
 
     def test_special_names_unquoted(self):
         self.special_names()
