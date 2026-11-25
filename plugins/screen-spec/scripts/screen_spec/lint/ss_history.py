@@ -50,8 +50,56 @@ def _rows(ctx, doc):
     return [tuple(ctx.nfc(c) for c in (r + [""] * width)[:width]) for r in rows], None
 
 
+def _row_labels(ctx, sf, v):
+    """v 문서 개정 이력 행의 버전 문자열 목록. 읽을 수 없으면 None. 결과는 ctx.cache에 둔다."""
+    cache = ctx.cache.setdefault("history_labels", {})
+    key = (sf.rel, v)
+    if key not in cache:
+        rel = sf.versions[v].get("md")
+        doc = load_doc(ctx, rel) if rel else None
+        rows = _rows(ctx, doc)[0] if doc is not None else None
+        cache[key] = [r[0] for r in rows] if rows else None
+    return cache[key]
+
+
+def parent_of(ctx, sf, v):
+    """v의 부모: v의 개정 이력 행에 있는 더 작은 버전 중 가장 큰 것. 행을 읽을 수 없거나 없으면 폴더에서 v보다 작은 가장 큰 버전."""
+    labels = _row_labels(ctx, sf, v)
+    if labels:
+        listed = [x for x in sf.versions if x < v and screens.version_label(x) in labels]
+        if listed:
+            return max(listed)
+    return sf.parent(v)
+
+
+def diverged(ctx, sf, w):
+    """w의 개정 이력에 없는, w보다 작은 다른 갈래 버전 집합.
+
+    같은 부모에서 갈라진 버전은 부모가 w의 행에 있다(또는 그 부모가 이미 다른 갈래다).
+    나중에 머지한 쪽(작은 버전)이 위반이므로 w에서는 빠져도 된다(storage-rules §5).
+    """
+    labels = _row_labels(ctx, sf, w)
+    out = set()
+    if labels is None:
+        return out
+    for v in sf.sorted_versions():
+        if v >= w:
+            break
+        if screens.version_label(v) in labels:
+            continue
+        p = parent_of(ctx, sf, v)
+        if p is not None and (screens.version_label(p) in labels or p in out):
+            out.add(v)
+    return out
+
+
 def _issues(ctx, sf, v, doc):
-    parent = sf.parent(v)
+    parent = parent_of(ctx, sf, v)
+    label = screens.version_label(v)
+    for w in sf.sorted_versions():
+        if w > v and v in diverged(ctx, sf, w):
+            yield "SS-13", (f"{label}는 더 큰 버전 {screens.version_label(w)}의 개정 이력에 없다. "
+                            "최신 버전을 부모로 다시 만든다")
     model_rel = sf.versions[v].get("model")
     model = load_model(ctx, model_rel) if model_rel else None
     pmodel = pdoc = None
@@ -72,9 +120,17 @@ def _issues(ctx, sf, v, doc):
             yield from _changes(claims, model, pmodel)
 
 
+def _value(cell):
+    """백틱 안 바뀐 ID 값. 형식이 틀리면 None."""
+    m = _TICKS.fullmatch(cell)
+    value = m.group(1) if m else None
+    return value if value is not None and _CHANGED.fullmatch(value) else None
+
+
 def _history(ctx, sf, v, parent, rows, pdoc):
     """SS-13. 마지막 행의 바뀐 ID 주장(집합 목록, `최초`면 None)을 돌려준다."""
-    want = [screens.version_label(x) for x in sf.sorted_versions() if x <= v]
+    skip = diverged(ctx, sf, v)
+    want = [screens.version_label(x) for x in sf.sorted_versions() if x <= v and x not in skip]
     got = [r[0] for r in rows]
     versions_ok = got == want
     if not versions_ok:
@@ -85,16 +141,22 @@ def _history(ctx, sf, v, parent, rows, pdoc):
             yield "SS-13", f"{TITLE}의 앞 행이 부모 {screens.version_label(parent)} 문서의 행과 다르다"
     if not rows:
         return None
+    for n, r in enumerate(rows[:-1]):
+        value = _value(r[3])
+        if value is None:
+            yield "SS-13", f"{r[0]} 행의 바뀐 ID {r[3]!r}가 형식에 맞지 않는다(백틱 안 `최초`·`없음`·`+~-ID` 목록)"
+        elif n == 0 and value != FIRST:
+            yield "SS-13", f"첫 행 {r[0]}의 바뀐 ID는 `{FIRST}`여야 한다"
+        elif n > 0 and value == FIRST:
+            yield "SS-13", f"`{FIRST}`는 첫 행에만 쓴다"
     cell = rows[-1][3]
-    m = _TICKS.fullmatch(cell)
-    value = m.group(1) if m else None
-    if value is None or not _CHANGED.fullmatch(value):
+    value = _value(cell)
+    if value is None:
         yield "SS-13", f"마지막 행의 바뀐 ID {cell!r}가 형식에 맞지 않는다(백틱 안 `최초`·`없음`·`+~-ID` 목록)"
         return None
     if parent is None:
         if value != FIRST:
             yield "SS-13", f"첫 버전의 바뀐 ID는 `{FIRST}`여야 한다"
-            return None
         return None
     if value == FIRST:
         yield "SS-13", f"`{FIRST}`는 첫 행에만 쓴다"
