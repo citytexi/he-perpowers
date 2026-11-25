@@ -8,10 +8,9 @@
 import os
 import re
 import subprocess
-import unicodedata
 from pathlib import Path
 
-from . import compat, yamlio
+from . import compat, wikigen, yamlio
 
 TEMPLATES = compat.PLUGIN_ROOT / "templates" / "target"
 REGISTRY_FILE = "screen-ids.yaml"
@@ -67,20 +66,10 @@ def validate(app, prefixes, base_ref):
 
 def normalize_impl_paths(paths):
     """impl_paths 값을 NFC, 앞 `./`·`/` 없음, 끝 `/` 하나로 맞추고 중복을 없애 정렬한다."""
-    out = set()
-    for raw in paths:
-        s = unicodedata.normalize("NFC", raw)
-        if any(ord(c) < 32 or ord(c) == 127 for c in s):
-            raise InitError(f"impl_path {raw!r}에 제어 문자가 있다")
-        if not s.strip() or s != s.strip():
-            raise InitError(f"impl_path {raw!r}는 비었거나 앞뒤에 공백이 있다")
-        while s.startswith("./"):
-            s = s[2:]
-        parts = [x for x in s.split("/") if x]
-        if not parts or any(x in (".", "..") for x in parts):
-            raise InitError(f"impl_path {raw!r}는 저장소 안의 폴더 경로가 아니다(빈 값, `.`, `..` 조각은 쓰지 않는다)")
-        out.add("/".join(parts) + "/")
-    return sorted(out)
+    try:
+        return wikigen.normalize_impl_paths(paths)
+    except wikigen.WikiSettingsError as exc:
+        raise InitError(str(exc)) from None
 
 
 def config_text(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths):
