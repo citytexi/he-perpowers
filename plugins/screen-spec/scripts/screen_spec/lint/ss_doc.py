@@ -136,7 +136,7 @@ def _states(doc, model, bad):
     states = [s for s in model.get("states", []) if isinstance(s, dict)] \
         if isinstance(model.get("states"), list) else []
     kind_of = {s["id"]: s.get("kind") for s in states if isinstance(s.get("id"), str)}
-    kinds = set(kind_of.values())
+    kinds = {k for k in kind_of.values() if isinstance(k, str)}
     labels = [r[0] for r in rows]
     want = [STATE_LABELS[k] for k in BASE_KINDS]
     if labels[:len(want)] != want or any(l != STATE_LABELS["custom"] for l in labels[len(want):]):

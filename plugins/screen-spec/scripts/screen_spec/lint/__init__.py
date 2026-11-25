@@ -1,4 +1,5 @@
 """`screen-spec lint`: 저장소 규칙(SS-00..SS-21) 검사. 규칙은 RULES에 등록한다."""
+from .. import compat
 from . import core
 from .core import Context, Issue, build_context, format_issue, sort_key  # noqa: F401
 
@@ -19,5 +20,12 @@ def run(root, base=None):
     ctx = build_context(root, base)
     issues = []
     for rule in RULES:
-        issues.extend(rule(ctx))
+        try:
+            issues.extend(rule(ctx))
+        except Exception as exc:  # noqa: BLE001 - 규칙 하나의 버그가 나머지 검사를 막지 않게 한다
+            name = getattr(rule, "__module__", "").rsplit(".", 1)[-1] or "rule"
+            first = (str(exc).splitlines() or [""])[0]
+            issues.append(Issue("SS-ERR", compat.ERROR, ".",
+                                f"검사 중 내부 오류({name}): {type(exc).__name__}: {first}. "
+                                "플러그인 저장소에 이슈를 연다"))
     return sorted(issues, key=sort_key)

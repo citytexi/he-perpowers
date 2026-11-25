@@ -28,6 +28,9 @@ def _config(ctx):
     if ctx.config is None:
         yield _issue("SS-00", ERROR, CFG, ctx.config_error or "설정 파일을 읽을 수 없다")
         return
+    for level, _, msg in compat.check_config(ctx.root):
+        if msg.startswith("config_version"):
+            yield _issue("SS-00", level, CFG, msg)
     apps = ctx.config.get("apps")
     if not isinstance(apps, dict) or not apps:
         yield _issue("SS-00", ERROR, CFG, "apps가 앱 이름을 키로 하는 매핑이 아니다")
@@ -59,10 +62,11 @@ def _config(ctx):
         for app in used:
             yield _issue("SS-00", ERROR, REG, f"등록부의 앱 {app}이 설정 apps에 없다")
     build = ctx.config.get("build")
-    if isinstance(build, dict) and build.get("commit") is False and ctx.is_git:
+    commit = build.get("commit") if isinstance(build, dict) else None
+    if commit is not True and ctx.is_git:
         res = ctx.git("check-ignore", "-q", "--no-index", "build/screens/x")
         if res.returncode == 1:
-            yield _issue("SS-00", WARNING, CFG, "build.commit이 false인데 build/screens/가 .gitignore에 없다")
+            yield _issue("SS-00", WARNING, CFG, "build.commit이 true가 아닌데(없으면 false) build/screens/가 .gitignore에 없다")
 
 
 def _layout(ctx):

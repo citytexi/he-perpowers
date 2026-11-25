@@ -47,7 +47,7 @@ class Context:
         return unicodedata.normalize("NFC", s)
 
     def read_text(self, rel):
-        return (self.root / rel).read_text(encoding="utf-8")
+        return (self.root / rel).read_bytes().decode("utf-8-sig")
 
     def load_yaml(self, rel):
         """(값, 오류 한 줄). 읽기에 실패하면 값은 None이다."""

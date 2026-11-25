@@ -108,11 +108,13 @@ class LintGitTest(unittest.TestCase):
         self.assertEqual(code, 1)
 
     def test_subfolder_run(self):
+        self.append()
+        self.commit3()
         res = subprocess.run(CLI + ["lint", "--base", self.c1], cwd=self.root / D,
                              capture_output=True, text=True, encoding="utf-8", check=False)
         self.assertEqual(res.stderr, "")
         lines = [ln for ln in res.stdout.splitlines() if ln.split("\t")[0] == RULE]
-        self.assertEqual(lines, [])
+        self.assertEqual(lines, [f"{RULE}\t{ERR}\t{MD}\traw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다"])
 
     def test_not_git(self):
         root = self.tmp / "plain"

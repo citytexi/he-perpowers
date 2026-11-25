@@ -4,7 +4,6 @@ from .core import Issue
 
 RULE = "SS-16"
 RAW = "raw/"
-SPEC = ":(top)raw/"
 DEFAULT_BASE = "origin/HEAD"
 _NO_QUOTE = ("-c", "core.quotePath=false")
 _KINDS = {"M": "수정", "D": "삭제", "R": "이름 변경", "T": "타입 변경"}
@@ -27,6 +26,17 @@ def base_ref(ctx):
     return ref if isinstance(ref, str) and ref else DEFAULT_BASE
 
 
+def _spec(ctx):
+    """raw/ 경로 지정자. --root가 git 최상위 아래 폴더면 그 접두사를 붙인다."""
+    prefix = ctx.git("rev-parse", "--show-prefix").stdout.strip()
+    return f":(top){prefix}{RAW}", prefix
+
+
+def _reason(res):
+    first = (res.stderr.strip().splitlines() or [""])[0]
+    return f"종료 코드 {res.returncode}" + (f", {first}" if first else "")
+
+
 def _commit_of(ctx, ref):
     res = ctx.git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     out = res.stdout.strip()
@@ -43,16 +53,23 @@ def _parse(stdout):
     return found
 
 
-def _commit_changes(ctx, sha):
-    parents = ctx.git("rev-list", "--parents", "-n", "1", sha).stdout.split()
+def _commit_changes(ctx, sha, spec, issues):
+    res = ctx.git("rev-list", "--parents", "-n", "1", sha)
+    if res.returncode != 0:
+        issues.append(_warn(f"커밋 {sha[:7]}의 부모를 구하지 못해({_reason(res)}) 그 커밋 검사를 생략한다"))
+        return []
+    parents = res.stdout.split()
     if len(parents) > 1:
         args = [f"{sha}^", sha]
         extra = []
     else:
         args, extra = [sha], ["--root"]
     res = ctx.git(*_NO_QUOTE, "diff-tree", "-r", "--no-commit-id", "--name-status",
-                  "--diff-filter=a", "-M", *extra, *args, "--", SPEC)
-    return _parse(res.stdout) if res.returncode == 0 else []
+                  "--diff-filter=a", "-M", *extra, *args, "--", spec)
+    if res.returncode != 0:
+        issues.append(_warn(f"커밋 {sha[:7]}의 변경을 읽지 못해({_reason(res)}) 그 커밋 검사를 생략한다"))
+        return []
+    return _parse(res.stdout)
 
 
 def _range_start(ctx, base_sha, ref, issues):
@@ -78,9 +95,12 @@ def check(ctx):
         return [_warn("git 저장소가 아니어서 raw/ 변경 검사를 생략한다")]
     issues = []
     hits = {}  # 경로 -> 메시지. 처음 찾은 곳만 남긴다
+    spec, prefix = _spec(ctx)
 
     def add(changes, where):
         for kind, path in changes:
+            if prefix and path.startswith(prefix):
+                path = path[len(prefix):]
             hits.setdefault(path, f"raw/의 기존 파일이 {where}에서 {kind}되었다")
 
     ref = base_ref(ctx)
@@ -91,11 +111,15 @@ def check(ctx):
         start = _range_start(ctx, base_sha, ref, issues)
         if start is not None:
             res = ctx.git("rev-list", "--reverse", f"{start}..HEAD")
-            for sha in res.stdout.split():
-                add(_commit_changes(ctx, sha), f"커밋 {sha[:7]}")
+            if res.returncode != 0:
+                issues.append(_warn(f"커밋 범위 {start}..HEAD를 읽지 못해({_reason(res)}) 커밋 범위 검사를 생략한다"))
+            for sha in res.stdout.split() if res.returncode == 0 else []:
+                add(_commit_changes(ctx, sha, spec, issues), f"커밋 {sha[:7]}")
     for args, where in ((("diff", "--cached"), "인덱스"), (("diff",), "작업 트리")):
-        res = ctx.git(*_NO_QUOTE, *args, "--name-status", "--diff-filter=a", "--", SPEC)
+        res = ctx.git(*_NO_QUOTE, *args, "--name-status", "--diff-filter=a", "--", spec)
         if res.returncode == 0:
             add(_parse(res.stdout), where)
+        else:
+            issues.append(_warn(f"{where} 변경을 읽지 못해({_reason(res)}) {where} 검사를 생략한다"))
     issues.extend(Issue(RULE, compat.ERROR, path, msg) for path, msg in hits.items())
     return issues
