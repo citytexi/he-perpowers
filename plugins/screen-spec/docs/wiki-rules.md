@@ -50,9 +50,7 @@ wiki/
 
 3. **의존 방향** (설정 `wiki.impl_paths`가 있을 때): 원칙은 [wiki-conventions.md](wiki-conventions.md) §6.
    - 콘텐츠 페이지(`sources/`, `concepts/`, `entities/`, `overview.md`, `open-questions.md`)에서 `impl_paths` 아래 문서를 링크하지 않는다. 위키 링크와 마크다운 링크 모두다.
-   - `wiki/index.md`의 허브 포인터 하나만 예외다(사람 탐색용).
-   - 구현과의 상충이나 교차 기록은 링크가 아니라 구현 위치와 심볼 데이터로 적는다.
-     맞음: "구현의 `SplashRetryPolicy`는 재시도 3회". 틀림: `[[app/docs/splash]]`.
+   - 예외(index 허브 포인터)와 구현과의 상충을 적는 방식은 [wiki-conventions.md](wiki-conventions.md) §6을 따른다. 링크를 지우고 그 방식으로 다시 쓴다.
    - lint WK-04가 이 방향을 검사한다. `impl_paths`가 비어 있으면 이 규칙은 적용하지 않는다.
 
 4. **프론트매터**: 생성 파일, 템플릿, `log.md`를 뺀 모든 위키 페이지에 둔다.
@@ -85,8 +83,7 @@ wiki/
 
 ## 근거 우선순위
 
-모든 작업에 공통이다. 순서와 이유는 [wiki-conventions.md](wiki-conventions.md) §1. 그 순서대로 읽는다.
-`index.md` → `concepts/`, `entities/` → `open-questions.md`(필수) → 필요하면 `sources/` → 원문 인용이 필요하면 `raw/`.
+모든 작업에 공통이다. [wiki-conventions.md](wiki-conventions.md) §1의 읽는 순서대로 읽는다. `open-questions.md`는 건너뛰지 않는다.
 
 - 금지: 근거를 `sources/`로 한정하거나 `sources/`를 `concepts/`보다 앞에 두는 것. 종합한 결과를 버리고 매번 원본 조각에서 다시 끌어내는 방식이고, 이 위키가 피하려는 것이다.
 - 대체된 판본(`🔁`)과 ⚠️가 붙은 조항은 현행 근거로 쓰지 않는다([wiki-conventions.md](wiki-conventions.md) §2, §4).
@@ -183,8 +180,7 @@ ingest는 **분석 → 생성** 2단계다. 읽자마자 파일을 쓰지 않는
 
 1. **index 읽기**: `wiki/index.md`로 관련 페이지와 소스마다의 현행·대체 표기를 파악한다.
 2. **관련 페이지 읽기**: [근거 우선순위](#근거-우선순위) 순서대로 읽는다. `open-questions.md`는 반드시 읽는다.
-   - 현행 판정은 부정 매칭이다. `status: current`가 아니면 현행 근거가 아니다([wiki-conventions.md](wiki-conventions.md) §2).
-   - 미결 판정도 부정 매칭이다. `해소됨`으로 시작하지 않는 항목은 모두 미결이다([wiki-conventions.md](wiki-conventions.md) §3).
+   - 현행 판정은 [wiki-conventions.md](wiki-conventions.md) §2, 미결 판정은 §3의 부정 매칭을 따른다. 문자열 하나를 찾아 판정하지 않는다.
    - 대체된 판본은 "당시에는 이랬다"를 말할 때만 인용한다.
 3. **출력 형식 고르기**: 일반 분석은 마크다운 본문, 항목 비교는 표, 발표용은 Marp 슬라이드(프론트매터 `marp: true`), 데이터 시각화는 matplotlib 코드 블록.
 4. **답하기**: 읽은 내용을 종합하고 출처 링크를 단다. 미결이 걸린 결론은 조건부라고 밝힌다.
@@ -270,7 +266,7 @@ ingest는 **분석 → 생성** 2단계다. 읽자마자 파일을 쓰지 않는
 - **해소 메모**: (해소됐으면 어느 쪽이 맞고 왜인지)
 ```
 
-상태 판정: 상태는 자유 서술이다. `해소됨`으로 시작하지 않는 항목은 모두 미결이다([wiki-conventions.md](wiki-conventions.md) §3). 서술을 열거형으로 깎지 않는다.
+상태 판정은 [wiki-conventions.md](wiki-conventions.md) §3을 따른다. 상태를 적을 때 남은 내용을 괄호 안에 그대로 쓰고, 열거형으로 깎지 않는다.
 
 - ingest와 lint에서 모순을 찾으면 항목을 더한다.
 - 해소되면 상태를 `해소됨`으로 바꾸고 해소 메모를 적는다. 그리고 하류에 반영한다: 관련 페이지의 ⚠️ 마커를 지우고 `## 미결`에서 뺀다.
@@ -356,7 +352,7 @@ updated: YYYY-MM-DD
 - [[파일명]] — 한 줄 설명
 ```
 
-- sources 페이지마다 `- [[<stem>]]`으로 시작하는 줄이 하나 있다. 표기는 `current`면 `**현행 정본**`, `superseded`면 `🔁`만, `partial`이면 둘 다다([wiki-conventions.md](wiki-conventions.md) §2). 프론트매터와 다르면 프론트매터가 맞고, lint WK-08이 잡는다.
+- Sources 줄의 형식과 표기는 [wiki-conventions.md](wiki-conventions.md) §2를 따른다. sources 페이지를 만들거나 `status`를 바꾸면 그 줄도 함께 고친다. 어긋나면 lint WK-08이 잡는다.
 - 구현 문서 허브 포인터를 둔다면 이 파일에 하나만 둔다.
 
 `wiki/log.md` 구조: 덧붙이기만 한다. 새 항목은 파일 끝에 더한다.

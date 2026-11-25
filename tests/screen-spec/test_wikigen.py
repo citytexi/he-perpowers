@@ -82,6 +82,8 @@ RULES_HEADINGS = ["디렉터리 구조", "공통 규칙", "근거 우선순위",
                   "index와 log"]
 TEMPLATE_KIND = {"source.md": "source", "concept.md": "concept", "entity.md": "entity",
                  "synthesis-analysis.md": "synthesis", "synthesis-lint.md": "synthesis", "screen.md": "concept"}
+CONV_HEADINGS = ["1. 계층과 신뢰도", "2. 판본 상태", "3. 미결 상태", "4. 상충 마커", "5. 동음이의",
+                 "6. 링크와 의존 방향", "7. 검증", "8. 개인정보"]
 LINT_CMD = "python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint --root"
 
 
@@ -98,7 +100,8 @@ def _headings(text):
 
 def _frontmatter(text):
     lines = text.split("\n")
-    assert lines[0] == "---", "프론트매터가 없다"
+    if lines[0] != "---":
+        raise AssertionError("프론트매터가 없다")
     end = lines.index("---", 1)
     return yamlio.load_text("\n".join(lines[1:end]))
 
@@ -120,9 +123,25 @@ class ContentTest(unittest.TestCase):
         for text in (base, full):
             for needle in ("conventions.local.md", "screen-spec sync", LINT_CMD):
                 self.assertIn(needle, text)
-        self.assertEqual([h.split(" ", 1)[0] for h in _headings(base)], [f"{i}." for i in range(1, 9)])
+        self.assertEqual(_headings(base), CONV_HEADINGS)
         for text in (base, full):
             self.assertNotIn("Task 3", text)
+
+    def test_conventions_mixed_privacy(self):
+        for flags in ((False, True), (True, False)):
+            text = wikigen.generate(wikigen.WikiSettings((), *flags))["wiki/conventions.md"].decode("utf-8")
+            self.assertIn("wiki/personal-private/", text, flags)
+            self.assertIn("git이 무시", text, flags)
+            self.assertNotIn("모든 페이지는 추적", text, flags)
+            self.assertNotIn("폴더를 쓰지 않는다", text, flags)
+        both_off = wikigen.generate(wikigen.WikiSettings())["wiki/conventions.md"].decode("utf-8")
+        self.assertNotIn("git이 무시", both_off)
+
+    def test_partial_projection_tokens(self):
+        text = (PLUGIN / "docs" / "wiki-conventions.md").read_text(encoding="utf-8")
+        row = next(line for line in text.split("\n") if line.startswith("| `partial` |"))
+        self.assertIn("**현행 정본**", row)
+        self.assertIn("🔁", row)
 
     def test_claude_md(self):
         text = wikigen.generate(wikigen.WikiSettings())["wiki/CLAUDE.md"].decode("utf-8")
