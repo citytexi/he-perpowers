@@ -1,5 +1,7 @@
 apps:
-  parfait:
+  sample:
     id_prefixes: [A, H]
 build:
   commit: false
+lint:
+  base_ref: origin/develop

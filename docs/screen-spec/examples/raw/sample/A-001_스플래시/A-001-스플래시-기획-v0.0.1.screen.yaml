@@ -1,22 +1,24 @@
-schema_version: 0.1
+schema_version: "0.1"
 screen:
   id: A-001
   name: 스플래시
   title: 스플래시
-  app: parfait
+  app: sample
 version: v0.0.1
 entry:
-  - when: 앱 실행
+  - when: 앱 아이콘으로 실행
+    from: [external]
+  - when: 푸시 알림이나 딥링크로 실행
     from: [external]
 next:
-  - when: 로그인 토큰이 유효함
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 유효함
     to: [H-001]
-  - when: 로그인 토큰이 없거나 만료됨
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 없거나 만료됨
     to: [A-002]
 elements:
   - id: logo
     type: image
-    description: Parfait 로고 애니메이션. 화면 중앙
+    description: 앱 로고 애니메이션. 화면 중앙
   - id: status-message
     type: text
     description: 확인 실패 이유 안내. 로고 아래
@@ -29,10 +31,10 @@ states:
     description: 로고 애니메이션 1회 재생(3.5초) 중에 토큰·버전 확인
   - id: loading
     kind: loading
-    description: 애니메이션이 끝났는데 확인이 아직 안 끝남. 로고 마지막 프레임 유지
+    description: 확인 중. 로고 마지막 프레임 유지
   - id: check-failed
     kind: error-recoverable
-    description: 서버 응답 오류로 확인 실패. 안내 문구와 재시도 버튼
+    description: 서버 오류, 둘 중 하나만 확인됨, 시간 초과로 확인 실패. 안내 문구와 재시도 버튼
   - id: offline
     kind: offline
     description: 네트워크 없음. 안내 문구와 재시도 버튼
