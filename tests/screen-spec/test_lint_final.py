@@ -129,7 +129,9 @@ class GitFailureTest(Base):
         real = ctx.git
 
         def flaky(*args):
-            if "diff" in args and "--name-status" in args and "--cached" not in args:
+            # 작업 트리 diff만 실패시킨다(인덱스 diff와 기준 트리 비교 `<시작>..HEAD`는 그대로)
+            if ("diff" in args and "--name-status" in args and "--cached" not in args
+                    and not any(".." in a for a in args)):
                 return subprocess.CompletedProcess(args, 127, "", "TimeoutExpired")
             return real(*args)
 
@@ -137,6 +139,22 @@ class GitFailureTest(Base):
         warns = [i for i in ss_git.check(ctx) if i.level == WARN]
         self.assertEqual(len(warns), 1)
         self.assertIn("작업 트리", warns[0].message)
+
+    def test_failing_tree_diff_warns(self):
+        root, c1 = lintcase.make_repo(self.dir)
+        ctx = lintpkg.build_context(root, c1)
+        real = ctx.git
+
+        def flaky(*args):
+            if "diff" in args and any(a.endswith("..HEAD") for a in args):
+                return subprocess.CompletedProcess(args, 128, "", "fatal: tree")
+            return real(*args)
+
+        ctx.git = flaky
+        warns = [i for i in ss_git.check(ctx) if i.level == WARN]
+        self.assertEqual(len(warns), 1)
+        self.assertIn("트리 비교", warns[0].message)
+        self.assertIn("fatal: tree", warns[0].message)
 
 
 class BuildIgnoreTest(Base):
