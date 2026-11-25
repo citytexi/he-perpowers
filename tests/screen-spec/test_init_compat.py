@@ -92,7 +92,7 @@ class InitTest(Tmp):
         self.assertEqual(lines, [
             "유지\tscreen-ids.yaml\t이미 있어서 그대로 둔다",
             f"유지\t{CFG}\t이미 있어서 그대로 둔다. 값을 바꾸려면 파일을 직접 고친다",
-            f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다",
+            f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)",
         ])
 
     def test_normalize_impl_paths(self):
@@ -105,10 +105,10 @@ class InitTest(Tmp):
     def test_rerun_with_different_wiki_options_notifies(self):
         self.init()
         lines = self.init(private_pages=True)
-        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다", lines)
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)", lines)
 
     def test_wiki_notice_conditions(self):
-        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)"
         self.init()
         self.assertNotIn(notice, self.init())
         self.assertIn(notice, self.init(impl_paths=["x"]))
@@ -116,15 +116,34 @@ class InitTest(Tmp):
         self.assertNotIn(notice, self.init(impl_paths=[]))
 
     def test_wiki_notice_without_wiki_block(self):
-        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)"
         self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n')
         self.assertNotIn(notice, self.init())
         self.assertIn(notice, self.init(private_pages=True))
 
     def test_wiki_notice_compares_normalized(self):
-        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
         self.init(impl_paths=["a"])
-        self.assertNotIn(notice, self.init(impl_paths=["./a"]))
+        self.assertFalse([l for l in self.init(impl_paths=["./a"]) if "wiki 값" in l])
+
+    def test_wiki_notice_names_existing_values(self):
+        self.init(impl_paths=["b", "a"], private_pages=True)
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                      "(impl_paths=[a/, b/], private_pages=true, mask_names=false)", self.init())
+
+    def test_legacy_privacy_policy_notice(self):
+        self.init()
+        text = (self.root / CFG).read_text().replace("  mask_names: false\n", "  mask_names: false\n  privacy_policy: true\n")
+        (self.root / CFG).write_text(text)
+        self.assertIn(f"알림\t{CFG}\twiki.privacy_policy는 없어진 키다. wiki.private_pages, wiki.mask_names로 옮긴다",
+                      self.init())
+
+    def test_string_impl_paths_is_different_not_iterated(self):
+        self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n'
+                        'wiki:\n  impl_paths: docs\n')
+        # 글자 단위로 돌면 ["d/","o/","c/","s/"]와 비교되던 값. 목록이 아니므로 다르다고 본다
+        lines = self.init(impl_paths=["d", "o", "c", "s"])
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                      "(impl_paths='docs', private_pages=false, mask_names=false)", lines)
 
     def test_rerun_follows_existing_build_commit(self):
         """처음 --commit-build로 만든 저장소에서 플래그 없이 다시 실행해도 .gitignore에 build/screens/를 넣지 않는다."""

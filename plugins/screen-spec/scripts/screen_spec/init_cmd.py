@@ -144,6 +144,10 @@ def _ignored_already(root, lines):
     return bool({"build/screens", "build"} & normalized)
 
 
+def _show(value):
+    return str(value).lower() if isinstance(value, bool) else repr(value)
+
+
 class Plan:
     def __init__(self):
         self.creates = []      # (상대경로, 내용 str 또는 복사할 원본 Path)
@@ -188,13 +192,20 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
         wiki = cfg.get("wiki") if isinstance(cfg, dict) else None
         if not isinstance(wiki, dict):
             wiki = {}
+        raw_paths = wiki.get("impl_paths", [])
         try:
-            have_paths = normalize_impl_paths(wiki.get("impl_paths", []))
+            # 목록이 아니면(문자열 등) 글자 단위로 돌지 않고 "다르다"로 본다
+            have_paths = normalize_impl_paths(raw_paths) if isinstance(raw_paths, list) else None
         except (InitError, TypeError, AttributeError):
             have_paths = None
         have = (have_paths, wiki.get("private_pages", False), wiki.get("mask_names", False))
         if have != (impl_paths, private_pages, mask_names):
-            p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 wiki 값을 따른다")
+            shown = "[" + ", ".join(have_paths) + "]" if have_paths is not None else repr(raw_paths)
+            p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                           f"(impl_paths={shown}, private_pages={_show(have[1])}, mask_names={_show(have[2])})")
+        if "privacy_policy" in wiki:
+            p.lines.append(f"알림\t{compat.CONFIG_FILE}\twiki.privacy_policy는 없어진 키다. "
+                           "wiki.private_pages, wiki.mask_names로 옮긴다")
     else:
         if base_ref is None:
             base_ref, source = detect_base_ref(root)
