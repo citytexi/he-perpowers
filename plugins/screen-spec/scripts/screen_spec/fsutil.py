@@ -1,0 +1,67 @@
+"""init과 sync가 함께 쓰는 파일 판정과 `.gitignore` 줄 추가.
+
+두 명령 모두 대상 저장소 밖에 쓰지 않고, 이미 있는 파일을 링크를 따라가 덮지 않는다.
+"""
+import os
+import subprocess
+from pathlib import Path
+
+GITIGNORE = ".gitignore"
+BLOCK_HEADER = "# screen-spec"
+
+
+def exists(path):
+    """끊어진 심볼릭 링크도 있는 것으로 본다. 링크를 따라가 다른 곳에 쓰지 않기 위해서다."""
+    return os.path.lexists(path)
+
+
+def inside(root, path):
+    """링크를 모두 푼 path가 root 안에 있는가."""
+    try:
+        Path(os.path.realpath(path)).relative_to(os.path.realpath(root))
+        return True
+    except ValueError:
+        return False
+
+
+def is_ignored(root, rel_probe):
+    """rel_probe가 .gitignore 규칙으로 무시되는가. git이 없거나 판정에 실패하면 None."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    try:
+        out = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", rel_probe],
+                             capture_output=True, text=True, check=False, timeout=15, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if out.returncode in (0, 1):
+        return out.returncode == 0
+    return None
+
+
+def _read(root):
+    path = Path(root) / GITIGNORE
+    return path.read_bytes().decode("utf-8", errors="surrogateescape") if path.is_file() else ""
+
+
+def listed(root, rel_dir):
+    """git 없이 판정한다: rel_dir나 그 상위 폴더가 .gitignore에 한 줄로 적혀 있는가."""
+    parts = rel_dir.strip("/").split("/")
+    wanted = {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
+    normalized = {line.strip().lstrip("/").rstrip("/") for line in _read(root).splitlines()}
+    return bool(wanted & normalized)
+
+
+def gitignore_newline(root):
+    """기존 .gitignore가 CRLF면 "\\r\\n", 아니면 "\\n"."""
+    return "\r\n" if "\r\n" in _read(root) else "\n"
+
+
+def append_gitignore(root, lines):
+    """`# screen-spec` 블록으로 .gitignore 끝에 줄을 더한다. .gitignore가 심볼릭 링크면 OSError."""
+    path = Path(root) / GITIGNORE
+    if path.is_symlink():
+        raise OSError(f"{GITIGNORE}가 심볼릭 링크다")
+    old = _read(root)
+    nl = gitignore_newline(root)
+    prefix = "" if not old or old.endswith("\n") else nl
+    block = BLOCK_HEADER + nl + "".join(line + nl for line in lines)
+    path.write_bytes((old + prefix + block).encode("utf-8", errors="surrogateescape"))

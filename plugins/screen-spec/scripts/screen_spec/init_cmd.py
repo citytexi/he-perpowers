@@ -10,7 +10,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import compat, wikigen, yamlio
+from . import compat, fsutil, wikigen, yamlio
 
 TEMPLATES = compat.PLUGIN_ROOT / "templates" / "target"
 REGISTRY_FILE = "screen-ids.yaml"
@@ -108,29 +108,14 @@ REGISTRY_TEXT = (
 )
 
 
-def _exists(path):
-    """끊어진 심볼릭 링크도 있는 것으로 본다. 링크를 따라가 다른 곳에 쓰지 않기 위해서다."""
-    return os.path.lexists(path)
+_exists = fsutil.exists
+_inside = fsutil.inside
 
 
-def _inside(root, path):
-    try:
-        Path(os.path.realpath(path)).relative_to(os.path.realpath(root))
-        return True
-    except ValueError:
-        return False
-
-
-def _ignored_already(root, lines):
+def _ignored_already(root):
     """build/screens/ 가 이미 무시되는지. git이 있으면 git으로, 없으면 줄 비교로 판단한다."""
-    try:
-        out = _git(root, "check-ignore", "-q", "--no-index", BUILD_IGNORE + "x")
-        if out.returncode in (0, 1):
-            return out.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    normalized = {line.strip().lstrip("/").rstrip("/") for line in lines}
-    return bool({"build/screens", "build"} & normalized)
+    ignored = fsutil.is_ignored(root, BUILD_IGNORE + "x")
+    return fsutil.listed(root, BUILD_IGNORE) if ignored is None else ignored
 
 
 def _show(value):
@@ -208,12 +193,8 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
         p.config = (compat.CONFIG_FILE, text)
 
     if not commit_build:
-        gitignore = root / ".gitignore"
-        raw = gitignore.read_bytes() if gitignore.is_file() else b""
-        old = raw.decode("utf-8", errors="surrogateescape")
-        if "\r\n" in old:
-            p.newline = "\r\n"
-        if not _ignored_already(root, old.splitlines()):
+        p.newline = fsutil.gitignore_newline(root)
+        if not _ignored_already(root):
             p.ignore_add.append(BUILD_IGNORE)
 
     for rel in [r for r, _ in p.creates] + ([p.config[0]] if p.config else []) + \
@@ -241,12 +222,7 @@ def apply(root, p):
         for rel, content in p.creates:
             _create(root / rel, content)
         if p.ignore_add:
-            gitignore = root / ".gitignore"
-            old = gitignore.read_bytes().decode("utf-8", errors="surrogateescape") if gitignore.is_file() else ""
-            nl = p.newline
-            prefix = "" if not old or old.endswith("\n") else nl
-            block = "# screen-spec" + nl + "".join(line + nl for line in p.ignore_add)
-            gitignore.write_bytes((old + prefix + block).encode("utf-8", errors="surrogateescape"))
+            fsutil.append_gitignore(root, p.ignore_add)
         if p.config:
             _create(root / p.config[0], p.config[1])
     except FileExistsError as exc:

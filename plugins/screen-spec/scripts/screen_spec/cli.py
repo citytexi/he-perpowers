@@ -3,6 +3,7 @@
   screen-spec init --app <앱> --prefixes A,H [--root .] [--base-ref origin/develop]
                    [--commit-build] [--private-pages] [--mask-names]
                    [--impl-path <폴더>]... [--dry-run]
+  screen-spec sync [--root .] [--dry-run] [--force]
   screen-spec check [--root .]
   screen-spec lint [--root .] [--base <ref>]
   screen-spec version
@@ -12,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd, lint
+from . import compat, init_cmd, lint, sync_cmd
 
 
 def find_root(given):
@@ -45,6 +46,12 @@ def main(argv=None):
     p_init.add_argument("--impl-path", action="append", default=[],
                         help="위키가 링크하면 안 되는 구현 문서 폴더. 여러 번 줄 수 있다")
     p_init.add_argument("--dry-run", action="store_true")
+
+    p_sync = sub.add_parser("sync", help="위키 생성 파일을 현재 플러그인과 설정에 맞춘다")
+    p_sync.add_argument("--root")
+    p_sync.add_argument("--dry-run", action="store_true")
+    p_sync.add_argument("--force", action="store_true",
+                        help="사람이 고친 생성 파일도 덮어쓴다. 커밋하지 않은 변경이 있으면 거부한다")
 
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")
@@ -79,6 +86,19 @@ def main(argv=None):
         for line in lines:
             print(line)
         return 0
+
+    if args.command == "sync":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        sys.stderr.reconfigure(errors="backslashreplace")
+        out, err = sync_cmd.run(root, args.dry_run, args.force)
+        for line in err:
+            print(line, file=sys.stderr)
+        for line in out:
+            print(line)
+        return 1 if any(line.startswith(compat.ERROR + "\t") for line in out) else 0
 
     if args.command == "check":
         if not root.is_dir():

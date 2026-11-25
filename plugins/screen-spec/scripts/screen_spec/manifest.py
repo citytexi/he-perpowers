@@ -50,6 +50,9 @@ def load(root):
         raise ManifestError(yamlio.error_line(exc)) from None
     if not isinstance(data, dict):
         raise ManifestError("목록 파일의 최상위가 매핑이 아니다")
+    if not _string_keys(data):
+        # 다시 쓸 때 키 정렬이 str과 다른 형을 비교하지 못한다. 손으로 고친 파일로 보고 읽지 않는다
+        raise ManifestError("매핑 키가 문자열이 아닌 곳이 있다")
     version = data.get("manifest_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ManifestError("manifest_version이 정수가 아니다")
@@ -62,9 +65,20 @@ def load(root):
     for key, entry in files.items():
         if not isinstance(key, str) or not isinstance(entry, dict):
             raise ManifestError("files 항목이 `경로: 매핑` 형식이 아니다")
-        out[unicodedata.normalize("NFC", key)] = entry
+        nfc = unicodedata.normalize("NFC", key)
+        if nfc in out:
+            raise ManifestError(f"files에 같은 경로가 두 번 있다(NFC 기준): {nfc!r}")
+        out[nfc] = entry
     extra = {k: v for k, v in data.items() if k not in ("manifest_version", "files")}
     return Manifest(version=version, files=out, extra=extra)
+
+
+def _string_keys(value):
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _string_keys(v) for k, v in value.items())
+    if isinstance(value, list):
+        return all(_string_keys(v) for v in value)
+    return True
 
 
 def _key(key):

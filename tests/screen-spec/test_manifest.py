@@ -57,7 +57,12 @@ class ManifestTest(unittest.TestCase):
 
     def test_load_errors(self):
         for text in ("manifest_version: 1\nfiles: []\n", "manifest_version: '1'\nfiles: {}\n",
-                     "a: [\n", "- x\n", "manifest_version: 1\nfiles:\n  wiki/a.md: 3\n"):
+                     "a: [\n", "- x\n", "manifest_version: 1\nfiles:\n  wiki/a.md: 3\n",
+                     # 문자열이 아닌 키는 다시 쓸 때 dumps가 TypeError를 낸다. 읽을 때 형식 오류로 본다
+                     "manifest_version: 1\nfiles: {}\n1: x\n",
+                     "manifest_version: 1\nfiles:\n  wiki/a.md: {1: 2, a: 3}\n",
+                     "manifest_version: 1\nfiles: {}\nx: {1: 2, a: 3}\n",
+                     "manifest_version: 1\nfiles: {}\nx: [{1: 2}]\n"):
             with self.subTest(text=text), tempfile.TemporaryDirectory() as d:
                 write(d, text)
                 with self.assertRaises(manifest.ManifestError) as cm:
@@ -70,6 +75,16 @@ class ManifestTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             write(d, f'manifest_version: 1\nfiles:\n  "{nfd}": {{}}\n')
             self.assertEqual(list(manifest.load(d).files), [unicodedata.normalize("NFC", nfd)])
+
+
+    def test_nfc_colliding_keys_rejected(self):
+        import unicodedata
+        nfc = "wiki/한글.md"
+        nfd = unicodedata.normalize("NFD", nfc)
+        with tempfile.TemporaryDirectory() as d:
+            write(d, f'manifest_version: 1\nfiles:\n  "{nfd}": {{}}\n  "{nfc}": {{}}\n')
+            with self.assertRaises(manifest.ManifestError):
+                manifest.load(d)
 
 
 class VersionTest(unittest.TestCase):
