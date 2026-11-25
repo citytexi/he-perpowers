@@ -11,7 +11,9 @@ sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from screen_spec import compat, fsutil, init_cmd, manifest, wikigen  # noqa: E402
+import os  # noqa: E402
+
+from screen_spec import compat, fsutil, init_cmd, manifest, sync_cmd, wikigen  # noqa: E402
 
 CFG = compat.CONFIG_FILE
 MAN = manifest.MANIFEST
@@ -182,6 +184,54 @@ class InitWikiTest(unittest.TestCase):
         self.assertEqual(self.read(CONV), "# 손으로 쓴 규약\n".encode("utf-8"))
         self.assertNotIn(CONV, manifest.load(self.root).files)
         self.assertNotIn(f"생성\t{CONV}", lines)
+        self.assertTrue([l for l in lines if l.startswith(f"알림\t{CONV}\t") and "screen-spec sync" in l], lines)
+
+    def test_interrupted_init_notifies_and_sync_registers(self):
+        """생성 파일을 쓴 뒤 목록 파일·설정 파일 쓰기 전에 멈춘 init을 다시 실행하면 sync를 안내한다."""
+        self.init()
+        (self.root / MAN).unlink()
+        (self.root / CFG).unlink()
+        lines = self.init()
+        generated = sorted(wikigen.generate(wikigen.WikiSettings()))
+        self.assertFalse((self.root / MAN).exists())
+        notices = [l for l in lines if l.startswith("알림\t")]
+        self.assertEqual([l.split("\t")[1] for l in notices], generated)
+        for line in notices:
+            self.assertIn("screen-spec sync", line)
+        self.assertIn(f"생성\t{CFG}", lines)
+        out, _ = sync_cmd.run(self.root)
+        self.assertEqual(sorted(l.split("\t")[1] for l in out if l.startswith("등록\t")), generated)
+        self.assertEqual(set(manifest.load(self.root).files), set(generated))
+
+    def test_manifest_symlink_or_dir_untouched(self):
+        for kind in ["symlink", "dir"]:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                self.root = Path(tmp)
+                target = self.root / "elsewhere.yaml"
+                (self.root / "wiki").mkdir()
+                if kind == "symlink":
+                    os.symlink(target, self.root / MAN)
+                else:
+                    (self.root / MAN).mkdir()
+                lines = self.init()
+                self.assertFalse(target.exists())
+                self.assertEqual(kind == "symlink", (self.root / MAN).is_symlink())
+                self.assertFalse((self.root / CONV).exists())
+                self.assertEqual(len([l for l in lines if l.startswith(f"알림\t{MAN}\t")]), 1, lines)
+                for rel in OWNED:
+                    self.assertTrue((self.root / rel).is_file(), rel)
+
+    def test_generated_path_symlink_not_followed(self):
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "screen.md"
+            (self.root / "wiki" / "templates").mkdir(parents=True)
+            os.symlink(target, self.root / SCREEN)
+            lines = self.init()
+            self.assertFalse(target.exists())
+            self.assertTrue((self.root / SCREEN).is_symlink())
+            self.assertNotIn(SCREEN, manifest.load(self.root).files)
+            self.assertNotIn(f"생성\t{SCREEN}", lines)
+            self.assertTrue([l for l in lines if l.startswith(f"알림\t{SCREEN}\t")], lines)
 
     def test_bad_wiki_config_skips_generated(self):
         self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n'

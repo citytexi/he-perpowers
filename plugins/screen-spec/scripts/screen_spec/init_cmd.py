@@ -180,9 +180,14 @@ def _plan_generated(root, p, settings):
     files = {k: dict(v) for k, v in man.files.items()} if man else {}
     changed = False
     for rel, data in wikigen.generate(settings).items():
-        if _exists(root / rel):
-            continue  # 이미 있는 생성 파일은 init이 고치지 않는다. 맞추는 것은 sync다
         entry = files.get(rel)
+        if _exists(root / rel):
+            # 이미 있는 생성 파일은 init이 고치지 않는다. 맞추는 것은 sync다.
+            # 목록에 없으면(중단된 init, 손으로 쓴 파일) lint WK-00이 WK 규칙을 끄므로 sync를 안내한다
+            if entry is None:
+                p.lines.append(f"알림\t{rel}\t이미 있지만 목록 파일에 없다. screen-spec sync를 실행한다"
+                               "(내용이 생성 결과와 같으면 등록하고, 다르면 옮길 방법을 알린다)")
+            continue
         if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
             p.lines.append(f"알림\t{rel}\t더 새 플러그인이 등록한 생성 파일이라 만들지 않는다. 플러그인 업데이트 필요")
             continue
@@ -226,7 +231,7 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
         cfg, _ = compat.load_config(root)
         commit = cfg.get("build", {}).get("commit") if isinstance(cfg, dict) and isinstance(cfg.get("build"), dict) else None
         if not isinstance(commit, bool):
-            p.lines.append("알림\t.gitignore\t기존 설정의 build.commit을 읽을 수 없어 .gitignore를 건드리지 않는다")
+            p.lines.append("알림\t.gitignore\t기존 설정의 build.commit을 읽을 수 없어 .gitignore에 build/screens/ 줄을 더하지 않는다")
             commit_build = True
         elif commit != commit_build:
             p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 build.commit={str(commit).lower()}을 따른다")
@@ -306,10 +311,12 @@ def apply(root, p):
         if p.config:
             _create(root / p.config[0], p.config[1])
     except FileExistsError as exc:
-        raise InitError(f"{exc.filename}가 실행 중에 생겼다. 다른 init이 동시에 돌았는지 확인하고 다시 실행한다")
+        raise InitError(f"{exc.filename}가 실행 중에 생겼다. 다른 init이 동시에 돌았는지 확인하고 다시 실행한다. "
+                        "위키 생성 파일이 목록 파일에 빠졌으면 screen-spec sync가 등록한다")
     except OSError as exc:
         raise InitError(f"파일을 쓸 수 없다: {yamlio.error_line(exc)}. 문제를 고친 뒤 다시 실행한다. "
-                        "설정 파일은 마지막에 쓰므로 다시 실행하면 빠진 것만 만든다")
+                        "설정 파일은 마지막에 쓰므로 다시 실행하면 빠진 것만 만든다. "
+                        "위키 생성 파일이 목록 파일에 빠졌으면 screen-spec sync가 등록한다")
 
 
 def run(root, app, prefixes, base_ref=None, commit_build=False, private_pages=False, mask_names=False,
