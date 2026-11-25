@@ -1,0 +1,14 @@
+"""`screen-spec lint`: 저장소 규칙(SS-00..SS-21) 검사. 규칙은 RULES에 등록한다."""
+from . import core
+from .core import Context, Issue, build_context, format_issue, sort_key  # noqa: F401
+
+# 규칙 함수: Context를 받아 Issue를 낸다. 각 규칙 모듈이 여기에 더한다.
+RULES = []
+
+
+def run(root, base=None):
+    ctx = build_context(root, base)
+    issues = []
+    for rule in RULES:
+        issues.extend(rule(ctx))
+    return sorted(issues, key=sort_key)

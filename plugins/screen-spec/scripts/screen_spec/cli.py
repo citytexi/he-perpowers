@@ -4,6 +4,7 @@
                    [--commit-build] [--private-pages] [--mask-names]
                    [--impl-path <폴더>]... [--dry-run]
   screen-spec check [--root .]
+  screen-spec lint [--root .] [--base <ref>]
   screen-spec version
 """
 import argparse
@@ -11,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd
+from . import compat, init_cmd, lint
 
 
 def find_root(given):
@@ -46,6 +47,10 @@ def main(argv=None):
 
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")
+
+    p_lint = sub.add_parser("lint", help="저장소 규칙(SS-00..SS-21)을 검사한다")
+    p_lint.add_argument("--root")
+    p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 기본은 설정의 lint.base_ref")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -84,5 +89,15 @@ def main(argv=None):
         if not issues:
             print("통과")
         return 1 if any(level == compat.ERROR for level, _, _ in issues) else 0
+
+    if args.command == "lint":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        issues = lint.run(root, args.base)
+        for issue in issues:
+            print(lint.format_issue(issue))
+        return 1 if any(i.level == compat.ERROR for i in issues) else 0
 
     return 2
