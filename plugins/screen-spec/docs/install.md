@@ -68,7 +68,7 @@ claude plugin install screen-spec@he-perpowers --scope project
 Claude Code에서 `/screen-spec:init`을 부르면 스킬이 앱 이름과 접두사를 묻고, 감지한 기준 브랜치를 확인받은 뒤 초기화한다. 직접 실행하려면:
 
 ```bash
-screen-spec init --app '<앱>' --prefixes '<접두사,...>' [--commit-build] [--privacy-policy] [--base-ref '<ref>'] [--dry-run]
+screen-spec init --app '<앱>' --prefixes '<접두사,...>' [--commit-build] [--private-pages] [--mask-names] [--impl-path '<폴더>']... [--base-ref '<ref>'] [--dry-run]
 ```
 
 `screen-spec`이 PATH에 없는 셸(Claude Code 밖)에서는 설치 경로의 `bin/screen-spec`을 `python3`으로 실행한다.
@@ -83,7 +83,7 @@ init이 만드는 것(없는 것만 만든다):
 | `screen-spec.config.yaml` | 설정(아래). 가장 마지막에 쓴다 |
 
 - 이미 있는 파일은 고치지 않는다. `.gitignore`만 빠진 줄을 끝에 더한다(기존 줄 끝 형식을 따른다).
-- 설정 파일이 이미 있으면 `.gitignore` 판단도 옵션이 아니라 기존 설정의 `build.commit`을 따른다.
+- 설정 파일이 이미 있으면 `.gitignore` 판단도 옵션이 아니라 기존 설정의 `build.commit`을 따른다. `wiki.*` 옵션이 기존 설정과 다르면 `알림` 줄로 알리고 기존 값을 따른다.
 - 설정 파일은 마지막에 쓴다. 설정 파일이 있으면 초기화가 끝난 것이다. 중간에 실패하면 원인을 고치고 다시 실행한다. 빠진 것만 만든다.
 - 대상 저장소 밖을 가리키는 심볼릭 링크로는 쓰지 않는다.
 - 설정을 바꾸려면 파일을 직접 고친다.
@@ -100,7 +100,9 @@ build:
 lint:
   base_ref: "origin/develop"
 wiki:
-  privacy_policy: false
+  impl_paths: []
+  private_pages: false
+  mask_names: false
 ```
 
 init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으로, `2024`를 정수로 읽지 않게 하기 위해서다. 손으로 고칠 때도 따옴표를 권한다.
@@ -111,9 +113,16 @@ init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으�
 | `apps.<앱>.id_prefixes` | 예 | — | 앱과 화면 ID 접두사. `YES`, `NO`, `ON`, `OFF`, `Y`, `N`은 쓰지 않는다 | storage-rules §1 |
 | `build.commit` | 아니오 | `false` | `build/screens/`를 커밋하는가 | storage-rules §1 |
 | `lint.base_ref` | 아니오 | 원격 기본 브랜치 | `raw/` 변경 검사(SS-16)의 비교 기준. init이 `origin/HEAD`, 없으면 원격 `HEAD`에서 찾고, 둘 다 없으면 `origin/main`을 쓴다 | storage-rules §1 |
-| `wiki.privacy_policy` | 아니오 | `false` | 위키 개인정보 정책을 켜는가 | #5 자리만, 내용은 #6 |
+| `wiki.impl_paths` | 아니오 | `[]` | 위키 콘텐츠 페이지가 이 경로 아래를 링크하지 않는다(WK-04). 저장소 루트 기준 경로 접두사 목록. 비면 검사하지 않는다 | #6 |
+| `wiki.private_pages` | 아니오 | `false` | 개인정보 페이지는 `wiki/personal-private/`에만 두고, 그 폴더는 git이 무시한다(WK-10) | #6 |
+| `wiki.mask_names` | 아니오 | `false` | ingest가 원문의 실명을 역할 코드(예: `PM-A`)로 바꿔 적는다. 코드와 실명 매핑은 `wiki/personal-private/`에 두므로 이 폴더도 git이 무시해야 한다(WK-10) | #6 |
 
-- `wiki.privacy_policy`의 이름과 범위는 #6이 정한다. 첫 릴리스 전에는 `config_version`을 올리지 않고 바꿀 수 있다.
+- 이 키에는 규칙을 더하지 않는다. 새 규칙은 새 키로 더한다. 키 하나의 뜻이 바뀌면 기존 저장소의 lint 결과가 달라지기 때문이다.
+- `impl_paths`는 NFC로 맞추고, 앞의 `./`·`/`를 지우고, 끝에 `/` 하나를 두고, 중복을 없애 정렬해 쓴다. init이 이렇게 써 준다.
+
+### 없앤 키
+
+- `wiki.privacy_policy`는 없어졌다. 0.1.0으로 만든 설정에 남아 있을 수 있다. 조용히 무시하지 않는다. `screen-spec check`가 `경고`로 알리고(위키 lint WK-12도 같다) 새 키로 옮기라고 안내한다. 옛 값이 `true`였으면 `wiki.private_pages`와 `wiki.mask_names`를 확인한다. `config_version`은 올리지 않는다.
 
 ### 설정 키를 더하는 규칙
 

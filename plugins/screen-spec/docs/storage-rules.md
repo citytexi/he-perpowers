@@ -30,13 +30,15 @@ build:
 lint:
   base_ref: origin/develop # raw/ 변경 검사(SS-16)의 비교 기준. 기본값은 install.md
 wiki:
-  privacy_policy: false    # 위키 개인정보 정책(install.md, #6)
+  impl_paths: []           # 위키가 링크하면 안 되는 구현 문서 경로(install.md)
+  private_pages: false     # 개인정보 페이지를 wiki/personal-private/ 에만 두는가(install.md)
+  mask_names: false        # 실명을 역할 코드로 바꾸는가(install.md)
 ```
 
 - 앱 이름은 `^[a-z][a-z0-9-]*$`이다.
 - 접두사는 `^[A-Z]{1,3}$`이다. 한 접두사는 한 앱에만 속한다. 그래야 화면 ID가 저장소 전체에서 고유하다.
 - `raw/`에 이미 쓰인 앱이나 접두사는 설정에서 지우지 않는다. `raw/`는 고칠 수 없어서, 지우면 기존 파일이 영구히 위반이 된다.
-- 이 문서는 `apps`, `build.commit`, `lint.base_ref`만 정한다. `config_version`, `wiki.privacy_policy`는 [install.md](install.md)가 정한다. 다른 키는 #6(위키 규칙)이 더한다.
+- 이 문서는 `apps`, `build.commit`, `lint.base_ref`만 정한다. `config_version`과 `wiki.*`는 [install.md](install.md)가 정한다.
 - `screen-spec init`이 이 파일을 만든다([install.md](install.md)).
 
 ## 2. 화면 ID

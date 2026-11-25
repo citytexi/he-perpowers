@@ -53,6 +53,9 @@ def load_config(root):
     return cfg, []
 
 
+LEGACY_KEYS = {("wiki", "privacy_policy"): "wiki.private_pages, wiki.mask_names"}
+
+
 def check_config(root):
     """설정 파일의 config_version을 검사한다. (수준, 경로, 메시지) 목록을 돌려준다."""
     cfg, issues = load_config(root)
@@ -72,7 +75,12 @@ def check_config(root):
     apps = cfg.get("apps")
     if not isinstance(apps, dict) or not apps or not all(isinstance(k, str) for k in apps):
         return [(ERROR, CONFIG_FILE, "apps가 앱 이름(문자열)을 키로 하는 매핑이 아니다")]
-    return []
+    issues = []
+    for (section, key), new in LEGACY_KEYS.items():
+        if isinstance(cfg.get(section), dict) and key in cfg[section]:
+            issues.append((WARNING, CONFIG_FILE,
+                           f"{section}.{key}는 없어진 키다. {new}로 옮긴다. 옛 값이 true였으면 두 키를 확인한다"))
+    return issues
 
 
 def check_schema_value(value, rel):

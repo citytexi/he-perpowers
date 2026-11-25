@@ -1,7 +1,8 @@
 """`screen-spec` 명령.
 
   screen-spec init --app <앱> --prefixes A,H [--root .] [--base-ref origin/develop]
-                   [--commit-build] [--privacy-policy] [--dry-run]
+                   [--commit-build] [--private-pages] [--mask-names]
+                   [--impl-path <폴더>]... [--dry-run]
   screen-spec check [--root .]
   screen-spec version
 """
@@ -36,7 +37,11 @@ def main(argv=None):
     p_init.add_argument("--prefixes", required=True, help="쉼표로 구분, 예: A,H")
     p_init.add_argument("--base-ref", help="raw/ 변경 검사 기준. 기본은 원격 기본 브랜치")
     p_init.add_argument("--commit-build", action="store_true", help="build/screens/ 를 커밋한다")
-    p_init.add_argument("--privacy-policy", action="store_true", help="위키 개인정보 정책을 켠다")
+    p_init.add_argument("--private-pages", action="store_true",
+                        help="개인정보 페이지를 wiki/personal-private/ 에만 둔다")
+    p_init.add_argument("--mask-names", action="store_true", help="실명을 역할 코드로 바꾼다")
+    p_init.add_argument("--impl-path", action="append", default=[],
+                        help="위키가 링크하면 안 되는 구현 문서 폴더. 여러 번 줄 수 있다")
     p_init.add_argument("--dry-run", action="store_true")
 
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
@@ -59,7 +64,8 @@ def main(argv=None):
         prefixes = [p.strip() for p in args.prefixes.split(",") if p.strip()]
         try:
             lines = init_cmd.run(root, args.app, prefixes, args.base_ref,
-                                 args.commit_build, args.privacy_policy, args.dry_run)
+                                 args.commit_build, args.private_pages, args.mask_names,
+                                 args.impl_path, args.dry_run)
         except init_cmd.InitError as exc:
             print(f"오류\t{exc}", file=sys.stderr)
             return 1
