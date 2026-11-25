@@ -7,7 +7,6 @@
 """
 import os
 import subprocess
-import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -45,30 +44,6 @@ def _uncommitted(root, rel):
     diff = _git(root, "diff", "--no-color", "--no-ext-diff", "--", rel)
     lines = diff.stdout.splitlines() if diff.returncode == 0 else []
     return True, lines or [f"{rel}: 커밋하지 않은 변경(추적하지 않는 파일 포함): {status.stdout.strip()}"]
-
-
-def _default_mode():
-    umask = os.umask(0)
-    os.umask(umask)
-    return 0o666 & ~umask
-
-
-def _write(path, data):
-    """같은 폴더의 임시 파일에 쓴 뒤 os.replace로 바꾼다. 중간에 멈춰도 반쯤 쓴 파일이 남지 않는다."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    mode = (path.stat().st_mode & 0o777) if path.is_file() else _default_mode()
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
-        os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
 
 
 def _unsafe(root, path):
@@ -184,7 +159,7 @@ def run(root, dry_run=False, force=False):
                 kind, msg = UPDATE, "--force: 사람이 고친 내용(커밋됨)을 덮어쓴다"
         if not dry_run:
             try:
-                _write(path, data)
+                fsutil.replace_write(path, data)
             except OSError as exc:
                 line(ERROR, rel, f"쓸 수 없다: {type(exc).__name__}. 문제를 고친 뒤 다시 실행한다")
                 continue
@@ -229,17 +204,14 @@ def run(root, dry_run=False, force=False):
         new = manifest.Manifest(manifest.MANIFEST_VERSION, files, dict(man.extra) if man else {})
         try:
             if not dry_run:
-                _write(root / manifest.MANIFEST, manifest.dumps(new).encode("utf-8"))
+                fsutil.replace_write(root / manifest.MANIFEST, manifest.dumps(new).encode("utf-8"))
             if man is None:
                 line(CREATE, manifest.MANIFEST, "목록 파일을 만든다")
         except OSError as exc:
             line(ERROR, manifest.MANIFEST, f"쓸 수 없다: {type(exc).__name__}. 다시 실행하면 내용이 맞는 파일을 등록한다")
 
     if settings.needs_private_dir:
-        ignored = fsutil.is_ignored(root, wikigen.PRIVATE_DIR + "x")
-        if ignored is None:
-            ignored = fsutil.listed(root, wikigen.PRIVATE_DIR)
-        if not ignored:
+        if not fsutil.ignored(root, wikigen.PRIVATE_DIR):
             try:
                 if (root / fsutil.GITIGNORE).is_symlink():
                     raise OSError(f"{fsutil.GITIGNORE}가 심볼릭 링크다")

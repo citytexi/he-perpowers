@@ -4,6 +4,7 @@
 """
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 GITIGNORE = ".gitignore"
@@ -50,6 +51,12 @@ def listed(root, rel_dir):
     return bool(wanted & normalized)
 
 
+def ignored(root, rel_dir):
+    """rel_dir 폴더가 이미 무시되는가. git으로 판정하고, git이 없거나 실패하면 .gitignore 줄 비교로 판정한다."""
+    result = is_ignored(root, rel_dir + "x")
+    return listed(root, rel_dir) if result is None else result
+
+
 def gitignore_newline(root):
     """기존 .gitignore가 CRLF면 "\\r\\n", 아니면 "\\n"."""
     return "\r\n" if "\r\n" in _read(root) else "\n"
@@ -65,3 +72,28 @@ def append_gitignore(root, lines):
     prefix = "" if not old or old.endswith("\n") else nl
     block = BLOCK_HEADER + nl + "".join(line + nl for line in lines)
     path.write_bytes((old + prefix + block).encode("utf-8", errors="surrogateescape"))
+
+
+def _default_mode():
+    umask = os.umask(0)
+    os.umask(umask)
+    return 0o666 & ~umask
+
+
+def replace_write(path, data):
+    """같은 폴더의 임시 파일에 쓴 뒤 os.replace로 바꾼다. 중간에 멈춰도 반쯤 쓴 파일이 남지 않는다."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    mode = (path.stat().st_mode & 0o777) if path.is_file() else _default_mode()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise

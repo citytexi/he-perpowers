@@ -67,6 +67,9 @@ class SyncTest(unittest.TestCase):
             p = self.root / rel
             if os.path.lexists(p):
                 p.unlink()
+        templates = self.root / "wiki" / "templates"
+        if templates.is_dir() and not templates.is_symlink() and not any(templates.iterdir()):
+            templates.rmdir()
 
     def sync(self, **kw):
         return sync_cmd.run(self.root, **kw)

@@ -1,20 +1,24 @@
 """대상 저장소 초기화.
 
-없는 파일만 만든다. 이미 있는 파일은 고치지 않는다. 예외는 `.gitignore` 하나로, 빠진 줄만 끝에 더한다.
+없는 파일만 만든다. 이미 있는 파일은 고치지 않는다. 예외는 둘이다. `.gitignore`에는 빠진 줄만 끝에 더하고,
+위키 생성 목록 파일(wiki/.screen-spec-generated.yaml)에는 이번에 새로 만든 생성 파일의 항목만 더한다.
 그래서 init을 다시 실행하거나 플러그인을 업데이트한 뒤 실행해도 대상 저장소의 설정과 데이터는 바뀌지 않는다.
 
+쓰는 순서는 소유 파일, 생성 파일, 목록 파일, `.gitignore`, 설정 파일이다.
 설정 파일은 가장 마지막에 쓴다. 설정 파일이 있으면 초기화가 끝난 것으로 본다.
 """
 import os
 import re
 import subprocess
+from datetime import date
 from pathlib import Path
 
-from . import compat, fsutil, wikigen, yamlio
+from . import compat, fsutil, manifest, wikigen, yamlio
 
 TEMPLATES = compat.PLUGIN_ROOT / "templates" / "target"
 REGISTRY_FILE = "screen-ids.yaml"
 BUILD_IGNORE = "build/screens/"
+TODAY_MARK = b"__TODAY__"
 
 APP_RE = re.compile(r"[a-z][a-z0-9-]*")
 PREFIX_RE = re.compile(r"[A-Z]{1,3}")
@@ -112,23 +116,87 @@ _exists = fsutil.exists
 _inside = fsutil.inside
 
 
-def _ignored_already(root):
-    """build/screens/ 가 이미 무시되는지. git이 있으면 git으로, 없으면 줄 비교로 판단한다."""
-    ignored = fsutil.is_ignored(root, BUILD_IGNORE + "x")
-    return fsutil.listed(root, BUILD_IGNORE) if ignored is None else ignored
-
-
 def _show(value):
     return str(value).lower() if isinstance(value, bool) else repr(value)
 
 
+def _today():
+    return date.today().isoformat()
+
+
+def _owned_content(src):
+    """소유 파일 내용. `.md`는 `__TODAY__`를 init 실행일로 바꾸고, 다른 파일은 원본을 그대로 복사한다."""
+    if src.suffix != ".md":
+        return src
+    return src.read_bytes().replace(TODAY_MARK, _today().encode("ascii"))
+
+
 class Plan:
     def __init__(self):
-        self.creates = []      # (상대경로, 내용 str 또는 복사할 원본 Path)
+        self.creates = []      # 소유 파일: (상대경로, 내용 str·bytes 또는 복사할 원본 Path)
+        self.generated = []    # 생성 파일: (상대경로, 내용 bytes)
+        self.manifest = None   # (목록 파일 Manifest, 새로 만드는가). 바뀐 항목이 있을 때만
         self.config = None     # (상대경로, 내용) — 가장 마지막에 쓴다
         self.ignore_add = []
-        self.newline = "\n"
         self.lines = []
+
+
+def _wiki_settings(p, cfg, new_config):
+    """생성 입력. 새 설정을 쓰면 그 값, 기존 설정이 있으면 그 wiki 값. 읽을 수 없으면 알림을 내고 None."""
+    if new_config is not None:
+        return new_config
+    if not isinstance(cfg, dict):
+        p.lines.append("알림\twiki/\t설정 파일을 읽을 수 없어 위키 생성 파일을 만들지 않는다. "
+                       "설정을 고친 뒤 실행한다: screen-spec sync")
+        return None
+    try:
+        return wikigen.settings_from_config(cfg)
+    except wikigen.WikiSettingsError as exc:
+        p.lines.append(f"알림\twiki/\twiki 설정 값의 형식이 틀려 위키 생성 파일을 만들지 않는다({exc}). "
+                       "설정을 고친 뒤 실행한다: screen-spec sync")
+        return None
+
+
+def _plan_generated(root, p, settings):
+    """없는 생성 파일만 만들고(설계 5.2 행 2), 목록 파일에는 그 항목만 더한다."""
+    rel_man = manifest.MANIFEST
+    path = root / rel_man
+    if os.path.islink(path) or (_exists(path) and not path.is_file()):
+        p.lines.append(f"알림\t{rel_man}\t목록 파일이 심볼릭 링크이거나 파일이 아니어서 위키 생성 파일을 만들지 않는다. "
+                       "치운 뒤 실행한다: screen-spec sync")
+        return
+    try:
+        man = manifest.load(root)
+    except manifest.ManifestError as exc:
+        p.lines.append(f"알림\t{rel_man}\t목록 파일을 읽을 수 없어 위키 생성 파일을 만들지 않는다: {exc}. "
+                       "git에서 되살리거나 지운 뒤 실행한다: screen-spec sync")
+        return
+    if man is not None and man.version > manifest.MANIFEST_VERSION:
+        p.lines.append(f"알림\t{rel_man}\tmanifest_version {man.version}은 이 플러그인이 모르는 형식이라 "
+                       "위키 생성 파일과 목록 파일을 건드리지 않는다. 플러그인 업데이트 필요")
+        return
+    version = compat.plugin_version()
+    fp = wikigen.fingerprint(settings)
+    files = {k: dict(v) for k, v in man.files.items()} if man else {}
+    changed = False
+    for rel, data in wikigen.generate(settings).items():
+        if _exists(root / rel):
+            continue  # 이미 있는 생성 파일은 init이 고치지 않는다. 맞추는 것은 sync다
+        entry = files.get(rel)
+        if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
+            p.lines.append(f"알림\t{rel}\t더 새 플러그인이 등록한 생성 파일이라 만들지 않는다. 플러그인 업데이트 필요")
+            continue
+        want = dict(entry or {})
+        want.update(plugin_version=version, sha256=manifest.lf_sha256(data))
+        if rel in wikigen.CONFIG_DEPENDENT:
+            want["config_sha256"] = fp
+        p.generated.append((rel, data))
+        if want != entry:
+            files[rel] = want
+            changed = True
+    if changed:
+        p.manifest = (manifest.Manifest(manifest.MANIFEST_VERSION, files, dict(man.extra) if man else {}),
+                      man is None)
 
 
 def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=False, mask_names=False,
@@ -142,17 +210,17 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
         raise InitError(f"플러그인 템플릿 폴더 {TEMPLATES}가 없다. 플러그인을 다시 설치한다")
     p = Plan()
 
-    for src in sorted(TEMPLATES.rglob("*")):
-        if src.is_file():
-            rel = src.relative_to(TEMPLATES).as_posix()
-            if _exists(root / rel):
-                continue
-            p.creates.append((rel, src))
+    for rel, src in sorted((s.relative_to(TEMPLATES).as_posix(), s) for s in TEMPLATES.rglob("*") if s.is_file()):
+        if _exists(root / rel):
+            continue
+        p.creates.append((rel, _owned_content(src)))
     if _exists(root / REGISTRY_FILE):
         p.lines.append(f"유지\t{REGISTRY_FILE}\t이미 있어서 그대로 둔다")
     else:
         p.creates.append((REGISTRY_FILE, REGISTRY_TEXT))
 
+    cfg = None
+    new_settings = None
     if _exists(root / compat.CONFIG_FILE):
         p.lines.append(f"유지\t{compat.CONFIG_FILE}\t이미 있어서 그대로 둔다. 값을 바꾸려면 파일을 직접 고친다")
         cfg, _ = compat.load_config(root)
@@ -191,13 +259,19 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
                                                        impl_paths):
             raise InitError("만든 설정이 입력과 다르게 읽힌다. 플러그인 저장소에 이슈를 연다")
         p.config = (compat.CONFIG_FILE, text)
+        new_settings = wikigen.WikiSettings(tuple(impl_paths), private_pages, mask_names)
 
-    if not commit_build:
-        p.newline = fsutil.gitignore_newline(root)
-        if not _ignored_already(root):
-            p.ignore_add.append(BUILD_IGNORE)
+    settings = _wiki_settings(p, cfg, new_settings)
+    if settings is not None:
+        _plan_generated(root, p, settings)
 
-    for rel in [r for r, _ in p.creates] + ([p.config[0]] if p.config else []) + \
+    if not commit_build and not fsutil.ignored(root, BUILD_IGNORE):
+        p.ignore_add.append(BUILD_IGNORE)
+    if settings is not None and settings.needs_private_dir and not fsutil.ignored(root, wikigen.PRIVATE_DIR):
+        p.ignore_add.append(wikigen.PRIVATE_DIR)
+
+    for rel in [r for r, _ in p.creates] + [r for r, _ in p.generated] + \
+               ([manifest.MANIFEST] if p.manifest else []) + ([p.config[0]] if p.config else []) + \
                ([".gitignore"] if p.ignore_add else []):
         if not _inside(root, (root / rel).parent):
             raise InitError(f"{rel}의 폴더가 대상 저장소 밖을 가리킨다(심볼릭 링크). 링크를 정리한 뒤 다시 실행한다")
@@ -210,6 +284,8 @@ def _create(dest, content):
     dest.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(content, Path):
         data = content.read_bytes()
+    elif isinstance(content, bytes):
+        data = content
     else:
         data = content.encode("utf-8")
     with open(dest, "xb") as f:  # 그 사이에 생긴 파일은 덮어쓰지 않는다
@@ -221,6 +297,10 @@ def apply(root, p):
     try:
         for rel, content in p.creates:
             _create(root / rel, content)
+        for rel, data in p.generated:
+            _create(root / rel, data)
+        if p.manifest:
+            fsutil.replace_write(root / manifest.MANIFEST, manifest.dumps(p.manifest[0]).encode("utf-8"))
         if p.ignore_add:
             fsutil.append_gitignore(root, p.ignore_add)
         if p.config:
@@ -238,8 +318,10 @@ def run(root, app, prefixes, base_ref=None, commit_build=False, private_pages=Fa
     root = Path(root)
     p = plan(root, app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths)
     lines = list(p.lines)
-    for rel, _ in p.creates:
+    for rel, _ in p.creates + p.generated:
         lines.append(f"생성\t{rel}")
+    if p.manifest:
+        lines.append(f"{'생성' if p.manifest[1] else '갱신'}\t{manifest.MANIFEST}")
     for line in p.ignore_add:
         lines.append(f"추가\t.gitignore\t{line}")
     if p.config:
