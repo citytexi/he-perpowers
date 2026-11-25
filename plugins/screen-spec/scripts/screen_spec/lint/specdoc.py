@@ -145,11 +145,10 @@ def first_table(body):
 
 
 def load_doc(ctx, rel):
-    """SpecDoc. UTF-8로 읽을 수 없으면 None. 결과(와 오류)는 ctx.cache에 둔다."""
-    cache = ctx.cache.setdefault("docs", {})
-    if rel not in cache:
+    """(SpecDoc | None, 오류 한 줄 | None). UTF-8로 읽을 수 없으면 (None, 오류). 결과는 ctx.memo("ss.docs")에 둔다."""
+    def read():
         try:
-            cache[rel] = (parse(ctx.read_text(rel)), None)
+            return parse(ctx.read_text(rel)), None
         except (UnicodeDecodeError, OSError, ValueError) as exc:
-            cache[rel] = (None, yamlio.error_line(exc))
-    return cache[rel][0]
+            return None, yamlio.error_line(exc)
+    return ctx.memo("ss.docs", rel, read)

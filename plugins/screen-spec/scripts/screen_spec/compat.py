@@ -6,6 +6,7 @@
 import json
 import re
 from pathlib import Path
+from typing import NamedTuple
 
 from . import yamlio
 
@@ -25,6 +26,7 @@ CONFIG_FILE = "screen-spec.config.yaml"
 
 ERROR = "오류"
 WARNING = "경고"
+NOTE = "참고"      # lint --notes일 때만 나온다. 종료 코드에 세지 않는다
 
 # 자릿수를 제한한다. 아주 긴 숫자는 int 변환(파이썬 자릿수 제한)에서 예외가 나지 않고 형식 오류가 된다
 _SCHEMA_RE = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
@@ -57,31 +59,51 @@ def load_config(root):
 LEGACY_KEYS = {("wiki", "privacy_policy"): "wiki.private_pages, wiki.mask_names"}
 
 
-def check_config(root):
-    """설정 파일의 config_version을 검사한다. (수준, 경로, 메시지) 목록을 돌려준다."""
+# check_config가 내는 위반의 종류. 호출하는 쪽은 메시지 글이 아니라 이 코드로 고른다
+CODE_READ = "config_read"
+CODE_VERSION = "config_version"
+CODE_APPS = "config_apps"
+CODE_LEGACY = "config_legacy_key"
+
+
+class Finding(NamedTuple):
+    level: str
+    path: str
+    message: str
+    code: str
+
+
+def config_findings(root):
+    """설정 파일의 config_version, apps, 없어진 키를 검사한다. Finding(수준, 경로, 메시지, 코드) 목록."""
     cfg, issues = load_config(root)
     if cfg is None:
-        return issues
+        return [Finding(*i, CODE_READ) for i in issues]
     version = cfg.get("config_version")
     if not isinstance(version, int) or isinstance(version, bool):
-        return [(ERROR, CONFIG_FILE, "config_version이 정수가 아니다")]
+        return [Finding(ERROR, CONFIG_FILE, "config_version이 정수가 아니다", CODE_VERSION)]
     if version > CONFIG_VERSION:
-        return [(ERROR, CONFIG_FILE,
-                 f"config_version {version}은 이 플러그인({plugin_version()})이 모르는 버전이다. "
-                 "플러그인을 업데이트한다")]
+        return [Finding(ERROR, CONFIG_FILE,
+                        f"config_version {version}은 이 플러그인({plugin_version()})이 모르는 버전이다. "
+                        "플러그인을 업데이트한다", CODE_VERSION)]
     if version not in READABLE_CONFIG_VERSIONS:
-        return [(ERROR, CONFIG_FILE,
-                 f"config_version {version}은 이 플러그인이 더 이상 읽지 않는다. "
-                 "설정 파일을 플러그인 문서 docs/install.md의 형식으로 직접 옮긴다")]
+        return [Finding(ERROR, CONFIG_FILE,
+                        f"config_version {version}은 이 플러그인이 더 이상 읽지 않는다. "
+                        "설정 파일을 플러그인 문서 docs/install.md의 형식으로 직접 옮긴다", CODE_VERSION)]
     apps = cfg.get("apps")
     if not isinstance(apps, dict) or not apps or not all(isinstance(k, str) for k in apps):
-        return [(ERROR, CONFIG_FILE, "apps가 앱 이름(문자열)을 키로 하는 매핑이 아니다")]
-    issues = []
+        return [Finding(ERROR, CONFIG_FILE, "apps가 앱 이름(문자열)을 키로 하는 매핑이 아니다", CODE_APPS)]
+    findings = []
     for (section, key), new in LEGACY_KEYS.items():
         if isinstance(cfg.get(section), dict) and key in cfg[section]:
-            issues.append((WARNING, CONFIG_FILE,
-                           f"{section}.{key}는 없어진 키다. {new}로 옮긴다. 옛 값이 true였으면 두 키를 확인한다"))
-    return issues
+            findings.append(Finding(WARNING, CONFIG_FILE,
+                                    f"{section}.{key}는 없어진 키다. {new}로 옮긴다. 옛 값이 true였으면 두 키를 확인한다",
+                                    CODE_LEGACY))
+    return findings
+
+
+def check_config(root):
+    """(수준, 경로, 메시지) 목록. 코드가 필요하면 config_findings를 쓴다."""
+    return [f[:3] for f in config_findings(root)]
 
 
 def check_schema_value(value, rel):

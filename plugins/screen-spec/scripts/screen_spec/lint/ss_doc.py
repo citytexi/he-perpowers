@@ -25,13 +25,12 @@ def check(ctx):
 
 
 def _doc(ctx, sf, v, rel):
-    doc = load_doc(ctx, rel)
+    doc, err = load_doc(ctx, rel)
     if doc is None:
-        err = ctx.cache["docs"][rel][1]
         yield Issue("SS-11", ERROR, rel, f"기획 문서를 읽을 수 없다: {err}")
         return
     model_rel = sf.versions[v].get("model")
-    model = load_model(ctx, model_rel) if model_rel else None
+    model = load_model(ctx, model_rel)[0] if model_rel else None
     yield from _issues(ctx, sf, v, rel, doc, model)
 
 

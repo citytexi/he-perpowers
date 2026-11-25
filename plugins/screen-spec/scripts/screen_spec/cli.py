@@ -49,7 +49,7 @@ def main(argv=None):
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")
 
-    p_lint = sub.add_parser("lint", help="저장소 규칙(SS-00..SS-21)을 검사한다")
+    p_lint = sub.add_parser("lint", help="저장 규칙을 검사한다")
     p_lint.add_argument("--root")
     p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 없으면 설정의 lint.base_ref, 그것도 없으면 origin/HEAD")
 

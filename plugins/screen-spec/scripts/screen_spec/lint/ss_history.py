@@ -25,7 +25,7 @@ def check(ctx):
 
 
 def _doc(ctx, sf, v, rel):
-    doc = load_doc(ctx, rel)
+    doc = load_doc(ctx, rel)[0]
     if doc is None:
         return
     seen = set()
@@ -51,15 +51,13 @@ def _rows(ctx, doc):
 
 
 def _row_labels(ctx, sf, v):
-    """v 문서 개정 이력 행의 버전 문자열 목록. 읽을 수 없으면 None. 결과는 ctx.cache에 둔다."""
-    cache = ctx.cache.setdefault("history_labels", {})
-    key = (sf.rel, v)
-    if key not in cache:
+    """v 문서 개정 이력 행의 버전 문자열 목록. 읽을 수 없으면 None. 결과는 ctx.memo("ss.history")에 둔다."""
+    def read():
         rel = sf.versions[v].get("md")
-        doc = load_doc(ctx, rel) if rel else None
+        doc = load_doc(ctx, rel)[0] if rel else None
         rows = _rows(ctx, doc)[0] if doc is not None else None
-        cache[key] = [r[0] for r in rows] if rows else None
-    return cache[key]
+        return [r[0] for r in rows] if rows else None
+    return ctx.memo("ss.history", (sf.rel, v), read)
 
 
 def parent_of(ctx, sf, v):
@@ -101,13 +99,13 @@ def _issues(ctx, sf, v, doc):
             yield "SS-13", (f"{label}는 더 큰 버전 {screens.version_label(w)}의 개정 이력에 없다. "
                             "최신 버전을 부모로 다시 만든다")
     model_rel = sf.versions[v].get("model")
-    model = load_model(ctx, model_rel) if model_rel else None
+    model = load_model(ctx, model_rel)[0] if model_rel else None
     pmodel = pdoc = None
     if parent is not None:
         pm = sf.versions[parent].get("model")
-        pmodel = load_model(ctx, pm) if pm else None
+        pmodel = load_model(ctx, pm)[0] if pm else None
         pd = sf.versions[parent].get("md")
-        pdoc = load_doc(ctx, pd) if pd else None
+        pdoc = load_doc(ctx, pd)[0] if pd else None
     rows, problem = _rows(ctx, doc)
     if problem:
         yield "SS-13", problem

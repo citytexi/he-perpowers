@@ -31,9 +31,9 @@ def _config(ctx):
     bad = non_nfc(ctx.config)
     if bad is not None:
         yield _issue("SS-00", ERROR, CFG, f"NFC가 아닌 값이 있다: {bad}")
-    for level, _, msg in compat.check_config(ctx.root):
-        if msg.startswith("config_version"):
-            yield _issue("SS-00", level, CFG, msg)
+    for f in compat.config_findings(ctx.root):
+        if f.code == compat.CODE_VERSION:
+            yield _issue("SS-00", f.level, CFG, f.message)
     apps = ctx.config.get("apps")
     if not isinstance(apps, dict) or not apps:
         yield _issue("SS-00", ERROR, CFG, "apps가 앱 이름을 키로 하는 매핑이 아니다")

@@ -71,13 +71,15 @@ def config_apps(ctx):
 
 
 def layout(ctx):
-    """`raw/` 파일을 앱 폴더 기준으로 나눈다. ctx.cache["screen_layout"]에 저장한다.
+    """`raw/` 파일을 앱 폴더 기준으로 나눈다. ctx.memo("ss.layout")에 저장한다.
 
     folders: {(앱, 앱 디렉터리, 폴더 이름): [파일 경로]}  / stray: [(경로, 종류)] 종류는 app-file | bad-folder | nested
     other_apps: [앱 디렉터리 이름] 설정에 없지만 화면 폴더 이름 규칙에 정확히 맞는 하위 폴더를 가진 `raw/<앱>/`
     """
-    if "screen_layout" in ctx.cache:
-        return ctx.cache["screen_layout"]
+    return ctx.memo("ss.layout", "folders", lambda: _layout(ctx))
+
+
+def _layout(ctx):
     apps = set(config_apps(ctx))
     folders, stray, other_apps, bad = {}, [], set(), set()
     for rel in ctx.files:
@@ -101,15 +103,15 @@ def layout(ctx):
         else:
             stray.append((rel, "nested"))
             folders.setdefault((app, parts[1], parts[2]), [])
-    result = {"folders": folders, "stray": stray, "other_apps": sorted(other_apps)}
-    ctx.cache["screen_layout"] = result
-    return result
+    return {"folders": folders, "stray": stray, "other_apps": sorted(other_apps)}
 
 
 def scan(ctx):
     """설정 apps의 `raw/<앱>/` 화면 폴더를 해석한다. 설정을 읽을 수 없으면 []."""
-    if "screens" in ctx.cache:
-        return ctx.cache["screens"]
+    return ctx.memo("ss.screens", "all", lambda: _scan(ctx))
+
+
+def _scan(ctx):
     out = []
     for (app, app_dir, name), rels in sorted(layout(ctx)["folders"].items()):
         sid, sname = parse_folder(ctx.nfc(name))
@@ -122,6 +124,5 @@ def scan(ctx):
             if parsed and (parsed[0], parsed[1]) == (sid, sname) and raw and VERSION_RE.fullmatch(raw):
                 sf.versions.setdefault(parsed[2], {})[parsed[3]] = rel
         out.append(sf)
-    ctx.cache["screens"] = out
     return out
 

@@ -17,16 +17,13 @@ LISTS = ("entry", "next", "elements", "states")
 
 
 def load_model(ctx, rel):
-    """모델 파일 값(dict). 읽을 수 없거나 최상위가 매핑이 아니면 None. 결과는 ctx.cache에 둔다."""
-    cache = ctx.cache.setdefault("models", {})
-    if rel not in cache:
+    """(모델 dict | None, 오류 한 줄 | None). 읽을 수 없거나 최상위가 매핑이 아니면 (None, 오류). 결과는 ctx.memo("ss.models")에 둔다."""
+    def read():
         value, err = ctx.load_yaml(rel)
         if err is None and not isinstance(value, dict):
             err = "최상위가 매핑이 아니다"
-        if err is not None:
-            value = None
-        cache[rel] = (value, err)
-    return cache[rel][0]
+        return (None, err) if err is not None else (value, None)
+    return ctx.memo("ss.models", rel, read)
 
 
 def _issue(rule, level, path, msg):
@@ -50,9 +47,8 @@ def check(ctx):
 
 
 def _model(ctx, sf, v, rel, registry, planned):
-    model = load_model(ctx, rel)
+    model, err = load_model(ctx, rel)
     if model is None:
-        err = ctx.cache["models"][rel][1]
         yield _issue("SS-09", ERROR, rel, f"화면 모델을 읽을 수 없다: {err}")
         return
     bad = non_nfc(model)

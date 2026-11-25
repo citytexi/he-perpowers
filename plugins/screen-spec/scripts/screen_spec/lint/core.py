@@ -85,6 +85,17 @@ class Context:
     registry: "dict | None" = None
     registry_error: "str | None" = None
     cache: dict = field(default_factory=dict)
+    notes: bool = False             # 참고 수준 위반도 낼지(lint.run이 거른다)
+
+    def memo(self, ns, key, fn):
+        """fn()의 결과를 cache[ns][key]에 두고 같은 (ns, key)에는 다시 부르지 않는다.
+
+        ns는 소유자 접두사를 붙인다(`ss.docs`, `ss.models`, ...). 다른 규칙의 캐시를 직접 읽지 말고 항상 memo로 얻는다.
+        """
+        bucket = self.cache.setdefault(ns, {})
+        if key not in bucket:
+            bucket[key] = fn()
+        return bucket[key]
 
     def nfc(self, s):
         return unicodedata.normalize("NFC", s)
@@ -179,8 +190,8 @@ def _collect(ctx):
     ctx.files = sorted(n for n in set(names) if not _hidden(n))
 
 
-def build_context(root, base):
-    ctx = Context(root=Path(root), base=base)
+def build_context(root, base, notes=False):
+    ctx = Context(root=Path(root), base=base, notes=notes)
     _collect(ctx)
     cfg, problems = compat.load_config(ctx.root)
     error = _one_line(problems[0][2]) if problems else None
