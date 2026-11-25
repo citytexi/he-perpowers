@@ -12,16 +12,21 @@ CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
 MODEL_DIR = "raw/sample/A-001_스플래시/"
 BASE_OUT = Counter({("SS-20", "경고", MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"): 2})
 
-_ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+# 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다
+_ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
 
 
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=_ENV)
 
 
-def make_repo(tmp, edits={}, *, git=True):
-    """예시를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha)."""
+def make_repo(tmp, edits=None, *, git=True, subdir=None):
+    """예시를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
+
+    subdir가 있으면 예시를 그 하위 폴더에 둔다. 반환하는 루트는 git 최상위이고, edits 경로는 예시 기준이다.
+    """
     root = Path(tmp)
+    dest = root / subdir if subdir else root
     first = None
     if git:
         _git(root, "init", "-q")
@@ -33,9 +38,9 @@ def make_repo(tmp, edits={}, *, git=True):
         _git(root, "commit", "-q", "--allow-empty", "-m", "empty")
         first = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                                capture_output=True, text=True, env=_ENV).stdout.strip()
-    shutil.copytree(EXAMPLE, root, dirs_exist_ok=True)
-    for rel, value in edits.items():
-        path = root / rel
+    shutil.copytree(EXAMPLE, dest, dirs_exist_ok=True)
+    for rel, value in (edits or {}).items():
+        path = dest / rel
         if value is None:
             path.unlink()
             continue
@@ -50,9 +55,10 @@ def make_repo(tmp, edits={}, *, git=True):
     return root, first
 
 
-def lint(root, base):
+def lint(root, base, env=None):
     cmd = CLI + ["lint", "--root", str(root)] + (["--base", base] if base else [])
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=_ENV, check=False)
+    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                         env=_ENV if env is None else env, check=False)
     assert res.stderr == "", res.stderr
     out = Counter()
     for line in res.stdout.splitlines():

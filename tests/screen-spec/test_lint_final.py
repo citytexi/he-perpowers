@@ -71,20 +71,8 @@ class GuardTest(Base):
 
 class SubfolderRootTest(Base):
     def test_root_below_toplevel(self):
-        mono = self.dir / "mono"
+        mono, c1 = lintcase.make_repo(self.dir, subdir="app")
         app = mono / "app"
-        app.mkdir(parents=True)
-        lintcase._git(mono, "init", "-q")
-        for k, v in (("user.name", "t"), ("user.email", "t@e.com"), ("core.precomposeunicode", "false"),
-                     ("core.quotePath", "false"), ("commit.gpgsign", "false")):
-            lintcase._git(mono, "config", k, v)
-        lintcase._git(mono, "commit", "-q", "--allow-empty", "-m", "empty")
-        c1 = subprocess.run(["git", "-C", str(mono), "rev-parse", "HEAD"], check=True,
-                            capture_output=True, text=True).stdout.strip()
-        import shutil
-        shutil.copytree(lintcase.EXAMPLE, app, dirs_exist_ok=True)
-        lintcase._git(mono, "add", "-A")
-        lintcase._git(mono, "commit", "-q", "-m", "example")
         with open(app / MD, "a", encoding="utf-8") as f:
             f.write("\n추가\n")
         lintcase._git(mono, "add", "-A")
