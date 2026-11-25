@@ -70,3 +70,44 @@ def replace(rel, old, new, count=1):
 
 def only(c, *rules):
     return Counter({k: v for k, v in c.items() if k[0] in rules})
+
+
+def bump(version, row, *, model_sub=(), doc_sub=(), date="2026-11-26", base=None):
+    """새 버전 두 파일 edits. base(앞선 bump 결과)가 있으면 그 마지막 두 파일에서, 없으면 예시 v0.0.1에서 만든다.
+
+    반환 dict에는 base의 edits도 들어 있어 make_repo에 그대로 넘기면 모든 버전이 생긴다.
+    row는 개정 이력 표 마지막 행 뒤에 더한다. model_sub, doc_sub는 (옛 문자열, 새 문자열)을 정확히 한 번 바꾼다.
+    """
+    import re
+    if base:
+        (md_old, md_text), (model_old, model_text) = list(base.items())[-2:]
+        assert md_old.endswith(".md") and model_old.endswith(".screen.yaml")
+    else:
+        md_old = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.md"
+        model_old = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
+        md_text = (EXAMPLE / md_old).read_text(encoding="utf-8")
+        model_text = (EXAMPLE / model_old).read_text(encoding="utf-8")
+    stem_old = md_old[len(MODEL_DIR):-len(".md")]
+    stem_new = re.sub(r"v[0-9]+\.[0-9]+\.[0-9]+$", version, stem_old)
+    md_text = md_text.replace(stem_old, stem_new)
+    md_text = re.sub(r"(?m)^date: .*$", f"date: {date}", md_text, count=1)
+    md_text = re.sub(r"(?m)^version: .*$", f"version: {version}", md_text, count=1)
+    model_text = re.sub(r"(?m)^version: .*$", f"version: {version}", model_text, count=1)
+    lines = md_text.split("\n")
+    start = lines.index("## 개정 이력")
+    last = max(n for n in range(start, len(lines)) if lines[n].startswith("|")
+               and all(lines[k].startswith("|") for k in range(start + 2, n + 1)))
+    lines.insert(last + 1, row)
+    md_text = "\n".join(lines)
+    for text, subs in (("md", doc_sub), ("model", model_sub)):
+        for old, new in subs:
+            src = md_text if text == "md" else model_text
+            assert src.count(old) == 1, f"{old!r} 가 {src.count(old)}번 있다"
+            if text == "md":
+                md_text = src.replace(old, new)
+            else:
+                model_text = src.replace(old, new)
+    out = dict(base or {})
+    out[MODEL_DIR + stem_new + ".md"] = md_text
+    out[MODEL_DIR + stem_new + ".screen.yaml"] = model_text
+    return out

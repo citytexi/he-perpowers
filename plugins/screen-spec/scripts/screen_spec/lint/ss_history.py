@@ -1,0 +1,168 @@
+"""SS-13·SS-14·SS-15: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
+import re
+
+from ..compat import ERROR
+from . import screens
+from .core import Issue
+from .specdoc import HEADERS, first_table, load_doc
+from .ss_model import load_model
+
+TITLE = "개정 이력"
+FIRST, NONE = "최초", "없음"
+_CHANGED = re.compile(r"(최초|없음|[+~-][a-z][a-z0-9-]*(, [+~-][a-z][a-z0-9-]*)*)")
+_TICKS = re.compile(r"`([^`]*)`")
+FLOW = ("entry", "next")
+SHAPE = ("elements", "states")
+
+
+def check(ctx):
+    for sf in screens.scan(ctx):
+        for v in sf.sorted_versions():
+            rel = sf.versions[v].get("md")
+            if rel is None:
+                continue
+            doc = load_doc(ctx, rel)
+            if doc is None:
+                continue
+            seen = set()
+            for rule, msg in _issues(ctx, sf, v, doc):
+                if (rule, msg) not in seen:
+                    seen.add((rule, msg))
+                    yield Issue(rule, ERROR, rel, msg)
+
+
+def _rows(ctx, doc):
+    """(행 목록 | None, 오류 문장 | None). 섹션이 없으면 (None, None): SS-12가 보고한다."""
+    body = doc.section(TITLE)
+    if body is None:
+        return None, None
+    table = first_table(body)
+    if table is None:
+        return None, f"{TITLE} 섹션에 표가 없다"
+    header, rows = table
+    if header != HEADERS[TITLE]:
+        return None, f"{TITLE} 표의 헤더가 양식과 다르다"
+    width = len(header)
+    return [tuple(ctx.nfc(c) for c in (r + [""] * width)[:width]) for r in rows], None
+
+
+def _issues(ctx, sf, v, doc):
+    parent = sf.parent(v)
+    model_rel = sf.versions[v].get("model")
+    model = load_model(ctx, model_rel) if model_rel else None
+    pmodel = pdoc = None
+    if parent is not None:
+        pm = sf.versions[parent].get("model")
+        pmodel = load_model(ctx, pm) if pm else None
+        pd = sf.versions[parent].get("md")
+        pdoc = load_doc(ctx, pd) if pd else None
+    rows, problem = _rows(ctx, doc)
+    if problem:
+        yield "SS-13", problem
+    claims = None
+    if rows is not None:
+        claims = yield from _history(ctx, sf, v, parent, rows, pdoc)
+    if parent is not None:
+        yield from _bump(v, parent, model, pmodel)
+        if claims is not None and model is not None and pmodel is not None:
+            yield from _changes(claims, model, pmodel)
+
+
+def _history(ctx, sf, v, parent, rows, pdoc):
+    """SS-13. 마지막 행의 바뀐 ID 주장(집합 목록, `최초`면 None)을 돌려준다."""
+    want = [screens.version_label(x) for x in sf.sorted_versions() if x <= v]
+    got = [r[0] for r in rows]
+    versions_ok = got == want
+    if not versions_ok:
+        yield "SS-13", f"{TITLE} 행의 버전이 {', '.join(want)}가 아니다(현재 {', '.join(got) or '없음'})"
+    if versions_ok and parent is not None and pdoc is not None:
+        prows, _ = _rows(ctx, pdoc)
+        if prows is not None and rows[:-1] != prows:
+            yield "SS-13", f"{TITLE}의 앞 행이 부모 {screens.version_label(parent)} 문서의 행과 다르다"
+    if not rows:
+        return None
+    cell = rows[-1][3]
+    m = _TICKS.fullmatch(cell)
+    value = m.group(1) if m else None
+    if value is None or not _CHANGED.fullmatch(value):
+        yield "SS-13", f"마지막 행의 바뀐 ID {cell!r}가 형식에 맞지 않는다(백틱 안 `최초`·`없음`·`+~-ID` 목록)"
+        return None
+    if parent is None:
+        if value != FIRST:
+            yield "SS-13", f"첫 버전의 바뀐 ID는 `{FIRST}`여야 한다"
+            return None
+        return None
+    if value == FIRST:
+        yield "SS-13", f"`{FIRST}`는 첫 행에만 쓴다"
+        return None
+    if value == NONE:
+        if v[:2] != parent[:2]:
+            yield "SS-13", f"`{NONE}`는 패치 행에만 쓴다"
+        return []
+    items = value.split(", ")
+    if len(set(i[1:] for i in items)) != len(items):
+        yield "SS-13", "바뀐 ID에 같은 ID가 두 번 이상 있다"
+        return None
+    return [(i[0], i[1:]) for i in items]
+
+
+def _bump(v, parent, model, pmodel):
+    """SS-14."""
+    label, plabel = screens.version_label(v), screens.version_label(parent)
+    (x, y, z), (px, py, pz) = v, parent
+    if (x, y, z) == (px + 1, 0, 0):
+        return
+    if (x, y, z) == (px, py + 1, 0):
+        keys = FLOW
+        unit = "마이너"
+    elif (x, y, z) == (px, py, pz + 1):
+        keys = FLOW + SHAPE
+        unit = "패치"
+    else:
+        yield "SS-14", f"{label}은 부모 {plabel}에서 한 단계만 올리고 낮은 단위를 0으로 해야 한다"
+        return
+    if model is None or pmodel is None:
+        return
+    for key in keys:
+        if model.get(key) != pmodel.get(key):
+            yield "SS-14", f"{unit} 올림인데 {key}가 부모 {plabel}와 다르다"
+
+
+def _index(model, key):
+    items = model.get(key)
+    out = {}
+    if isinstance(items, list):
+        for i in items:
+            if isinstance(i, dict) and isinstance(i.get("id"), str):
+                out.setdefault(i["id"], i)
+    return out
+
+
+def _changes(claims, model, pmodel):
+    """SS-15. claims: [(부호, ID)]. 요소·상태 ID 단위로 부모와 지금을 비교한다."""
+    cur = {k: _index(model, k) for k in SHAPE}
+    old = {k: _index(pmodel, k) for k in SHAPE}
+    ids = set().union(*cur.values(), *old.values())
+    in_cur = {i for i in ids if any(i in cur[k] for k in SHAPE)}
+    in_old = {i for i in ids if any(i in old[k] for k in SHAPE)}
+    added = in_cur - in_old
+    removed = in_old - in_cur
+    changed = {i for i in in_cur & in_old if any(cur[k].get(i) != old[k].get(i) for k in SHAPE)}
+    changed |= {k for k in FLOW if model.get(k) != pmodel.get(k)}
+    said = {s: {i for sign, i in claims if sign == s} for s in "+-~"}
+    flow_signs = sorted(f"{s}{i}" for s, i in claims if i in FLOW and s != "~")
+    bad_plus = sorted(i for i in said["+"] if i not in added and i not in FLOW)
+    bad_minus = sorted(i for i in said["-"] if i not in removed and i not in FLOW)
+    bad_tilde = sorted(i for i in said["~"] if i not in FLOW and not (i in in_cur and i in in_old))
+    for text, found in (("`+`는 부모에 없고 지금 있어야 한다", bad_plus),
+                        ("`-`는 부모에 있고 지금 없어야 한다", bad_minus),
+                        ("`~`는 부모와 지금 양쪽에 있어야 한다", bad_tilde),
+                        ("entry·next에는 `~`만 쓴다", flow_signs)):
+        if found:
+            yield "SS-15", f"바뀐 ID가 실제와 다르다: {text}: " + ", ".join(found)
+    for text, need, got in (("추가된 ID가 빠졌다", added, said["+"]),
+                            ("삭제된 ID가 빠졌다", removed, said["-"]),
+                            ("변경된 ID가 빠졌다", changed, said["~"])):
+        lost = sorted(need - got)
+        if lost:
+            yield "SS-15", f"바뀐 ID가 실제와 다르다: {text}: " + ", ".join(lost)
