@@ -16,7 +16,11 @@ from . import compat, init_cmd
 def find_root(given):
     if given:
         return Path(given).resolve()
-    out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    try:
+        out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                             check=False, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return Path.cwd()
     if out.returncode == 0 and out.stdout.strip():
         return Path(out.stdout.strip())
     return Path.cwd()
@@ -30,7 +34,7 @@ def main(argv=None):
     p_init.add_argument("--root")
     p_init.add_argument("--app", required=True)
     p_init.add_argument("--prefixes", required=True, help="쉼표로 구분, 예: A,H")
-    p_init.add_argument("--base-ref", help="raw/ 변경 검사 기준. 기본은 origin/HEAD")
+    p_init.add_argument("--base-ref", help="raw/ 변경 검사 기준. 기본은 원격 기본 브랜치")
     p_init.add_argument("--commit-build", action="store_true", help="build/screens/ 를 커밋한다")
     p_init.add_argument("--privacy-policy", action="store_true", help="위키 개인정보 정책을 켠다")
     p_init.add_argument("--dry-run", action="store_true")
@@ -65,6 +69,9 @@ def main(argv=None):
         return 0
 
     if args.command == "check":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
         issues = compat.check(root)
         for level, rel, msg in issues:
             print(f"{level}\t{rel}\t{msg}")
