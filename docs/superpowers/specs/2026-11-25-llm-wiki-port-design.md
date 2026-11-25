@@ -394,7 +394,7 @@ fixture 실행 방식
 - 위반이 없어야 하는 사례(출력이 예시 기준 출력과 같아야 함): 주석·코드 펜스·인라인 코드 안 링크, `[[a|b]]`, `[[a#b]]`, `![[x.png]]`(`raw/assets/`), NFD 파일명, `index.md`의 구현 경로 링크, 추적되지 않는 `personal-private`, 템플릿 폴더, lint 보고서, 고아 제외 페이지, 판본 계열이 다른 두 `current`, `impl_paths` 경계(`app/docs` 대 `app/docs2`).
 
 예시
-- `test_example_lint`: 예시(`docs/examples/`)를 임시 저장소에서 lint하면 정확히 SS-20 경고 두 줄(A-002, H-001을 가리키는 기획 문서)이고 종료 코드 0이다(storage-rules §9).
+- `test_example_lint`: 예시(`docs/examples/`)를 임시 저장소에서 lint하면 정확히 SS-20 경고 두 줄(A-001 화면 모델에 `A-002`, `H-001` 각각 한 줄)이고 종료 코드 0이다(storage-rules §9).
 - `test_example_generated` (PR 2부터): 예시의 생성 파일과 목록 파일이 현재 생성기 출력과 바이트까지 같다. 결과 트리(5.7)에도 같은 테스트.
 
 init·sync·compat
