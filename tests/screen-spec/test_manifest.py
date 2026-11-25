@@ -1,0 +1,92 @@
+"""생성 목록 파일과 버전 비교 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
+sys.path.insert(0, str(PLUGIN / "scripts"))
+
+from screen_spec import compat, manifest, yamlio  # noqa: E402
+
+H = "a" * 64
+
+
+def write(root, text):
+    p = Path(root) / manifest.MANIFEST
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+class ManifestTest(unittest.TestCase):
+    def test_lf_sha256(self):
+        self.assertEqual(manifest.lf_sha256(b"a\r\nb\n"), manifest.lf_sha256(b"a\nb\n"))
+        self.assertNotEqual(manifest.lf_sha256(b"a\nb"), manifest.lf_sha256(b"a\nb\n"))
+
+    def test_round_trip_preserves_unknown(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "manifest_version: 1\nfuture: {x: 1}\nfiles:\n"
+                     f"  wiki/CLAUDE.md: {{plugin_version: '0.1.0', sha256: {H}, note: n}}\n")
+            m = manifest.load(d)
+            write(d, manifest.dumps(m))
+            m2 = manifest.load(d)
+        self.assertEqual(m2.extra, {"future": {"x": 1}})
+        self.assertEqual(m2.files["wiki/CLAUDE.md"]["note"], "n")
+        self.assertEqual(m2.files["wiki/CLAUDE.md"]["sha256"], H)
+
+    def test_dumps_deterministic(self):
+        a = {"plugin_version": "0.1.0", "sha256": H}
+        b = {"plugin_version": "0.1.0", "sha256": "b" * 64}
+        m1 = manifest.Manifest(1, {"wiki/CLAUDE.md": a, "wiki/conventions.md": b}, {})
+        m2 = manifest.Manifest(1, {"wiki/conventions.md": b, "wiki/CLAUDE.md": a}, {})
+        self.assertEqual(manifest.dumps(m1), manifest.dumps(m2))
+        lines = manifest.dumps(m1).splitlines()
+        self.assertEqual(lines[0], "# screen-spec sync가 관리한다. 고치지 않는다")
+        self.assertEqual(lines[3], f'  wiki/CLAUDE.md: {{"plugin_version": "0.1.0", "sha256": "{H}"}}')
+
+    def test_load_missing(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(manifest.load(d))
+
+    def test_empty_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, manifest.dumps(manifest.empty()))
+            m = manifest.load(d)
+        self.assertEqual((m.version, m.files, m.extra), (1, {}, {}))
+
+    def test_load_errors(self):
+        for text in ("manifest_version: 1\nfiles: []\n", "manifest_version: '1'\nfiles: {}\n",
+                     "a: [\n", "- x\n", "manifest_version: 1\nfiles:\n  wiki/a.md: 3\n"):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as d:
+                write(d, text)
+                with self.assertRaises(manifest.ManifestError) as cm:
+                    manifest.load(d)
+                self.assertNotIn("\n", str(cm.exception))
+
+    def test_nfc_keys(self):
+        import unicodedata
+        nfd = unicodedata.normalize("NFD", "wiki/한글.md")
+        with tempfile.TemporaryDirectory() as d:
+            write(d, f'manifest_version: 1\nfiles:\n  "{nfd}": {{}}\n')
+            self.assertEqual(list(manifest.load(d).files), [unicodedata.normalize("NFC", nfd)])
+
+
+class VersionTest(unittest.TestCase):
+    def test_is_newer(self):
+        self.assertTrue(compat.is_newer("0.10.0", "0.9.9"))
+        self.assertFalse(compat.is_newer("0.1.0", "0.1.0"))
+        self.assertTrue(compat.is_newer("x", "0.1.0"))
+        self.assertFalse(compat.is_newer("0.1.0", "0.2.0"))
+
+    def test_version_key(self):
+        self.assertEqual(compat.version_key("0.2.0"), (0, 2, 0))
+        self.assertIsNone(compat.version_key("0.2"))
+        self.assertIsNone(compat.version_key(None))
+
+    def test_dump_flow(self):
+        self.assertEqual(yamlio.dump_flow({"b": "한", "a": 1}), '{"a": 1, "b": "한"}')
+
+
+if __name__ == "__main__":
+    unittest.main()

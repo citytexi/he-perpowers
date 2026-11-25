@@ -72,6 +72,14 @@ def quote(value):
     return json.dumps(str(value), ensure_ascii=False)
 
 
+def dump_flow(value):
+    """값을 한 줄 흐름 문법으로 쓴다. 키를 정렬하므로 같은 값은 항상 같은 줄이 된다.
+
+    JSON은 YAML 흐름 문법의 부분집합이라 load_text로 그대로 읽힌다.
+    """
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
+
+
 def error_line(exc):
     """예외를 한 줄 메시지로 줄인다. 출력이 한 줄에 위반 하나인 형식을 깨지 않게 한다."""
     text = str(exc).strip().splitlines()

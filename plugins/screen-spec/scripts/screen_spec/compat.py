@@ -42,6 +42,24 @@ def schema_key(value):
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+_VERSION_RE = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
+
+
+def version_key(v):
+    """플러그인 버전 "X.Y.Z"를 (X, Y, Z)로 바꾼다. 형식이 아니면 None."""
+    m = _VERSION_RE.fullmatch(v) if isinstance(v, str) else None
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def is_newer(v, than):
+    """v가 than보다 새 버전인가. v를 읽을 수 없으면 True(모르는 것은 더 새것으로 본다)."""
+    a = version_key(v)
+    if a is None:
+        return True
+    b = version_key(than)
+    return b is not None and a > b
+
+
 def load_config(root):
     """설정을 읽는다. (설정 dict 또는 None, 문제 목록)을 돌려준다."""
     path = Path(root) / CONFIG_FILE

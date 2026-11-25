@@ -1,0 +1,84 @@
+"""생성 목록 파일(wiki/.screen-spec-generated.yaml) 입출력.
+
+목록 파일은 sync가 쓴 생성 파일의 경로·해시·플러그인 버전을 적는다. 사람이 고치지 않는다.
+모르는 최상위 키와 항목 키는 읽고 다시 쓸 때 그대로 남긴다(더 새 플러그인이 쓴 파일을 깨지 않는다).
+"""
+import hashlib
+import re
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import yamlio
+
+MANIFEST = "wiki/.screen-spec-generated.yaml"
+MANIFEST_VERSION = 1
+HEADER = "# screen-spec sync가 관리한다. 고치지 않는다"
+
+# 따옴표 없이 쓸 수 있는 경로 키. 슬래시가 있어야 `null`·`true` 같은 예약어와 겹치지 않는다
+_PLAIN_KEY = re.compile(r"[^\W\d_][\w./-]*")
+
+
+class ManifestError(Exception):
+    """목록 파일을 읽을 수 없다. 메시지는 한 줄이다."""
+
+
+@dataclass
+class Manifest:
+    version: int
+    files: dict = field(default_factory=dict)   # 경로(NFC) → 항목 매핑
+    extra: dict = field(default_factory=dict)   # 모르는 최상위 키
+
+
+def empty():
+    return Manifest(version=MANIFEST_VERSION, files={}, extra={})
+
+
+def lf_sha256(data):
+    """CRLF를 LF로 바꾼 뒤 sha256 hex. Windows autocrlf 체크아웃에서도 해시가 같다."""
+    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def load(root):
+    """목록 파일을 읽는다. 없으면 None."""
+    path = Path(root) / MANIFEST
+    if not path.is_file():
+        return None
+    try:
+        data = yamlio.load_text_strict(path.read_text(encoding="utf-8"))
+    except yamlio.READ_ERRORS as exc:
+        raise ManifestError(yamlio.error_line(exc)) from None
+    if not isinstance(data, dict):
+        raise ManifestError("목록 파일의 최상위가 매핑이 아니다")
+    version = data.get("manifest_version")
+    if not isinstance(version, int) or isinstance(version, bool):
+        raise ManifestError("manifest_version이 정수가 아니다")
+    files = data.get("files")
+    if files is None:
+        files = {}
+    if not isinstance(files, dict):
+        raise ManifestError("files가 매핑이 아니다")
+    out = {}
+    for key, entry in files.items():
+        if not isinstance(key, str) or not isinstance(entry, dict):
+            raise ManifestError("files 항목이 `경로: 매핑` 형식이 아니다")
+        out[unicodedata.normalize("NFC", key)] = entry
+    extra = {k: v for k, v in data.items() if k not in ("manifest_version", "files")}
+    return Manifest(version=version, files=out, extra=extra)
+
+
+def _key(key):
+    return key if _PLAIN_KEY.fullmatch(key) and "/" in key else yamlio.quote(key)
+
+
+def dumps(m):
+    """결정적으로 직렬화한다. 항목은 NFC 경로 순, 모르는 최상위 키는 files 뒤에 키 순."""
+    lines = [HEADER, f"manifest_version: {m.version}", "files:"]
+    files = {unicodedata.normalize("NFC", k): v for k, v in m.files.items()}
+    for key in sorted(files):
+        lines.append(f"  {_key(key)}: {yamlio.dump_flow(files[key])}")
+    if not files:
+        lines[-1] = "files: {}"
+    for key in sorted(m.extra):
+        lines.append(f"{_key(key) if '/' in key else yamlio.quote(key)}: {yamlio.dump_flow(m.extra[key])}")
+    return "\n".join(lines) + "\n"
