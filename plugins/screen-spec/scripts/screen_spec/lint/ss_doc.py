@@ -146,6 +146,8 @@ def _states(doc, model, bad):
     kind_of = {s["id"]: s.get("kind") for s in states if isinstance(s.get("id"), str)}
     kinds = {k for k in kind_of.values() if isinstance(k, str)}
     labels = [r[0] for r in rows]
+    # 같은 종류의 상태가 여럿이면 같은 라벨로 행을 반복한다(§7, §8). 이어진 같은 라벨은 하나로 보고 순서를 본다
+    labels = [l for n, l in enumerate(labels) if n == 0 or l != labels[n - 1]]
     want = [STATE_LABELS[k] for k in BASE_KINDS]
     if labels[:len(want)] != want or any(l != STATE_LABELS["custom"] for l in labels[len(want):]):
         bad("상태 표에 기본 세트 8행이 순서대로 없다(그 아래는 `기타` 행만 올 수 있다)")
