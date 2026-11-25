@@ -1,3 +1,4 @@
+config_version: 1
 apps:
   sample:
     id_prefixes: [A, H]
@@ -5,3 +6,5 @@ build:
   commit: false
 lint:
   base_ref: origin/develop
+wiki:
+  privacy_policy: false

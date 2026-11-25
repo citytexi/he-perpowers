@@ -1,0 +1,10 @@
+{
+  "name": "screen-spec",
+  "version": "0.1.0",
+  "description": "화면 단위 기획: 브레인스토밍, llm-wiki 저장, 와이어프레임, 버전 비교, 화면 지도",
+  "author": {
+    "name": "citytexi"
+  },
+  "repository": "https://github.com/citytexi/he-perpowers",
+  "license": "MIT"
+}
