@@ -5,10 +5,11 @@ from .core import Context, Issue, build_context, format_issue, sort_key  # noqa:
 # 규칙 함수: Context를 받아 Issue를 낸다. 각 규칙 모듈이 여기에 더한다.
 RULES = []
 
-from . import ss_layout, ss_model  # noqa: E402
+from . import ss_doc, ss_layout, ss_model  # noqa: E402
 
 RULES.append(ss_layout.check)
 RULES.append(ss_model.check)
+RULES.append(ss_doc.check)
 
 
 def run(root, base=None):
