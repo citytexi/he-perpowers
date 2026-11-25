@@ -1,0 +1,75 @@
+"""`screen-spec` 명령.
+
+  screen-spec init --app <앱> --prefixes A,H [--root .] [--base-ref origin/develop]
+                   [--commit-build] [--privacy-policy] [--dry-run]
+  screen-spec check [--root .]
+  screen-spec version
+"""
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from . import compat, init_cmd
+
+
+def find_root(given):
+    if given:
+        return Path(given).resolve()
+    out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+    if out.returncode == 0 and out.stdout.strip():
+        return Path(out.stdout.strip())
+    return Path.cwd()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="screen-spec")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="대상 저장소에 설정 파일과 폴더를 만든다")
+    p_init.add_argument("--root")
+    p_init.add_argument("--app", required=True)
+    p_init.add_argument("--prefixes", required=True, help="쉼표로 구분, 예: A,H")
+    p_init.add_argument("--base-ref", help="raw/ 변경 검사 기준. 기본은 origin/HEAD")
+    p_init.add_argument("--commit-build", action="store_true", help="build/screens/ 를 커밋한다")
+    p_init.add_argument("--privacy-policy", action="store_true", help="위키 개인정보 정책을 켠다")
+    p_init.add_argument("--dry-run", action="store_true")
+
+    p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
+    p_check.add_argument("--root")
+
+    sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
+
+    args = parser.parse_args(argv)
+
+    if args.command == "version":
+        print(f"plugin\t{compat.plugin_version()}")
+        print(f"config_version\t{compat.CONFIG_VERSION}")
+        print(f"schema_version\t{compat.SCHEMA_VERSION}")
+        print(f"readable_schema_versions\t{','.join(compat.READABLE_SCHEMA_VERSIONS)}")
+        return 0
+
+    root = find_root(args.root)
+
+    if args.command == "init":
+        prefixes = [p.strip() for p in args.prefixes.split(",") if p.strip()]
+        try:
+            lines = init_cmd.run(root, args.app, prefixes, args.base_ref,
+                                 args.commit_build, args.privacy_policy, args.dry_run)
+        except init_cmd.InitError as exc:
+            print(f"오류\t{exc}", file=sys.stderr)
+            return 1
+        print(f"대상\t{root}")
+        for line in lines:
+            print(line)
+        return 0
+
+    if args.command == "check":
+        issues = compat.check(root)
+        for level, rel, msg in issues:
+            print(f"{level}\t{rel}\t{msg}")
+        if not issues:
+            print("통과")
+        return 1 if any(level == compat.ERROR for level, _, _ in issues) else 0
+
+    return 2

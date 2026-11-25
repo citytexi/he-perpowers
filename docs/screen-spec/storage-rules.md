@@ -21,6 +21,7 @@
 대상 저장소 루트의 `screen-spec.config.yaml`에 둔다.
 
 ```yaml
+config_version: 1          # 설정 파일 형식 버전(install.md)
 apps:
   sample:                  # raw/<앱>/ 의 <앱>
     id_prefixes: [A, H]    # 이 앱이 쓰는 화면 ID 접두사
@@ -28,13 +29,15 @@ build:
   commit: false            # build/screens/ 를 커밋하는가. false면 .gitignore에 넣는다
 lint:
   base_ref: origin/develop # raw/ 변경 검사(SS-16)의 비교 기준
+wiki:
+  privacy_policy: false    # 위키 개인정보 정책(install.md, #6)
 ```
 
 - 앱 이름은 `^[a-z][a-z0-9-]*$`이다.
 - 접두사는 `^[A-Z]{1,3}$`이다. 한 접두사는 한 앱에만 속한다. 그래야 화면 ID가 저장소 전체에서 고유하다.
 - `raw/`에 이미 쓰인 앱이나 접두사는 설정에서 지우지 않는다. `raw/`는 고칠 수 없어서, 지우면 기존 파일이 영구히 위반이 된다.
-- 이 문서는 `apps`, `build.commit`, `lint.base_ref`만 정한다. 다른 키는 #5(설치), #6(위키 규칙)이 더한다.
-- 플러그인 설치와 위키 초기화가 이 파일을 만든다(#5, #6).
+- 이 문서는 `apps`, `build.commit`, `lint.base_ref`만 정한다. `config_version`, `wiki.privacy_policy`는 [install.md](install.md)가 정한다. 다른 키는 #6(위키 규칙)이 더한다.
+- `screen-spec init`이 이 파일을 만든다([install.md](install.md)).
 
 ## 2. 화면 ID
 

@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""screen-spec 명령의 진입점. 플러그인이 켜져 있으면 Bash 도구의 PATH에 들어간다."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+from screen_spec.cli import main  # noqa: E402
+
+sys.exit(main())
