@@ -8,6 +8,7 @@
 import os
 import re
 import subprocess
+import unicodedata
 from pathlib import Path
 
 from . import compat, yamlio
@@ -64,7 +65,25 @@ def validate(app, prefixes, base_ref):
         raise InitError(f"base_ref {base_ref!r}는 git ref 이름이 아니다(예: origin/develop)")
 
 
-def config_text(app, prefixes, base_ref, commit_build, privacy_policy):
+def normalize_impl_paths(paths):
+    """impl_paths 값을 NFC, 앞 `./`·`/` 없음, 끝 `/` 하나로 맞추고 중복을 없애 정렬한다."""
+    out = set()
+    for raw in paths:
+        s = unicodedata.normalize("NFC", raw)
+        if any(ord(c) < 32 or ord(c) == 127 for c in s):
+            raise InitError(f"impl_path {raw!r}에 제어 문자가 있다")
+        if not s.strip() or s != s.strip():
+            raise InitError(f"impl_path {raw!r}는 비었거나 앞뒤에 공백이 있다")
+        while s.startswith("./"):
+            s = s[2:]
+        parts = [x for x in s.split("/") if x]
+        if not parts or any(x in (".", "..") for x in parts):
+            raise InitError(f"impl_path {raw!r}는 저장소 안의 폴더 경로가 아니다(빈 값, `.`, `..` 조각은 쓰지 않는다)")
+        out.add("/".join(parts) + "/")
+    return sorted(out)
+
+
+def config_text(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths):
     q = yamlio.quote
     return (
         "# screen-spec 설정. 키의 뜻: 플러그인 문서 docs/install.md, docs/storage-rules.md §1\n"
@@ -77,17 +96,19 @@ def config_text(app, prefixes, base_ref, commit_build, privacy_policy):
         "lint:\n"
         f"  base_ref: {q(base_ref)}\n"
         "wiki:\n"
-        f"  privacy_policy: {'true' if privacy_policy else 'false'}\n"
+        f"  impl_paths: [{', '.join(q(p) for p in impl_paths)}]\n"
+        f"  private_pages: {'true' if private_pages else 'false'}\n"
+        f"  mask_names: {'true' if mask_names else 'false'}\n"
     )
 
 
-def expected_config(app, prefixes, base_ref, commit_build, privacy_policy):
+def expected_config(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths):
     return {
         "config_version": compat.CONFIG_VERSION,
         "apps": {app: {"id_prefixes": list(prefixes)}},
         "build": {"commit": commit_build},
         "lint": {"base_ref": base_ref},
-        "wiki": {"privacy_policy": privacy_policy},
+        "wiki": {"impl_paths": list(impl_paths), "private_pages": private_pages, "mask_names": mask_names},
     }
 
 
@@ -123,6 +144,10 @@ def _ignored_already(root, lines):
     return bool({"build/screens", "build"} & normalized)
 
 
+def _show(value):
+    return str(value).lower() if isinstance(value, bool) else repr(value)
+
+
 class Plan:
     def __init__(self):
         self.creates = []      # (상대경로, 내용 str 또는 복사할 원본 Path)
@@ -132,9 +157,11 @@ class Plan:
         self.lines = []
 
 
-def plan(root, app, prefixes, base_ref=None, commit_build=False, privacy_policy=False):
+def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=False, mask_names=False,
+         impl_paths=()):
     root = Path(root)
     validate(app, prefixes, base_ref)
+    impl_paths = normalize_impl_paths(impl_paths)
     if not root.is_dir():
         raise InitError(f"대상 폴더 {root}가 없거나 폴더가 아니다")
     if not TEMPLATES.is_dir():
@@ -162,14 +189,32 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, privacy_policy=
         elif commit != commit_build:
             p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 build.commit={str(commit).lower()}을 따른다")
             commit_build = commit
+        wiki = cfg.get("wiki") if isinstance(cfg, dict) else None
+        if not isinstance(wiki, dict):
+            wiki = {}
+        raw_paths = wiki.get("impl_paths", [])
+        try:
+            # 목록이 아니면(문자열 등) 글자 단위로 돌지 않고 "다르다"로 본다
+            have_paths = normalize_impl_paths(raw_paths) if isinstance(raw_paths, list) else None
+        except (InitError, TypeError, AttributeError):
+            have_paths = None
+        have = (have_paths, wiki.get("private_pages", False), wiki.get("mask_names", False))
+        if have != (impl_paths, private_pages, mask_names):
+            shown = "[" + ", ".join(have_paths) + "]" if have_paths is not None else repr(raw_paths)
+            p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                           f"(impl_paths={shown}, private_pages={_show(have[1])}, mask_names={_show(have[2])})")
+        if "privacy_policy" in wiki:
+            p.lines.append(f"알림\t{compat.CONFIG_FILE}\twiki.privacy_policy는 없어진 키다. "
+                           "wiki.private_pages, wiki.mask_names로 옮긴다")
     else:
         if base_ref is None:
             base_ref, source = detect_base_ref(root)
             p.lines.append(f"감지\tlint.base_ref\t{base_ref}\t{source}")
         else:
             p.lines.append(f"지정\tlint.base_ref\t{base_ref}")
-        text = config_text(app, prefixes, base_ref, commit_build, privacy_policy)
-        if yamlio.load_text(text) != expected_config(app, prefixes, base_ref, commit_build, privacy_policy):
+        text = config_text(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths)
+        if yamlio.load_text(text) != expected_config(app, prefixes, base_ref, commit_build, private_pages, mask_names,
+                                                       impl_paths):
             raise InitError("만든 설정이 입력과 다르게 읽힌다. 플러그인 저장소에 이슈를 연다")
         p.config = (compat.CONFIG_FILE, text)
 
@@ -222,10 +267,11 @@ def apply(root, p):
                         "설정 파일은 마지막에 쓰므로 다시 실행하면 빠진 것만 만든다")
 
 
-def run(root, app, prefixes, base_ref=None, commit_build=False, privacy_policy=False, dry_run=False):
+def run(root, app, prefixes, base_ref=None, commit_build=False, private_pages=False, mask_names=False,
+        impl_paths=(), dry_run=False):
     """초기화를 실행하고 보고할 줄 목록을 돌려준다."""
     root = Path(root)
-    p = plan(root, app, prefixes, base_ref, commit_build, privacy_policy)
+    p = plan(root, app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths)
     lines = list(p.lines)
     for rel, _ in p.creates:
         lines.append(f"생성\t{rel}")

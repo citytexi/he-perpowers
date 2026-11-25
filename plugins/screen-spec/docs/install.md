@@ -49,6 +49,19 @@
 - HTTPS: `gh auth login` 뒤 `gh auth setup-git`을 실행한다. SSH 키가 없으면 `export CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`도 설정한다.
 - SSH: 키가 `ssh-agent`에 로드돼 있고(passphrase 입력 없음), `github.com`이 `known_hosts`에 있어야 한다.
 
+## 검사
+
+```bash
+screen-spec lint [--root <경로>] [--base <ref>]
+```
+
+저장소가 storage-rules의 규칙을 지키는지 검사한다. 규칙 목록은 [storage-rules.md](storage-rules.md) §9다.
+
+- 출력은 한 줄에 하나이고 칸은 탭이다: `규칙	수준	경로	메시지`. 수준은 `오류` 또는 `경고`다. 경로, 규칙, 메시지 순으로 정렬한다.
+- 종료 코드는 `오류`가 하나라도 있을 때만 1이다. `경고`만 있으면 0이다.
+- `--base`는 `raw/` 변경 검사(SS-16)의 비교 기준이다. 없으면 설정의 `lint.base_ref`, 그것도 없으면 `origin/HEAD`를 쓴다.
+- CI에서는 전체 이력이 필요하다. [CI](#ci)의 `fetch-depth: 0`을 따른다.
+
 ## 설치
 
 대상 저장소 루트에서 실행한다.
@@ -68,7 +81,7 @@ claude plugin install screen-spec@he-perpowers --scope project
 Claude Code에서 `/screen-spec:init`을 부르면 스킬이 앱 이름과 접두사를 묻고, 감지한 기준 브랜치를 확인받은 뒤 초기화한다. 직접 실행하려면:
 
 ```bash
-screen-spec init --app '<앱>' --prefixes '<접두사,...>' [--commit-build] [--privacy-policy] [--base-ref '<ref>'] [--dry-run]
+screen-spec init --app '<앱>' --prefixes '<접두사,...>' [--commit-build] [--private-pages] [--mask-names] [--impl-path '<폴더>']... [--base-ref '<ref>'] [--dry-run]
 ```
 
 `screen-spec`이 PATH에 없는 셸(Claude Code 밖)에서는 설치 경로의 `bin/screen-spec`을 `python3`으로 실행한다.
@@ -83,7 +96,7 @@ init이 만드는 것(없는 것만 만든다):
 | `screen-spec.config.yaml` | 설정(아래). 가장 마지막에 쓴다 |
 
 - 이미 있는 파일은 고치지 않는다. `.gitignore`만 빠진 줄을 끝에 더한다(기존 줄 끝 형식을 따른다).
-- 설정 파일이 이미 있으면 `.gitignore` 판단도 옵션이 아니라 기존 설정의 `build.commit`을 따른다.
+- 설정 파일이 이미 있으면 `.gitignore` 판단도 옵션이 아니라 기존 설정의 `build.commit`을 따른다. `wiki.*` 옵션이 기존 설정과 다르면 `알림` 줄로 알리고 기존 값을 따른다.
 - 설정 파일은 마지막에 쓴다. 설정 파일이 있으면 초기화가 끝난 것이다. 중간에 실패하면 원인을 고치고 다시 실행한다. 빠진 것만 만든다.
 - 대상 저장소 밖을 가리키는 심볼릭 링크로는 쓰지 않는다.
 - 설정을 바꾸려면 파일을 직접 고친다.
@@ -100,7 +113,9 @@ build:
 lint:
   base_ref: "origin/develop"
 wiki:
-  privacy_policy: false
+  impl_paths: []
+  private_pages: false
+  mask_names: false
 ```
 
 init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으로, `2024`를 정수로 읽지 않게 하기 위해서다. 손으로 고칠 때도 따옴표를 권한다.
@@ -111,15 +126,23 @@ init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으�
 | `apps.<앱>.id_prefixes` | 예 | — | 앱과 화면 ID 접두사. `YES`, `NO`, `ON`, `OFF`, `Y`, `N`은 쓰지 않는다 | storage-rules §1 |
 | `build.commit` | 아니오 | `false` | `build/screens/`를 커밋하는가 | storage-rules §1 |
 | `lint.base_ref` | 아니오 | 원격 기본 브랜치 | `raw/` 변경 검사(SS-16)의 비교 기준. init이 `origin/HEAD`, 없으면 원격 `HEAD`에서 찾고, 둘 다 없으면 `origin/main`을 쓴다 | storage-rules §1 |
-| `wiki.privacy_policy` | 아니오 | `false` | 위키 개인정보 정책을 켜는가 | #5 자리만, 내용은 #6 |
+| `wiki.impl_paths` | 아니오 | `[]` | 위키 콘텐츠 페이지가 이 경로 아래를 링크하지 않는다(PR 2에서 더하는 위키 lint WK-04가 검사한다). 저장소 루트 기준 경로 접두사 목록. 비면 검사하지 않는다 | #6 |
+| `wiki.private_pages` | 아니오 | `false` | 개인정보 페이지는 `wiki/personal-private/`에만 두고, 그 폴더는 git이 무시한다(PR 2에서 더하는 위키 lint WK-10이 검사한다) | #6 |
+| `wiki.mask_names` | 아니오 | `false` | ingest가 원문의 실명을 역할 코드(예: `PM-A`)로 바꿔 적는다. 코드와 실명 매핑은 `wiki/personal-private/`에 두므로 이 폴더도 git이 무시해야 한다(PR 2에서 더하는 위키 lint WK-10이 검사한다) | #6 |
 
-- `wiki.privacy_policy`의 이름과 범위는 #6이 정한다. 첫 릴리스 전에는 `config_version`을 올리지 않고 바꿀 수 있다.
+- 위 `wiki.impl_paths`, `wiki.private_pages`, `wiki.mask_names` 세 키에는 규칙을 더하지 않는다. 새 규칙은 새 키로 더한다. 키 하나의 뜻이 바뀌면 기존 저장소의 lint 결과가 달라지기 때문이다.
+- `impl_paths`는 NFC로 맞추고, 앞의 `./`·`/`를 지우고, 끝에 `/` 하나를 두고, 중복을 없애 정렬해 쓴다. init이 이렇게 써 준다.
+
+### 없앤 키
+
+- `wiki.privacy_policy`는 없어졌다. 0.1.0으로 만든 설정에 남아 있을 수 있다. 조용히 무시하지 않는다. `screen-spec check`가 `경고`로 알리고(PR 2에서 더하는 위키 lint WK-12도 같게 알린다. 지금 `lint`는 이 경고를 내지 않는다) 새 키로 옮기라고 안내한다. 옛 값이 `true`였으면 `wiki.private_pages`와 `wiki.mask_names`를 확인한다. `config_version`은 올리지 않는다.
 
 ### 설정 키를 더하는 규칙
 
 - 새 키는 선택 키로 더하고, 없을 때의 기본값을 위 표에 적는다. 이때는 `config_version`을 올리지 않는다.
 - 필수 키를 더하거나, 키의 뜻이나 형식을 바꾸면 `config_version`을 올린다.
 - 옛 플러그인은 모르는 키를 무시한다.
+- 키를 없애거나 다른 키로 바꾸면 `compat.LEGACY_KEYS`에 넣는다. `screen-spec check`와 PR 2에서 더하는 위키 lint WK-12가 그 키를 `경고`로 알린다. 필수 키의 뜻이 바뀌는 경우가 아니면 `config_version`은 올리지 않는다. 첫 사례가 위 `wiki.privacy_policy`다.
 
 ## 업데이트
 
@@ -132,6 +155,7 @@ claude plugin update screen-spec@he-perpowers
 - 업데이트는 플러그인 캐시(`~/.claude/plugins/cache/`)만 바꾼다. 대상 저장소의 설정, 등록부, `raw/`, `wiki/`는 바꾸지 않는다.
 - 새 버전이 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
 - 플러그인 버전은 `plugins/screen-spec/.claude-plugin/plugin.json`의 `version` 한 곳에만 둔다(마켓플레이스 항목에는 두지 않는다). 이 값이 바뀌어야 설치된 사람에게 업데이트가 간다. 플러그인을 바꾼 릴리스에서는 반드시 올린다.
+- 설정 키를 바꾸는 릴리스는 플러그인 마이너 버전(`plugin.json`의 `version`)을 올린다. `claude plugin update`는 같은 버전 문자열이면 캐시를 새로 받지 않기 때문이다.
 
 ## 버전 호환
 
@@ -166,6 +190,10 @@ claude plugin update screen-spec@he-perpowers
   with:
     fetch-depth: 0
 ```
+
+- `actions/checkout` 기본값(`fetch-depth: 1`)은 얕은 clone이다. 이때 SS-16은 오류를 낸다.
+- SS-16의 커밋 범위 검사는 `pull_request` 검사에서 뜻이 있다. 기준 브랜치 자체에 `push`할 때는 HEAD가 기준과 같아 커밋 범위를 생략한다.
+- `actions/checkout`은 `origin/HEAD`를 만들지 않는다. 설정에 `lint.base_ref`(예: `origin/develop`)를 꼭 적거나 `--base`를 준다.
 
 ## Obsidian
 

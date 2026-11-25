@@ -7,4 +7,6 @@ build:
 lint:
   base_ref: origin/develop
 wiki:
-  privacy_policy: false
+  impl_paths: []
+  private_pages: false
+  mask_names: false

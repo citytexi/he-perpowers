@@ -69,29 +69,81 @@ class InitTest(Tmp):
             "apps": {"sample": {"id_prefixes": ["A", "H"]}},
             "build": {"commit": False},
             "lint": {"base_ref": "origin/develop"},
-            "wiki": {"privacy_policy": False},
+            "wiki": {"impl_paths": [], "private_pages": False, "mask_names": False},
         })
         self.assertEqual(yamlio.load_file(self.root / "screen-ids.yaml"), {})
         self.assertEqual((self.root / ".gitignore").read_text(), "# screen-spec\nbuild/screens/\n")
         self.assertEqual(compat.check(self.root), [])
 
     def test_flags(self):
-        self.init(commit_build=True, privacy_policy=True)
+        self.init(commit_build=True, private_pages=True, mask_names=True,
+                  impl_paths=["app/docs", "./app/docs/", "lib"])
         cfg = yamlio.load_file(self.root / CFG)
         self.assertIs(cfg["build"]["commit"], True)
-        self.assertIs(cfg["wiki"]["privacy_policy"], True)
+        self.assertEqual(cfg["wiki"], {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
         self.assertFalse((self.root / ".gitignore").exists())
 
     def test_rerun_changes_nothing(self):
         self.init()
         self.write("screen-ids.yaml", "A-001: {name: 스플래시, app: sample}\n")
         before = snapshot(self.root)
-        lines = self.init(app="other", prefixes=["Z"], privacy_policy=True)
+        lines = self.init(app="other", prefixes=["Z"], private_pages=True)
         self.assertEqual(snapshot(self.root), before)
         self.assertEqual(lines, [
             "유지\tscreen-ids.yaml\t이미 있어서 그대로 둔다",
             f"유지\t{CFG}\t이미 있어서 그대로 둔다. 값을 바꾸려면 파일을 직접 고친다",
+            f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)",
         ])
+
+    def test_normalize_impl_paths(self):
+        self.assertEqual(init_cmd.normalize_impl_paths(["b", "/a/", "./a", "b/"]), ["a/", "b/"])
+        self.assertEqual(init_cmd.normalize_impl_paths(["a//b", "./a/b"]), ["a/b/"])
+        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b"]:
+            with self.assertRaises(init_cmd.InitError):
+                init_cmd.normalize_impl_paths([bad])
+
+    def test_rerun_with_different_wiki_options_notifies(self):
+        self.init()
+        lines = self.init(private_pages=True)
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)", lines)
+
+    def test_wiki_notice_conditions(self):
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)"
+        self.init()
+        self.assertNotIn(notice, self.init())
+        self.assertIn(notice, self.init(impl_paths=["x"]))
+        self.assertIn(notice, self.init(mask_names=True))
+        self.assertNotIn(notice, self.init(impl_paths=[]))
+
+    def test_wiki_notice_without_wiki_block(self):
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)"
+        self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n')
+        self.assertNotIn(notice, self.init())
+        self.assertIn(notice, self.init(private_pages=True))
+
+    def test_wiki_notice_compares_normalized(self):
+        self.init(impl_paths=["a"])
+        self.assertFalse([l for l in self.init(impl_paths=["./a"]) if "wiki 값" in l])
+
+    def test_wiki_notice_names_existing_values(self):
+        self.init(impl_paths=["b", "a"], private_pages=True)
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                      "(impl_paths=[a/, b/], private_pages=true, mask_names=false)", self.init())
+
+    def test_legacy_privacy_policy_notice(self):
+        self.init()
+        text = (self.root / CFG).read_text().replace("  mask_names: false\n", "  mask_names: false\n  privacy_policy: true\n")
+        (self.root / CFG).write_text(text)
+        self.assertIn(f"알림\t{CFG}\twiki.privacy_policy는 없어진 키다. wiki.private_pages, wiki.mask_names로 옮긴다",
+                      self.init())
+
+    def test_string_impl_paths_is_different_not_iterated(self):
+        self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n'
+                        'wiki:\n  impl_paths: docs\n')
+        # 글자 단위로 돌면 ["d/","o/","c/","s/"]와 비교되던 값. 목록이 아니므로 다르다고 본다
+        lines = self.init(impl_paths=["d", "o", "c", "s"])
+        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+                      "(impl_paths='docs', private_pages=false, mask_names=false)", lines)
 
     def test_rerun_follows_existing_build_commit(self):
         """처음 --commit-build로 만든 저장소에서 플래그 없이 다시 실행해도 .gitignore에 build/screens/를 넣지 않는다."""
@@ -320,6 +372,14 @@ class CompatTest(Tmp):
         compat.check(self.root)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_legacy_privacy_policy_warns(self):
+        self.init()
+        text = (self.root / CFG).read_text().replace("  mask_names: false\n", "  mask_names: false\n  privacy_policy: true\n")
+        (self.root / CFG).write_text(text)
+        issues = compat.check(self.root)
+        self.assertEqual([(l, r) for l, r, _ in issues], [(compat.WARNING, CFG)])
+        self.assertIn("wiki.private_pages", issues[0][2])
+
     def test_safe_loader(self):
         with self.assertRaises(yamlio.YAMLError):
             yamlio.load_text("!!python/object/apply:os.system ['true']")
@@ -337,6 +397,17 @@ class CliTest(Tmp):
         self.assertEqual(r.stdout.splitlines()[0], f"대상\t{self.root.resolve()}")
         r = self.cli("check", "--root", str(self.root))
         self.assertEqual((r.returncode, r.stdout), (0, "통과\n"))
+
+    def test_init_wiki_options(self):
+        r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A", "--base-ref", "origin/x",
+                     "--private-pages", "--mask-names", "--impl-path", "app/docs", "--impl-path", "lib")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(yamlio.load_file(self.root / CFG)["wiki"],
+                         {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
+
+    def test_privacy_policy_option_removed(self):
+        r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A", "--privacy-policy")
+        self.assertEqual(r.returncode, 2)
 
     def test_check_error_exit_code(self):
         init_cmd.run(self.root, "sample", ["A"], base_ref="origin/develop")

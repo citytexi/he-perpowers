@@ -1,8 +1,10 @@
 """`screen-spec` 명령.
 
   screen-spec init --app <앱> --prefixes A,H [--root .] [--base-ref origin/develop]
-                   [--commit-build] [--privacy-policy] [--dry-run]
+                   [--commit-build] [--private-pages] [--mask-names]
+                   [--impl-path <폴더>]... [--dry-run]
   screen-spec check [--root .]
+  screen-spec lint [--root .] [--base <ref>]
   screen-spec version
 """
 import argparse
@@ -10,15 +12,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd
+from . import compat, init_cmd, lint
 
 
 def find_root(given):
     if given:
         return Path(given).resolve()
     try:
+        # lint와 같은 git 환경을 쓴다. 훅의 GIT_DIR 등이 남으면 하위 폴더를 최상위로 잘못 안다
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             check=False, timeout=15)
+                             env=lint.core.git_env(), check=False, timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return Path.cwd()
     if out.returncode == 0 and out.stdout.strip():
@@ -36,11 +39,19 @@ def main(argv=None):
     p_init.add_argument("--prefixes", required=True, help="쉼표로 구분, 예: A,H")
     p_init.add_argument("--base-ref", help="raw/ 변경 검사 기준. 기본은 원격 기본 브랜치")
     p_init.add_argument("--commit-build", action="store_true", help="build/screens/ 를 커밋한다")
-    p_init.add_argument("--privacy-policy", action="store_true", help="위키 개인정보 정책을 켠다")
+    p_init.add_argument("--private-pages", action="store_true",
+                        help="개인정보 페이지를 wiki/personal-private/ 에만 둔다")
+    p_init.add_argument("--mask-names", action="store_true", help="실명을 역할 코드로 바꾼다")
+    p_init.add_argument("--impl-path", action="append", default=[],
+                        help="위키가 링크하면 안 되는 구현 문서 폴더. 여러 번 줄 수 있다")
     p_init.add_argument("--dry-run", action="store_true")
 
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")
+
+    p_lint = sub.add_parser("lint", help="저장 규칙을 검사한다")
+    p_lint.add_argument("--root")
+    p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 없으면 설정의 lint.base_ref, 그것도 없으면 origin/HEAD")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -59,7 +70,8 @@ def main(argv=None):
         prefixes = [p.strip() for p in args.prefixes.split(",") if p.strip()]
         try:
             lines = init_cmd.run(root, args.app, prefixes, args.base_ref,
-                                 args.commit_build, args.privacy_policy, args.dry_run)
+                                 args.commit_build, args.private_pages, args.mask_names,
+                                 args.impl_path, args.dry_run)
         except init_cmd.InitError as exc:
             print(f"오류\t{exc}", file=sys.stderr)
             return 1
@@ -78,5 +90,15 @@ def main(argv=None):
         if not issues:
             print("통과")
         return 1 if any(level == compat.ERROR for level, _, _ in issues) else 0
+
+    if args.command == "lint":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        issues = lint.run(root, args.base)
+        for issue in issues:
+            print(lint.format_issue(issue))
+        return 1 if any(i.level == compat.ERROR for i in issues) else 0
 
     return 2
