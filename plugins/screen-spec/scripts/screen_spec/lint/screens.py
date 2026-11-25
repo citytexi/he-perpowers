@@ -21,6 +21,12 @@ def parse_folder(name):
     return (m.group(1), m.group(2)) if m else None
 
 
+def is_screen_folder(name):
+    """화면 ID와 화면 이름 규칙에 정확히 맞는 폴더 이름인가. 설정에 없는 앱 폴더를 알아볼 때 쓴다."""
+    parsed = parse_folder(name)
+    return bool(parsed and ID_RE.fullmatch(parsed[0]) and NAME_RE.fullmatch(parsed[1]))
+
+
 def parse_file(name):
     """파일명 -> (화면ID, 이름, (X,Y,Z), kind "md"|"model"). 모양이 다르면 None."""
     m = _FILE.fullmatch(name)
@@ -68,7 +74,7 @@ def layout(ctx):
     """`raw/` 파일을 앱 폴더 기준으로 나눈다. ctx.cache["screen_layout"]에 저장한다.
 
     folders: {(앱, 앱 디렉터리, 폴더 이름): [파일 경로]}  / stray: [(경로, 종류)] 종류는 app-file | bad-folder | nested
-    other_apps: {앱 디렉터리 이름: True} 설정에 없지만 화면 폴더 모양의 하위 폴더를 가진 `raw/<앱>/`
+    other_apps: [앱 디렉터리 이름] 설정에 없지만 화면 폴더 이름 규칙에 정확히 맞는 하위 폴더를 가진 `raw/<앱>/`
     """
     if "screen_layout" in ctx.cache:
         return ctx.cache["screen_layout"]
@@ -80,7 +86,7 @@ def layout(ctx):
             continue
         app = ctx.nfc(parts[1])
         if app not in apps:
-            if len(parts) >= 4 and parse_folder(ctx.nfc(parts[2])):
+            if len(parts) >= 4 and is_screen_folder(ctx.nfc(parts[2])):
                 other_apps.add(parts[1])
             continue
         if len(parts) == 3:
@@ -111,7 +117,9 @@ def scan(ctx):
                           screen_name=sname, files=sorted(rels))
         for rel in sf.files:
             parsed = parse_file(ctx.nfc(rel.rsplit("/", 1)[1]))
-            if parsed and (parsed[0], parsed[1]) == (sid, sname):
+            raw = raw_version(ctx.nfc(rel.rsplit("/", 1)[1]))
+            # 버전 문자열이 정규형이 아니면(v0.0.01) 넣지 않는다. 같은 숫자의 정규형 파일을 가리면 안 된다(SS-05가 보고)
+            if parsed and (parsed[0], parsed[1]) == (sid, sname) and raw and VERSION_RE.fullmatch(raw):
                 sf.versions.setdefault(parsed[2], {})[parsed[3]] = rel
         out.append(sf)
     ctx.cache["screens"] = out
