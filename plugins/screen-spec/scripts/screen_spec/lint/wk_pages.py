@@ -8,7 +8,7 @@ import datetime
 import re
 import unicodedata
 
-from .. import compat, manifest, wikigen
+from .. import compat, manifest
 from . import core, wiki
 from .core import Issue
 
@@ -32,9 +32,9 @@ def check(ctx):
         return out
     for rel in wiki.pages(ctx):
         out.extend(core.guarded(ctx, __name__, rel, lambda rel=rel: _frontmatter(ctx, rel)))
-    out.extend(_stems(ctx))
+    out.extend(core.guarded(ctx, __name__, "wiki/", lambda: _stems(ctx)))
     if ctx.config is not None:
-        out.extend(_config(ctx))
+        out.extend(core.guarded(ctx, __name__, compat.CONFIG_FILE, lambda: _config(ctx)))
     return out
 
 
@@ -84,16 +84,7 @@ def _valid_date(value):
 
 
 def _stems(ctx):
-    raw, pages = {}, {}
-    for rel in ctx.files:
-        nrel = unicodedata.normalize("NFC", rel)
-        name = nrel.rsplit("/", 1)[-1]
-        if nrel.startswith("raw/") and name.endswith(".md"):
-            raw.setdefault(name[:-3], []).append(rel)
-        k = wiki.kind(rel)
-        if k is not None and k != "template":
-            pages.setdefault(name[:-3], []).append(rel)
-    for label, table in (("raw/ 안 .md", raw), ("위키 페이지", pages)):
+    for label, table in (("raw/ 안 .md", wiki.raw_md_stems(ctx)), ("위키 페이지", wiki.wiki_stems(ctx))):
         for stem, rels in sorted(table.items()):
             if len(rels) < 2:
                 continue
@@ -104,11 +95,12 @@ def _stems(ctx):
 
 
 def _config(ctx):
-    for f in compat.config_findings(ctx.root):
-        if f.code == compat.CODE_LEGACY:
-            yield Issue("WK-12", compat.WARNING, compat.CONFIG_FILE, f.message)
-    try:
-        wikigen.settings_from_config(ctx.config)
-    except wikigen.WikiSettingsError as exc:
+    # config_findings는 config_version·apps 오류가 있으면 일찍 끝나므로 없앤 키는 설정 값에서 직접 본다
+    for (section, key), new in sorted(compat.LEGACY_KEYS.items()):
+        if isinstance(ctx.config.get(section), dict) and key in ctx.config[section]:
+            yield Issue("WK-12", compat.WARNING, compat.CONFIG_FILE,
+                        f"{section}.{key}는 없어진 키다. {new}로 옮긴다. 옛 값이 true였으면 두 키를 확인한다")
+    err = wiki.settings_error(ctx)
+    if err is not None:
         yield Issue("WK-14", compat.ERROR, compat.CONFIG_FILE,
-                    f"wiki 설정 값의 형식이 틀렸다: {exc}. 고칠 때까지 설정이 필요한 WK 규칙(04·09·10)은 돌지 않는다")
+                    f"wiki 설정 값의 형식이 틀렸다: {err}. 고칠 때까지 설정이 필요한 WK 규칙(04·09·10)은 돌지 않는다")

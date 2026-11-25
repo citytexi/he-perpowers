@@ -4,8 +4,10 @@
 규칙 사이에 나눌 값은 ctx.memo("wk.*", ...)에 둔다.
 """
 import os
+import posixpath
 import re
 import unicodedata
+import urllib.parse
 from dataclasses import dataclass
 
 from .. import manifest, wikigen
@@ -56,16 +58,26 @@ def state(ctx):
     return ctx.memo("wk.state", "state", compute)
 
 
-def settings(ctx):
-    """정규화한 wiki 설정. 설정을 읽지 못했거나 wiki 값 형식이 틀리면(WK-14) None."""
+def _settings(ctx):
+    """(설정 또는 None, WikiSettingsError 메시지 또는 None). 설정 파일을 읽지 못했으면 (None, None)."""
     def compute():
         if ctx.config is None:
-            return None
+            return None, None
         try:
-            return wikigen.settings_from_config(ctx.config)
-        except wikigen.WikiSettingsError:
-            return None
+            return wikigen.settings_from_config(ctx.config), None
+        except wikigen.WikiSettingsError as exc:
+            return None, str(exc)
     return ctx.memo("wk.settings", "settings", compute)
+
+
+def settings(ctx):
+    """정규화한 wiki 설정. 설정을 읽지 못했거나 wiki 값 형식이 틀리면(WK-14) None."""
+    return _settings(ctx)[0]
+
+
+def settings_error(ctx):
+    """wiki 설정 값 형식 오류 메시지(WK-14). 없거나 설정 파일을 읽지 못했으면 None."""
+    return _settings(ctx)[1]
 
 
 @dataclass
@@ -98,27 +110,64 @@ class Link:
     kind: str       # "wiki" | "md"
 
 
-_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
-_INLINE_CODE = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)")
+_INLINE_OPEN = re.compile(r"`+|<!--")
 _WIKI_LINK = re.compile(r"!?\[\[([^\[\]\n]+?)\]\]")
 _MD_LINK = re.compile(r"!?\[[^\[\]\n]*\]\(\s*<?([^()\s<>]+)>?(?:\s+\"[^\"\n]*\")?\s*\)")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 
-def _blank(m):
-    """줄 번호를 지키도록 줄바꿈만 남기고 지운다."""
-    return re.sub(r"[^\n]", " ", m.group())
+def _strip_line(line, in_comment):
+    """한 줄에서 인라인 코드와 HTML 주석을 공백으로 바꾼다. (줄, 줄 끝에서 주석 안인지).
+
+    왼쪽부터 먼저 시작한 것이 이긴다(CommonMark). 인라인 코드 안의 `<!--`는 주석이 아니고, 주석 안의 백틱은 코드가 아니다.
+    닫히지 않은 백틱 열은 글자 그대로 둔다. 길이는 원문과 같다.
+    """
+    chars, i = list(line), 0
+    while i < len(line):
+        if in_comment:
+            end = line.find("-->", i)
+            stop = len(line) if end < 0 else end + 3
+            chars[i:stop] = " " * (stop - i)
+            i = stop
+            in_comment = end < 0
+            continue
+        m = _INLINE_OPEN.search(line, i)
+        if not m:
+            break
+        if m.group() == "<!--":
+            i, in_comment = m.start(), True
+            continue
+        run = m.group()
+        close = re.compile(r"(?<!`)" + run + r"(?!`)")
+        c = close.search(line, m.end())
+        if c is None:
+            i = m.end()
+            continue
+        chars[m.start():c.end()] = " " * (c.end() - m.start())
+        i = c.end()
+    return "".join(chars), in_comment
 
 
 def _visible_lines(text):
-    """HTML 주석, 코드 펜스, 인라인 코드를 지운 줄들. 줄 수와 순서는 원문과 같다."""
-    text = _COMMENT.sub(_blank, text)
-    out, fence = [], specdoc._Fence()
+    """HTML 주석, 코드 펜스, 인라인 코드를 지운 줄들. 줄 수와 순서는 원문과 같다.
+
+    한 줄씩 본다. 주석 밖에서는 코드 펜스를 먼저 본다(펜스 안의 `<!--`는 주석이 아니다). 주석 안에서는 펜스를 보지 않는다.
+    """
+    out, fence, in_comment = [], specdoc._Fence(), False
     for line in text.split("\n"):
         if line.endswith("\r"):
             line = line[:-1]
-        out.append("" if fence.step(line) else _INLINE_CODE.sub(_blank, line))
+        if not in_comment and fence.step(line):
+            out.append("")
+            continue
+        line, in_comment = _strip_line(line, in_comment)
+        out.append(line)
     return out
+
+
+def _target(raw):
+    r"""`대상|별칭`, `대상#절`에서 대상만. 표 안에서 쓰는 이스케이프 `대상\|별칭`의 `\`도 뗀다."""
+    return _nfc(raw.split("|", 1)[0].rstrip("\\").split("#", 1)[0].rstrip("\\").strip())
 
 
 def links(text):
@@ -130,7 +179,7 @@ def links(text):
     for n, line in enumerate(_visible_lines(text), 1):
         found = []
         for m in _WIKI_LINK.finditer(line):
-            target = _nfc(m.group(1).split("|", 1)[0].split("#", 1)[0].strip())
+            target = _target(m.group(1))
             if target:
                 found.append((m.start(), Link(target, n, "wiki")))
         for m in _MD_LINK.finditer(line):
@@ -141,21 +190,60 @@ def links(text):
     return out
 
 
-def _index(ctx):
-    """링크 해석 표: (위키 페이지 stem, raw 파일명, raw .md stem) → 루트 기준 경로. 같은 키는 경로 순 첫 파일."""
-    stems, raw_names, raw_stems, files = {}, {}, {}, {}
+def md_target(rel, target):
+    """마크다운 링크 경로를 저장소 루트 기준 posix 경로(NFC)로 푼다(설계 5.3 "마크다운 링크").
+
+    상대 경로는 페이지(rel)의 폴더 기준이고, `/`로 시작하면 루트 기준이다. `#절`·`?질의`는 떼고 `%XX`는 푼다.
+    루트 밖으로 나가거나 비면 None. 존재 여부는 보지 않는다.
+    """
+    path = urllib.parse.unquote(re.split(r"[#?]", target, 1)[0])
+    if not path:
+        return None
+    if path.startswith("/"):
+        joined = path.lstrip("/")
+    else:
+        joined = posixpath.join(posixpath.dirname(_nfc(rel)), path)
+    norm = posixpath.normpath(joined)
+    if norm in (".", "") or norm == ".." or norm.startswith("../"):
+        return None
+    return _nfc(norm)
+
+
+def _stem_tables(ctx):
+    """(위키 페이지 stem 표, raw/ 안 .md stem 표). 값은 그 stem을 가진 경로 목록(검사 대상 파일 순).
+
+    위키 표는 생성 페이지와 템플릿을 뺀다. 링크 해석(resolve)과 WK-11이 같은 표를 쓴다.
+    """
+    wiki_stems, raw_stems = {}, {}
+    for rel in ctx.files:
+        nrel = _nfc(rel)
+        name = nrel.rsplit("/", 1)[-1]
+        if kind(rel) not in (None, "generated", "template"):
+            wiki_stems.setdefault(name[:-len(".md")], []).append(rel)
+        if nrel.startswith("raw/") and name.endswith(".md"):
+            raw_stems.setdefault(name[:-len(".md")], []).append(rel)
+    return wiki_stems, raw_stems
+
+
+def wiki_stems(ctx):
+    """위키 페이지 stem(NFC) → 경로 목록. 생성 페이지·템플릿 제외."""
+    return ctx.memo("wk.stems", "tables", lambda: _stem_tables(ctx))[0]
+
+
+def raw_md_stems(ctx):
+    """raw/ 안(모든 하위 폴더) .md stem(NFC) → 경로 목록."""
+    return ctx.memo("wk.stems", "tables", lambda: _stem_tables(ctx))[1]
+
+
+def _files_index(ctx):
+    """(NFC 경로 → 경로, raw/ 안 파일명 → 첫 경로)."""
+    files, raw_names = {}, {}
     for rel in ctx.files:
         nrel = _nfc(rel)
         files.setdefault(nrel, rel)
-        name = nrel.rsplit("/", 1)[-1]
-        k = kind(rel)
-        if k is not None and k not in ("generated", "template"):
-            stems.setdefault(name[:-len(".md")], rel)
         if nrel.startswith("raw/"):
-            raw_names.setdefault(name, rel)
-            if name.endswith(".md"):
-                raw_stems.setdefault(name[:-len(".md")], rel)
-    return {"stems": stems, "raw_names": raw_names, "raw_stems": raw_stems, "files": files}
+            raw_names.setdefault(nrel.rsplit("/", 1)[-1], rel)
+    return files, raw_names
 
 
 def resolve(ctx, target):
@@ -165,18 +253,21 @@ def resolve(ctx, target):
     끝의 `.md`를 뗀 이름으로 ① 위키 페이지 stem(생성 페이지·템플릿 제외) ② raw/ 안 파일명(확장자 포함)
     ③ raw/ 안 .md stem 순으로 찾는다. ④ raw/assets/ 안 파일명은 ②에 들어 있다.
     """
-    idx = ctx.memo("wk.links", "index", lambda: _index(ctx))
+    files, raw_names = ctx.memo("wk.links", "files", lambda: _files_index(ctx))
     target = _nfc(target)
     s = settings(ctx)
     if s is not None and target.startswith(tuple(s.impl_paths)):
         for cand in (target, target + ".md"):
-            if cand in idx["files"]:
-                return idx["files"][cand]
+            if cand in files:
+                return files[cand]
         return None
     name = target.rsplit("/", 1)[-1]
     if name.endswith(".md"):
         name = name[:-len(".md")]
-    return idx["stems"].get(name) or idx["raw_names"].get(name) or idx["raw_stems"].get(name)
+    for found in (wiki_stems(ctx).get(name), raw_names.get(name), raw_md_stems(ctx).get(name)):
+        if found:
+            return found if isinstance(found, str) else found[0]
+    return None
 
 
 # 민감 패턴(종류 이름 → 정규식). 참고 위키 lint.py의 SENSITIVE에서 출발해 오탐을 줄였다.
@@ -184,14 +275,14 @@ def resolve(ctx, target):
 SENSITIVE = {
     "이메일": re.compile(
         r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
-        r"\.(?!(?:png|jpe?g|gif|svg|webp|pdf|md|ya?ml)(?![A-Za-z0-9-]))[A-Za-z]{2,}"
+        r"\.(?!(?i:png|jpe?g|gif|svg|webp|pdf|md|ya?ml)(?![A-Za-z0-9-]))[A-Za-z]{2,}"
         r"(?![A-Za-z0-9-]|\.[A-Za-z0-9-])"),
     "휴대전화 번호": re.compile(r"(?<!\d)01[016-9][-\s.]?\d{3,4}[-\s.]?\d{4}(?!\d)"),
     "키·비밀번호·토큰": re.compile(
         r"(?i)(?:api[_-]?key|secret|password|passwd|token)\s*[:=]\s*[\"']?[A-Za-z0-9_\-]{16,}"),
     "JWT": re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     "주민등록번호": re.compile(r"(?<!\d)\d{6}-\d{7}(?!\d)"),
-    "홈 디렉터리 경로": re.compile(r"(?<![\w.~/-])/(?:Users|home)/[A-Za-z0-9._-]+"),
+    "홈 디렉터리 경로": re.compile(r"(?:(?<=file://)|(?<![\w.~/-]))/(?:Users|home)/[^/\s<>`'\"()\[\]]+"),
 }
 
 

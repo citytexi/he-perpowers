@@ -97,10 +97,26 @@ class SensitiveTest(Base):
         edits = dict([append(CON, "이미지 logo@2x.png", "판본 v0.0.1", "날짜 2026-11-25", "token: short")])
         self.assertEqual(self.lint(edits), (0, BASE_OUT))
 
+    def test_generated_page(self):
+        edits = dict([append("wiki/CLAUDE.md", "메일 someone@example.org")])
+        code, out = self.lint(edits)
+        self.assertEqual(code, 1)
+        self.assertEqual(only(out, "WK-01"), hit("WK-01", ERR, "wiki/CLAUDE.md"))
+
+    def test_tracked_private_page(self):
+        rel = "wiki/personal-private/a.md"
+        code, out = self.lint({rel: "# 메모\n연락 010-1234-5678\n"})
+        self.assertEqual(code, 1)
+        self.assertEqual(only(out, "WK-01", "WK-02"), hit("WK-01", ERR, rel) + hit("WK-02", ERR, rel))
+
     def test_hits_unit(self):
         self.assertEqual(wiki.sensitive_hits("a\nmail a.b@example.co.kr\n"), [("이메일", 2)])
         self.assertEqual(wiki.sensitive_hits("logo@2x.png icon@3x.webp doc@v.pdf\n"), [])
         self.assertEqual(wiki.sensitive_hits("https://example.com/home/page\n"), [])
+        self.assertEqual(wiki.sensitive_hits("LOGO@2X.PNG\n"), [])
+        self.assertEqual(wiki.sensitive_hits("file:///Users/kim/a\n/home/김철수/x\n"),
+                         [("홈 디렉터리 경로", 1), ("홈 디렉터리 경로", 2)])
+        self.assertEqual(wiki.sensitive_hits("`/Users/<이름>`\n"), [])
         self.assertEqual(wiki.sensitive_hits("password: 'abcdefghijklmnopqr'\n"), [("키·비밀번호·토큰", 1)])
 
 
@@ -141,6 +157,14 @@ class StemTest(Base):
         code, out = self.lint({rel: text})
         self.assertEqual(code, 1)
         self.assertEqual(only(out, "WK-11"), hit("WK-11", ERR, CON) + hit("WK-11", ERR, rel))
+
+    def test_generated_stem_not_counted(self):
+        rel = "wiki/concepts/conventions.md"
+        text = ("---\ntags: [concept]\nsources: [A-001-스플래시-기획-v0.0.1.md]\nupdated: 2026-11-25\n---\n\n"
+                "# 규약\n\n- [[A-001-스플래시-기획-v0.0.1]]\n")
+        edits = {rel: text, **dict([append("wiki/index.md", "- [[conventions]] — 개념")])}
+        code, out = self.lint(edits)
+        self.assertEqual(only(out, "WK-11"), Counter())
 
     def test_raw_stem_duplicate(self):
         code, out = self.lint({"raw/a/x.md": "x\n", "raw/b/x.md": "y\n"})
@@ -186,6 +210,35 @@ class WikiModuleTest(Base):
         got = [(l.target, l.line, l.kind) for l in wiki.links(text)]
         self.assertEqual(got, [("x", 1, "wiki"), ("y", 1, "wiki"), ("img.png", 7, "wiki"),
                                ("z", 11, "wiki"), ("../p.md", 11, "md")])
+
+    def test_links_comment_in_inline_code(self):
+        got = wiki.links("표지는 `<!--` 로 시작한다\n[[after]]\n")
+        self.assertEqual([(l.target, l.line) for l in got], [("after", 2)])
+
+    def test_links_unclosed_comment_in_fence(self):
+        got = wiki.links("```\n<!-- 예시\n```\n[[after]]\n")
+        self.assertEqual([(l.target, l.line) for l in got], [("after", 4)])
+
+    def test_links_multiline_comment(self):
+        text = "[[a]] <!-- [[b]]\n[[c]]\n`x` --> [[d]] `[[e]]`\n<!-- [[f]] --> [[g]] <!-- [[h]]\n"
+        got = [(l.target, l.line) for l in wiki.links(text)]
+        self.assertEqual(got, [("a", 1), ("d", 3), ("g", 4)])
+
+    def test_links_unclosed_backtick_is_literal(self):
+        got = wiki.links("a ` [[x]]\n")
+        self.assertEqual([l.target for l in got], ["x"])
+
+    def test_links_escaped_pipe(self):
+        got = wiki.links("| [[t\\|별칭]] | [[u\\#절]] |\n")
+        self.assertEqual([l.target for l in got], ["t", "u"])
+
+    def test_md_target(self):
+        self.assertEqual(wiki.md_target(CON, "../sources/a.md"), "wiki/sources/a.md")
+        self.assertEqual(wiki.md_target(CON, "./b.md#절"), "wiki/concepts/b.md")
+        self.assertEqual(wiki.md_target(CON, "../../docs/%EB%AC%B8%EC%84%9C.md?x=1"), "docs/문서.md")
+        self.assertEqual(wiki.md_target(CON, "/docs/a.md"), "docs/a.md")
+        self.assertIsNone(wiki.md_target(CON, "../../../out.md"))
+        self.assertIsNone(wiki.md_target(CON, "#절"))
 
     def test_resolve(self):
         root, _ = self.repo({"docs/impl/a.md": "x\n", "raw/assets/logo.png": b"\x89"})
