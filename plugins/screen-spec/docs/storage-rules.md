@@ -413,8 +413,9 @@ next:
 - 커밋 범위는 브랜치의 커밋을 하나씩 검사한다. 한 브랜치에서 파일을 추가한 뒤 다음 커밋에서 고치면 전체 diff에는 추가로만 보이기 때문이다.
 - 병합 커밋은 모든 부모와 다른 경로만 본다(`-c`, combined diff). 기준 브랜치를 병합해 들어온 변경은 이 브랜치의 위반이 아니다.
 - combined diff는 병합이 한 부모 쪽 내용으로 정한 경로를 보이지 않는다(`-s ours` 병합으로 기준이 추가한 파일을 버리거나 기준의 수정을 되돌린 경우). 그래서 merge-base와 HEAD의 트리도 직접 비교한다. 이 비교에서만 나온 경로의 메시지는 "기준과 비교해"로 적는다. 한 경로는 한 번만 보고한다.
-- `-z`로 읽으므로 경로는 따옴표 없이 그대로 적는다.
+- `-z`로 읽으므로 경로에 git의 따옴표 인용(`core.quotePath`)이 붙지 않는다. 출력할 때는 위 "실행"의 이스케이프 규칙만 적용한다.
 - git은 `GIT_DIR`, `GIT_WORK_TREE`, `GIT_PREFIX`, `GIT_COMMON_DIR`을 뺀 환경에서 `-C <--root>`로 실행한다. 훅이 이 변수를 내보내도 `--root`가 하위 폴더인지 바르게 안다.
+- 출력 모양을 바꾸는 사용자 git 설정은 모든 호출에서 끈다(`-c color.ui=never -c log.showSignature=false -c diff.noprefix=false -c diff.relative=false`, diff 계열 명령에는 `--no-color --no-ext-diff`).
 - 상황별 동작:
 
 | 상황 | 동작 |
