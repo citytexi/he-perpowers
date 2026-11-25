@@ -7,8 +7,8 @@
 """
 import os
 import re
-import unicodedata
 import subprocess
+import unicodedata
 from pathlib import Path
 
 from . import compat, yamlio
@@ -72,12 +72,14 @@ def normalize_impl_paths(paths):
         s = unicodedata.normalize("NFC", raw)
         if any(ord(c) < 32 or ord(c) == 127 for c in s):
             raise InitError(f"impl_path {raw!r}에 제어 문자가 있다")
-        while s.startswith("./") or s.startswith("/"):
-            s = s[2:] if s.startswith("./") else s[1:]
-        s = s.rstrip("/")
-        if not s or ".." in s.split("/"):
-            raise InitError(f"impl_path {raw!r}는 저장소 안의 폴더 경로가 아니다(빈 값이나 `..` 조각은 쓰지 않는다)")
-        out.add(s + "/")
+        if not s.strip() or s != s.strip():
+            raise InitError(f"impl_path {raw!r}는 비었거나 앞뒤에 공백이 있다")
+        while s.startswith("./"):
+            s = s[2:]
+        parts = [x for x in s.split("/") if x]
+        if not parts or any(x in (".", "..") for x in parts):
+            raise InitError(f"impl_path {raw!r}는 저장소 안의 폴더 경로가 아니다(빈 값, `.`, `..` 조각은 쓰지 않는다)")
+        out.add("/".join(parts) + "/")
     return sorted(out)
 
 
@@ -184,10 +186,15 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
             p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 build.commit={str(commit).lower()}을 따른다")
             commit_build = commit
         wiki = cfg.get("wiki") if isinstance(cfg, dict) else None
-        if isinstance(wiki, dict):
-            have = (wiki.get("impl_paths"), wiki.get("private_pages"), wiki.get("mask_names"))
-            if have != (impl_paths, private_pages, mask_names):
-                p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 wiki 값을 따른다")
+        if not isinstance(wiki, dict):
+            wiki = {}
+        try:
+            have_paths = normalize_impl_paths(wiki.get("impl_paths", []))
+        except (InitError, TypeError, AttributeError):
+            have_paths = None
+        have = (have_paths, wiki.get("private_pages", False), wiki.get("mask_names", False))
+        if have != (impl_paths, private_pages, mask_names):
+            p.lines.append(f"알림\t{compat.CONFIG_FILE}\t옵션 대신 기존 설정의 wiki 값을 따른다")
     else:
         if base_ref is None:
             base_ref, source = detect_base_ref(root)

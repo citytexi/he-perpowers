@@ -97,7 +97,8 @@ class InitTest(Tmp):
 
     def test_normalize_impl_paths(self):
         self.assertEqual(init_cmd.normalize_impl_paths(["b", "/a/", "./a", "b/"]), ["a/", "b/"])
-        for bad in ["", "..", "a/../b", "a\nb"]:
+        self.assertEqual(init_cmd.normalize_impl_paths(["a//b", "./a/b"]), ["a/b/"])
+        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b"]:
             with self.assertRaises(init_cmd.InitError):
                 init_cmd.normalize_impl_paths([bad])
 
@@ -105,6 +106,25 @@ class InitTest(Tmp):
         self.init()
         lines = self.init(private_pages=True)
         self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다", lines)
+
+    def test_wiki_notice_conditions(self):
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+        self.init()
+        self.assertNotIn(notice, self.init())
+        self.assertIn(notice, self.init(impl_paths=["x"]))
+        self.assertIn(notice, self.init(mask_names=True))
+        self.assertNotIn(notice, self.init(impl_paths=[]))
+
+    def test_wiki_notice_without_wiki_block(self):
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+        self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n')
+        self.assertNotIn(notice, self.init())
+        self.assertIn(notice, self.init(private_pages=True))
+
+    def test_wiki_notice_compares_normalized(self):
+        notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
+        self.init(impl_paths=["a"])
+        self.assertNotIn(notice, self.init(impl_paths=["./a"]))
 
     def test_rerun_follows_existing_build_commit(self):
         """처음 --commit-build로 만든 저장소에서 플래그 없이 다시 실행해도 .gitignore에 build/screens/를 넣지 않는다."""
