@@ -184,6 +184,27 @@ class LintGitTest(unittest.TestCase):
         git(self.root, "merge", "-q", "--no-ff", "--no-edit", main)
         self.check(dev_tip, hit(ERR, MD), 1)
 
+    def test_user_git_config_ignored(self):
+        # 출력 모양을 바꾸는 사용자 설정이 있어도 SS-16을 그대로 읽는다
+        for key, value in (("color.ui", "always"), ("log.showSignature", "true"),
+                           ("diff.noprefix", "true"), ("diff.relative", "true")):
+            git(self.root, "config", key, value)
+        # 서명한 커밋이면 log.showSignature가 커밋마다 서명 확인 줄을 끼워 넣는다
+        keygen = shutil.which("ssh-keygen")
+        if keygen is None:
+            self.skipTest("ssh-keygen이 없다")
+        key = self.tmp / "key"
+        subprocess.run([keygen, "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True, capture_output=True)
+        git(self.root, "config", "gpg.format", "ssh")
+        git(self.root, "config", "user.signingkey", str(key) + ".pub")
+        self.append()
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-S", "-m", "signed")
+        res = run_lint(["--root", str(self.root), "--base", self.c1])
+        self.assertEqual(ss16_lines(res.stdout),
+                         [(ERR, MD, f"raw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다")])
+        self.assertEqual(res.returncode, 1)
+
     def test_every_commit_checked(self):
         self.append()
         self.commit3()

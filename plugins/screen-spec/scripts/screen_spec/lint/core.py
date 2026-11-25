@@ -13,6 +13,12 @@ GIT_TIMEOUT = 15
 # 훅이 내보내는 저장소 위치 변수. 남아 있으면 --root가 하위 폴더여도 git이 그 폴더를 최상위로 본다.
 # GIT_INDEX_FILE은 남긴다. 상대 경로면 git이 작업 트리 최상위 기준으로 풀기 때문에 그대로 둔다.
 _GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR")
+# lint가 읽는 git 출력의 모양을 바꾸는 사용자 설정을 끈다. 모든 호출에 붙인다
+_GIT_CONFIG = ("-c", "color.ui=never", "-c", "log.showSignature=false",
+               "-c", "diff.noprefix=false", "-c", "diff.relative=false")
+# 출력을 읽는 diff 계열 하위 명령에는 색과 외부 diff 도구도 끈다
+_DIFF_COMMANDS = {"log", "diff", "diff-tree", "show"}
+_DIFF_FLAGS = ("--no-color", "--no-ext-diff")
 
 
 @dataclass(frozen=True)
@@ -117,8 +123,9 @@ class Context:
             return None, yamlio.error_line(exc)
 
     def git(self, *args):
+        """`git -C <root> <사용자 설정 끄기> <args>`. 실패해도 예외 대신 CompletedProcess(127)를 돌려준다."""
         env = git_env()
-        cmd = ["git", "-C", str(self.root), *args]
+        cmd = ["git", "-C", str(self.root), *_GIT_CONFIG, *_with_diff_flags(args)]
         try:
             return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                                   errors="surrogateescape", env=env, check=False, timeout=GIT_TIMEOUT)
@@ -127,6 +134,17 @@ class Context:
             return subprocess.CompletedProcess(cmd, 127, "", "git 실행 파일을 찾을 수 없다")
         except (OSError, subprocess.TimeoutExpired) as exc:
             return subprocess.CompletedProcess(cmd, 127, "", type(exc).__name__)
+
+
+def _with_diff_flags(args):
+    """하위 명령이 diff 계열이면 바로 뒤에 --no-color --no-ext-diff를 넣는다. 앞의 `-c 키=값`은 건너뛴다."""
+    args = list(args)
+    i = 0
+    while i < len(args) and args[i] == "-c":
+        i += 2
+    if i < len(args) and args[i] in _DIFF_COMMANDS:
+        args[i + 1:i + 1] = _DIFF_FLAGS
+    return args
 
 
 def non_nfc(value):
