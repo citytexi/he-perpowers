@@ -71,6 +71,19 @@ class LintCoreTest(unittest.TestCase):
         self.assertTrue(all(len(f) == 4 for f in lines), lines)
         self.assertIn(("SS-00", "오류", "screen-spec.config.yaml"), [tuple(f[:3]) for f in lines])
 
+    def test_guarded_keeps_issues_before_crash(self):
+        from screen_spec.lint import core
+
+        def rule():
+            yield Issue("SS-13", compat.ERROR, MD, "먼저 낸 위반")
+            raise ValueError("boom")
+
+        got = core.guarded(None, "screen_spec.lint.ss_fake", MD, rule)
+        self.assertEqual([(i.rule, i.path) for i in got], [("SS-13", MD), ("LINT-ERR", MD)])
+        self.assertEqual(got[0].message, "먼저 낸 위반")
+        self.assertIn("ss_fake", got[1].message)
+        self.assertIn("ValueError: boom", got[1].message)
+
     def test_helpers(self):
         rel, text = lintcase.replace(MD, "A-001", "A-009", count=2)
         self.assertIn("A-009", text)

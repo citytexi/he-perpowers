@@ -54,11 +54,17 @@ def internal_error(module, path, exc):
 
 
 def guarded(ctx, module, rel, fn):
-    """fn()이 내는 위반 목록. 예외가 나면 그 파일(rel)의 LINT-ERR 한 줄로 바꾸고 다른 파일 검사는 계속한다."""
+    """fn()이 내는 위반 목록. 예외가 나면 그때까지 낸 위반은 남기고 그 파일(rel)의 LINT-ERR 한 줄을 더한다.
+
+    다른 파일 검사는 계속한다. fn()은 위반을 하나씩 내는 제너레이터여도 되고 목록이어도 된다.
+    """
+    out = []
     try:
-        return list(fn())
+        for issue in fn():
+            out.append(issue)
     except Exception as exc:  # noqa: BLE001 - 파일 하나의 검사 버그가 나머지 파일을 막지 않게 한다
-        return [internal_error(module.rsplit(".", 1)[-1], rel, exc)]
+        out.append(internal_error(module.rsplit(".", 1)[-1], rel, exc))
+    return out
 
 
 def _one_line(text):

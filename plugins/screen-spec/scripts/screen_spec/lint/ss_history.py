@@ -21,6 +21,8 @@ def check(ctx):
             rel = sf.versions[v].get("md")
             if rel is None:
                 continue
+            # v 문서를 검사하다 부모·다른 버전 파일을 읽는 중에 나는 예외도 v 문서(rel)의 LINT-ERR로 보고한다.
+            # 그 파일 자체의 읽기 오류는 ss_doc·ss_model이 그 파일을 검사할 때(같은 load_doc·load_model) 따로 보고한다.
             yield from guarded(ctx, __name__, rel, lambda: _doc(ctx, sf, v, rel))
 
 
