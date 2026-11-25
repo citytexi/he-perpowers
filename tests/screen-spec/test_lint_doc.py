@@ -126,8 +126,19 @@ class DocTest(unittest.TestCase):
                    Counter({("SS-17", ERR, MD): 3}))
 
     def test_na_misuse(self):
-        # 2줄: loading 종류가 모델에 있는데 해당 없음, 모델 상태 loading이 표에 없음
-        self.check(md_edit("| 로딩 | loading |", "| 로딩 | 해당 없음 |"), Counter({("SS-17", ERR, MD): 2}))
+        # 3줄: loading 종류가 모델에 있는데 해당 없음, 모델 상태 loading이 표에 없음,
+        # 해당 없음 행인데 자동 전이 칸이 차 있음
+        self.check(md_edit("| 로딩 | loading |", "| 로딩 | 해당 없음 |"), Counter({("SS-17", ERR, MD): 3}))
+
+    def test_na_tbd_rows_leave_action_cells_empty(self):
+        # 해당 없음 행 하나(사용자 행동 채움), 미확정 행 하나(자동 전이 채움): 행마다 SS-17 한 줄
+        na = line_of("| 빈 |")
+        tbd = line_of("| 에러(사용자가 해결 불가) |")
+        edited = md_edit(na, na.replace("| | |\n", "| 없음 | |\n"))
+        self.check(edited, one("SS-17"))
+        both = {MD: TEXT.replace(na, na.replace("| | |\n", "| 없음 | |\n"))
+                         .replace(tbd, tbd.replace("| | |\n", "| | 없음 |\n"))}
+        self.check(both, Counter({("SS-17", ERR, MD): 2}))
 
     def test_tbd_without_section(self):
         self.check(md_edit(TEXT[TEXT.index("## 미확정 사항"):],

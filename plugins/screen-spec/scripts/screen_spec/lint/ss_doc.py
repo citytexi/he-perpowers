@@ -151,8 +151,10 @@ def _states(doc, model, bad):
     if labels[:len(want)] != want or any(l != STATE_LABELS["custom"] for l in labels[len(want):]):
         bad("상태 표에 기본 세트 8행이 순서대로 없다(그 아래는 `기타` 행만 올 수 있다)")
     used = Counter()
-    for label, sid, content in ((r[0], r[1], r[2]) for r in rows):
+    for n, (label, sid, content, action, auto) in enumerate((tuple(r[:5]) for r in rows), 1):
         kind = LABEL_KIND.get(label)
+        if sid in (NA, TBD) and (action or auto):
+            bad(f"상태 표 {n}번째 행({label})이 {sid}인데 사용자 행동·자동 전이 칸이 비어 있지 않다")
         if sid == TBD:
             continue
         if sid == NA:
