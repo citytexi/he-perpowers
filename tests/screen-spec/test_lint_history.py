@@ -7,9 +7,11 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
 from lintcase import BASE_OUT, bump, only, replace  # noqa: E402
+from screen_spec import lint as lintpkg  # noqa: E402
 
 RULES = ("SS-13", "SS-14", "SS-15")
 D = lintcase.MODEL_DIR
@@ -92,7 +94,12 @@ class HistoryTest(unittest.TestCase):
         self.assertTrue(lines[a + 1].startswith("| v0.0.3 |"))
         lines[a], lines[a + 1] = lines[a + 1], lines[a]
         edits[n] = "\n".join(lines)
-        self.check(edits, one("SS-13", n))
+        root, sha = lintcase.make_repo(self.dir, edits)
+        code, got = lintcase.lint(root, sha)
+        self.assertEqual((code, only(got, *RULES)), (1, one("SS-13", n)))
+        msgs = [i.message for i in lintpkg.run(root, sha) if i.rule == "SS-13"]
+        self.assertEqual(len(msgs), 1)
+        self.assertIn("행의 버전이 v0.0.1, v0.0.2, v0.0.3가 아니다", msgs[0])
 
     def test_format(self):
         n = md_of("v0.0.2")

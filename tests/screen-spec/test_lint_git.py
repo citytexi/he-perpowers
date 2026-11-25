@@ -208,6 +208,7 @@ class LintGitTest(unittest.TestCase):
         def kinds(base):
             return ss16_lines(run_lint(["--root", str(self.root), "--base", base]).stdout)
 
+        git(self.root, "config", "diff.renames", "false")  # -M이 없으면 이름 변경이 삭제+추가로 보이는 설정
         git(self.root, "mv", MD, D + "x.md")
         self.commit3()
         (level, path, msg), = kinds(self.c1)
