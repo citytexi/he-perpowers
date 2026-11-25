@@ -38,7 +38,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 
    - 출력의 `감지	lint.base_ref	<값>	<출처>` 줄을 보여 주고, 이 값이 저장소의 기준 브랜치(git flow면 보통 `origin/develop`)가 맞는지 사용자에게 확인받는다. 다르면 `--base-ref '<값>'`을 더한다.
    - 사용자가 확인하면 `--dry-run`을 빼고 실행한다.
-4. `screen-spec check`로 다시 확인한다. init 출력의 `생성`, `유지`, `추가`, `알림` 줄과 check 결과를 사용자에게 그대로 알린다.
+4. `screen-spec check`로 다시 확인하고, `screen-spec lint`도 실행한다. init 출력의 `생성`, `유지`, `추가`, `알림` 줄과 check 결과를 사용자에게 그대로 알린다.
 
 ## 지키는 것
 

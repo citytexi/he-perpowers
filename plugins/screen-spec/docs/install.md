@@ -49,6 +49,19 @@
 - HTTPS: `gh auth login` 뒤 `gh auth setup-git`을 실행한다. SSH 키가 없으면 `export CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`도 설정한다.
 - SSH: 키가 `ssh-agent`에 로드돼 있고(passphrase 입력 없음), `github.com`이 `known_hosts`에 있어야 한다.
 
+## 검사
+
+```bash
+screen-spec lint [--root <경로>] [--base <ref>]
+```
+
+저장소가 storage-rules의 규칙을 지키는지 검사한다. 규칙 목록은 [storage-rules.md](storage-rules.md) §9다.
+
+- 출력은 한 줄에 하나이고 칸은 탭이다: `규칙	수준	경로	메시지`. 수준은 `오류` 또는 `경고`다. 경로, 규칙, 메시지 순으로 정렬한다.
+- 종료 코드는 `오류`가 하나라도 있을 때만 1이다. `경고`만 있으면 0이다.
+- `--base`는 `raw/` 변경 검사(SS-16)의 비교 기준이다. 없으면 설정의 `lint.base_ref`, 그것도 없으면 `origin/HEAD`를 쓴다.
+- CI에서는 전체 이력이 필요하다. [CI](#ci)의 `fetch-depth: 0`을 따른다.
+
 ## 설치
 
 대상 저장소 루트에서 실행한다.
