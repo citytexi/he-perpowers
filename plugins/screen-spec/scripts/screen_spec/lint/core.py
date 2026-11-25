@@ -65,6 +65,13 @@ def _one_line(text):
     return " ".join(str(text).split())
 
 
+def git_env():
+    """git을 부를 환경: 훅이 내보낸 저장소 위치 변수를 빼고 대화형 프롬프트를 끈다."""
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
 @dataclass
 class Context:
     root: Path
@@ -93,8 +100,7 @@ class Context:
             return None, yamlio.error_line(exc)
 
     def git(self, *args):
-        env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
-        env["GIT_TERMINAL_PROMPT"] = "0"
+        env = git_env()
         cmd = ["git", "-C", str(self.root), *args]
         try:
             return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",

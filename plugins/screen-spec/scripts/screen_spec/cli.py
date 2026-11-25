@@ -19,8 +19,9 @@ def find_root(given):
     if given:
         return Path(given).resolve()
     try:
+        # lint와 같은 git 환경을 쓴다. 훅의 GIT_DIR 등이 남으면 하위 폴더를 최상위로 잘못 안다
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             check=False, timeout=15)
+                             env=lint.core.git_env(), check=False, timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return Path.cwd()
     if out.returncode == 0 and out.stdout.strip():
