@@ -5,7 +5,7 @@ from collections import Counter
 
 from ..compat import ERROR
 from . import screens
-from .core import Issue, guarded
+from .core import Issue, guarded, non_nfc
 from .specdoc import FRONT_KEYS, HEADERS, SECTIONS, STATE_LABELS, first_table, load_doc
 from .ss_model import KINDS, load_model
 
@@ -54,6 +54,9 @@ def _front(ctx, sf, v, rel, doc, model, bad):
         bad(f"프론트매터를 읽을 수 없다: {doc.fm_error}")
         return
     fm = doc.frontmatter
+    bad_nfc = non_nfc(fm)
+    if bad_nfc is not None:
+        bad(f"NFC가 아닌 값이 있다: {bad_nfc}")
     missing = [k for k in FRONT_KEYS if k not in fm]
     extra = [str(k) for k in fm if k not in FRONT_KEYS]
     if missing:

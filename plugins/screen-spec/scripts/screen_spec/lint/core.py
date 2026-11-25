@@ -86,9 +86,9 @@ class Context:
         return (self.root / rel).read_bytes().decode("utf-8-sig")
 
     def load_yaml(self, rel):
-        """(값, 오류 한 줄). 읽기에 실패하면 값은 None이다."""
+        """(값, 오류 한 줄). 읽기에 실패하면(중복 키 포함) 값은 None이다."""
         try:
-            return yamlio.load_text(self.read_text(rel)), None
+            return yamlio.load_text_strict(self.read_text(rel)), None
         except yamlio.READ_ERRORS as exc:
             return None, yamlio.error_line(exc)
 
@@ -104,6 +104,35 @@ class Context:
             return subprocess.CompletedProcess(cmd, 127, "", "git 실행 파일을 찾을 수 없다")
         except (OSError, subprocess.TimeoutExpired) as exc:
             return subprocess.CompletedProcess(cmd, 127, "", type(exc).__name__)
+
+
+def non_nfc(value):
+    """YAML 값(키와 값, 재귀)에서 NFC가 아닌 첫 문자열의 키 경로(`a.b[1].c`). 없으면 None.
+
+    목록 위치는 1부터 센다. 앵커로 자기 자신을 가리키는 값도 한 번씩만 본다.
+    """
+    seen = set()
+
+    def walk(v, path):
+        if isinstance(v, str):
+            return path if unicodedata.normalize("NFC", v) != v else None
+        if not isinstance(v, (dict, list)) or id(v) in seen:
+            return None
+        seen.add(id(v))
+        items = v.items() if isinstance(v, dict) else ((None, x) for x in v)
+        for n, (k, x) in enumerate(items, 1):
+            if isinstance(v, dict):
+                sub = f"{path}.{k}" if path else str(k)
+                if isinstance(k, str) and unicodedata.normalize("NFC", k) != k:
+                    return sub
+            else:
+                sub = f"{path}[{n}]"
+            found = walk(x, sub)
+            if found is not None:
+                return found
+        return None
+
+    return walk(value, "")
 
 
 def git_reason(res):
@@ -148,8 +177,14 @@ def build_context(root, base):
     ctx = Context(root=Path(root), base=base)
     _collect(ctx)
     cfg, problems = compat.load_config(ctx.root)
+    error = _one_line(problems[0][2]) if problems else None
+    if cfg is not None:
+        # lint는 중복 키도 읽기 오류로 본다. init·check가 쓰는 compat.load_config는 그대로 둔다
+        _, err = ctx.load_yaml(compat.CONFIG_FILE)
+        if err is not None:
+            cfg, error = None, f"설정 파일을 읽을 수 없다: {err}"
     ctx.config = cfg
-    ctx.config_error = _one_line(problems[0][2]) if problems else None
+    ctx.config_error = error
     if REGISTRY_FILE in ctx.files:
         value, err = ctx.load_yaml(REGISTRY_FILE)
         if err is None and not isinstance(value, dict):

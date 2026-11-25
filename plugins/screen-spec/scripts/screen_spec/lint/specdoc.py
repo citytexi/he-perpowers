@@ -39,7 +39,7 @@ def _split_front(lines):
     for n in range(1, len(lines)):
         if lines[n].rstrip() == "---":
             try:
-                value = yamlio.load_text("\n".join(lines[1:n]) + "\n")
+                value = yamlio.load_text_strict("\n".join(lines[1:n]) + "\n")
             except yamlio.READ_ERRORS as exc:
                 return None, yamlio.error_line(exc), lines[n + 1:]
             if not isinstance(value, dict):

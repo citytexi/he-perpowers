@@ -5,7 +5,7 @@ from collections import Counter
 from .. import compat
 from ..compat import ERROR, WARNING
 from . import screens
-from .core import Issue, guarded
+from .core import Issue, guarded, non_nfc
 
 RESERVED = {"entry", "next", "screen", "external", "back", "y", "n", "yes", "no", "on", "off",
             "true", "false", "null"}
@@ -55,6 +55,9 @@ def _model(ctx, sf, v, rel, registry, planned):
         err = ctx.cache["models"][rel][1]
         yield _issue("SS-09", ERROR, rel, f"화면 모델을 읽을 수 없다: {err}")
         return
+    bad = non_nfc(model)
+    if bad is not None:
+        yield _issue("SS-09", ERROR, rel, f"NFC가 아닌 값이 있다: {bad}")
     yield from _fields(ctx, sf, v, rel, model)
     yield from _ids(rel, model)
     yield from _targets(ctx, rel, model, registry, planned)

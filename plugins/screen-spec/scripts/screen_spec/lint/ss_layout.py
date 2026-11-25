@@ -1,16 +1,14 @@
 """SS-00~SS-08: 설정, 폴더·파일 배치, 화면 ID 등록부 (storage-rules §1~§3, §5)."""
-import re
 from collections import defaultdict
 
 from .. import compat
 from ..compat import ERROR, WARNING
 from . import screens
-from .core import REGISTRY_FILE, Issue, guarded
+from .core import REGISTRY_FILE, Issue, guarded, non_nfc
 
 CFG = compat.CONFIG_FILE
 REG = REGISTRY_FILE
 NAME_MAX = 30
-_KEY_LINE = re.compile(r"^([^\s#:][^:]*?)\s*:", re.MULTILINE)
 
 
 def _issue(rule, level, path, message):
@@ -30,6 +28,9 @@ def _config(ctx):
     if ctx.config is None:
         yield _issue("SS-00", ERROR, CFG, ctx.config_error or "설정 파일을 읽을 수 없다")
         return
+    bad = non_nfc(ctx.config)
+    if bad is not None:
+        yield _issue("SS-00", ERROR, CFG, f"NFC가 아닌 값이 있다: {bad}")
     for level, _, msg in compat.check_config(ctx.root):
         if msg.startswith("config_version"):
             yield _issue("SS-00", level, CFG, msg)
@@ -149,13 +150,9 @@ def _registry(ctx):
     if ctx.registry is None:
         yield _issue("SS-08", ERROR, REG, ctx.registry_error or "등록부를 읽을 수 없다")
         return
-    text = ctx.read_text(REG) if REG in ctx.files else ""
-    seen = set()
-    for key in _KEY_LINE.findall(text):
-        key = ctx.nfc(key.strip().strip("'\""))
-        if key in seen:
-            yield _issue("SS-08", ERROR, REG, f"등록부 키 {key}가 중복이다")
-        seen.add(key)
+    bad = non_nfc(ctx.registry)
+    if bad is not None:
+        yield _issue("SS-08", ERROR, REG, f"NFC가 아닌 값이 있다: {bad}")
     entries = {}
     for key, value in ctx.registry.items():
         k = ctx.nfc(str(key))

@@ -5,6 +5,7 @@ YAML 입출력은 모두 이 모듈을 거친다. 쓰기(dump)가 필요한 이�
 """
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 _VENDOR = Path(__file__).resolve().parent.parent / "_vendor"
@@ -22,6 +23,40 @@ READ_ERRORS = (yaml.YAMLError, UnicodeDecodeError, OSError, RecursionError, Valu
 def load_text(text):
     """YAML 문자열을 읽는다. 안전한 로더만 쓴다."""
     return yaml.safe_load(text)
+
+
+class DuplicateKeyError(yaml.constructor.ConstructorError):
+    """한 매핑 안에 같은 키가 두 번 있다. PyYAML은 뒤 값으로 조용히 덮어쓴다."""
+
+
+_MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """SafeLoader와 같되 매핑의 중복 키를 오류로 본다. 병합 키(`<<`)가 가져온 키를 덮는 것은 허용한다."""
+
+    def construct_mapping(self, node, deep=False):
+        if isinstance(node, yaml.MappingNode):
+            seen = set()
+            for key_node, _ in node.value:
+                if key_node.tag == _MERGE_TAG:
+                    continue
+                key = self.construct_object(key_node, deep=True)
+                if isinstance(key, str):
+                    key = unicodedata.normalize("NFC", key)
+                try:
+                    if key in seen:
+                        line = key_node.start_mark.line + 1
+                        raise DuplicateKeyError(None, None, f"중복 키 {key!r}({line}행)", key_node.start_mark)
+                    seen.add(key)
+                except TypeError:  # 해시할 수 없는 키는 SafeLoader가 따로 보고한다
+                    pass
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_text_strict(text):
+    """load_text와 같되 중복 키가 있으면 DuplicateKeyError(키와 행 번호)를 낸다. lint가 쓴다."""
+    return yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - SafeLoader 하위 클래스
 
 
 def load_file(path):
