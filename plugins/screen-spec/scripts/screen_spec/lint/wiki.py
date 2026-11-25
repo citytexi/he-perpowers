@@ -18,14 +18,19 @@ KINDS = ("generated", "template", "content", "report", "other")
 
 GENERATED = ("wiki/CLAUDE.md", "wiki/conventions.md")
 LOG = "wiki/log.md"
+INDEX = "wiki/index.md"
+SOURCES_DIR = "wiki/sources/"
 _TEMPLATE_DIRS = ("wiki/templates/", "wiki/templates.local/")
 _CONTENT_DIRS = ("wiki/sources/", "wiki/concepts/", "wiki/entities/")
 _CONTENT_PAGES = ("wiki/overview.md", "wiki/synthesis/open-questions.md")
 _REPORT = re.compile(r"wiki/synthesis/lint-[^/]*\.md")
 
 
-def _nfc(s):
+def nfc(s):
     return unicodedata.normalize("NFC", s)
+
+
+_nfc = nfc
 
 
 def kind(rel):
@@ -244,6 +249,11 @@ def _files_index(ctx):
         if nrel.startswith("raw/"):
             raw_names.setdefault(nrel.rsplit("/", 1)[-1], rel)
     return files, raw_names
+
+
+def raw_names(ctx):
+    """raw/ 안(모든 하위 폴더) 파일명(NFC, 확장자 포함) → 첫 경로."""
+    return ctx.memo("wk.links", "files", lambda: _files_index(ctx))[1]
 
 
 def resolve(ctx, target):
