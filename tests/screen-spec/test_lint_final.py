@@ -110,7 +110,7 @@ class GitFailureTest(Base):
         real = ctx.git
 
         def flaky(*args):
-            if "rev-list" in args and "--reverse" in args:
+            if "log" in args and "--reverse" in args:
                 return subprocess.CompletedProcess(args, 128, "", "fatal: broken\nmore")
             return real(*args)
 

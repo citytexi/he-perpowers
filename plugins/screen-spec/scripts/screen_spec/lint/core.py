@@ -9,6 +9,9 @@ from .. import compat, yamlio
 
 REGISTRY_FILE = "screen-ids.yaml"
 GIT_TIMEOUT = 15
+# 훅이 내보내는 저장소 위치 변수. 남아 있으면 --root가 하위 폴더여도 git이 그 폴더를 최상위로 본다.
+# GIT_INDEX_FILE은 남긴다. 상대 경로면 git이 작업 트리 최상위 기준으로 풀기 때문에 그대로 둔다.
+_GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR")
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ class Context:
     base: "str | None"
     files: list = field(default_factory=list)
     is_git: bool = False
+    git_missing: bool = False       # git 실행 파일을 찾지 못했다
+    file_scan_error: "str | None" = None  # git ls-files 실패 이유(파일 시스템 전체를 대신 읽었다)
     config: "dict | None" = None
     config_error: "str | None" = None
     registry: "dict | None" = None
@@ -57,13 +62,23 @@ class Context:
             return None, yamlio.error_line(exc)
 
     def git(self, *args):
-        env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+        env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        cmd = ["git", "-C", str(self.root), *args]
         try:
-            return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True,
-                                  encoding="utf-8", errors="surrogateescape", env=env,
-                                  check=False, timeout=GIT_TIMEOUT)
+            return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                  errors="surrogateescape", env=env, check=False, timeout=GIT_TIMEOUT)
+        except FileNotFoundError:
+            self.git_missing = True
+            return subprocess.CompletedProcess(cmd, 127, "", "git 실행 파일을 찾을 수 없다")
         except (OSError, subprocess.TimeoutExpired) as exc:
-            return subprocess.CompletedProcess(["git", *args], 127, "", type(exc).__name__)
+            return subprocess.CompletedProcess(cmd, 127, "", type(exc).__name__)
+
+
+def git_reason(res):
+    """실패한 git 호출의 이유 한 줄: 종료 코드와 stderr 첫 줄."""
+    first = (res.stderr.strip().splitlines() or [""])[0]
+    return f"종료 코드 {res.returncode}" + (f", {first}" if first else "")
 
 
 def _hidden(rel):
@@ -90,7 +105,8 @@ def _collect(ctx):
             # 인덱스에만 남고 작업 트리에서 지워진 파일은 검사 대상이 아니다
             names = [n for n in names if os.path.lexists(ctx.root / n)]
         else:
-            ctx.is_git = False
+            # 파일 목록만 못 읽은 것이다. git 자체는 되므로 SS-16은 그대로 돈다
+            ctx.file_scan_error = git_reason(res)
             names = _walk(ctx.root)
     else:
         names = _walk(ctx.root)

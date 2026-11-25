@@ -1,5 +1,6 @@
 """SS-16(raw/ 변경 금지) 사례 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k lint_git"""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,15 +10,19 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
 from lintcase import CLI, only  # noqa: E402
+from screen_spec import lint as lintpkg  # noqa: E402
+from screen_spec.lint import ss_git  # noqa: E402
 
 D = lintcase.MODEL_DIR
 MD = D + "A-001-스플래시-기획-v0.0.1.md"
 ERR, WARN = "오류", "경고"
 RULE = "SS-16"
 NONE = Counter()
+SHALLOW_MSG = "얕은 clone이라 raw/ 변경을 검사할 수 없다. CI는 fetch-depth: 0으로 받는다"
 
 
 def hit(level, path):
@@ -31,6 +36,23 @@ def git(root, *args):
 def head(root):
     return subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                           capture_output=True, text=True).stdout.strip()
+
+
+def ss16_lines(stdout):
+    """SS-16 출력 줄을 (수준, 경로, 메시지)로. 경로에 탭이 있어도 앞 두 칸과 마지막 칸으로 가른다."""
+    out = []
+    for line in stdout.splitlines():
+        parts = line.split("\t")
+        if parts[0] == RULE:
+            out.append((parts[1], "\t".join(parts[2:-1]), parts[-1]))
+    return sorted(out)
+
+
+def run_lint(args, env=None, cwd=None):
+    res = subprocess.run(CLI + ["lint", *args], capture_output=True, text=True, encoding="utf-8",
+                         env=lintcase._ENV if env is None else env, cwd=cwd, check=False)
+    assert res.stderr == "", res.stderr
+    return res
 
 
 class LintGitTest(unittest.TestCase):
@@ -115,6 +137,154 @@ class LintGitTest(unittest.TestCase):
         self.assertEqual(res.stderr, "")
         lines = [ln for ln in res.stdout.splitlines() if ln.split("\t")[0] == RULE]
         self.assertEqual(lines, [f"{RULE}\t{ERR}\t{MD}\traw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다"])
+
+    def test_shallow_without_base(self):
+        (self.root / "extra.txt").write_text("x", encoding="utf-8")
+        self.commit3()
+        shallow = self.tmp / "shallow"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{self.root}", str(shallow)],
+                       check=True, capture_output=True, env=lintcase._ENV)
+        res = run_lint(["--root", str(shallow), "--base", "origin/base"])
+        self.assertEqual(ss16_lines(res.stdout), [(ERR, "raw/", SHALLOW_MSG)])
+        self.assertEqual(res.returncode, 1)
+        # 인덱스·작업 트리 범위는 얕은 clone에서도 검사한다
+        with open(shallow / MD, "a", encoding="utf-8") as f:
+            f.write("\n추가\n")
+        code, out = lintcase.lint(shallow, None)
+        self.assertEqual(only(out, RULE), hit(ERR, "raw/") + hit(ERR, MD))
+
+    def branch_point(self):
+        """c2에서 feat 브랜치를 만들고 기본 브랜치 이름을 돌려준다."""
+        main = subprocess.run(["git", "-C", str(self.root), "branch", "--show-current"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        git(self.root, "checkout", "-q", "-b", "feat")
+        return main
+
+    def test_merge_base_violation_not_blamed(self):
+        main = self.branch_point()
+        git(self.root, "checkout", "-q", main)
+        self.append()  # 기준 브랜치에 이미 있는 위반(분기 뒤 커밋)
+        self.commit3()
+        dev_tip = head(self.root)
+        git(self.root, "checkout", "-q", "feat")
+        (self.root / "extra.txt").write_text("x", encoding="utf-8")
+        self.commit3()
+        git(self.root, "merge", "-q", "--no-ff", "--no-edit", main)
+        self.check(dev_tip, NONE, 0)
+
+    def test_merge_after_own_violation(self):
+        main = self.branch_point()
+        git(self.root, "checkout", "-q", main)
+        (self.root / "dev.txt").write_text("d", encoding="utf-8")
+        self.commit3()
+        dev_tip = head(self.root)
+        git(self.root, "checkout", "-q", "feat")
+        self.append()
+        self.commit3()
+        git(self.root, "merge", "-q", "--no-ff", "--no-edit", main)
+        self.check(dev_tip, hit(ERR, MD), 1)
+
+    def test_every_commit_checked(self):
+        self.append()
+        self.commit3()
+        (self.root / "extra.txt").write_text("x", encoding="utf-8")
+        self.commit3()
+        self.check(self.c1, hit(ERR, MD), 1)
+
+    def special_names(self, subdir=None):
+        quote, tab, back = D + 'a"b.md', D + "t\tb.md", D + "b\\c.md"
+        tmp = self.tmp / ("sp-" + (subdir or "top"))
+        tmp.mkdir()
+        top, c1 = lintcase.make_repo(tmp, {quote: "q\n", tab: "t\n", back: "b\n"}, subdir=subdir)
+        root = top / subdir if subdir else top
+        (root / quote).write_text("q2\n", encoding="utf-8")
+        git(top, "add", "-A")
+        git(top, "commit", "-q", "-m", "third")
+        (root / tab).write_text("t2\n", encoding="utf-8")
+        git(top, "add", "-A")
+        (root / back).write_text("b2\n", encoding="utf-8")
+        res = run_lint(["--root", str(root), "--base", c1])
+        got = [(lv, path) for lv, path, _ in ss16_lines(res.stdout)]
+        self.assertEqual(got, sorted([(ERR, quote), (ERR, tab), (ERR, back)]))
+
+    def test_special_names_unquoted(self):
+        self.special_names()
+
+    def test_special_names_under_subfolder_root(self):
+        self.special_names("mono")
+
+    def fake_git(self, body):
+        bindir = self.tmp / "fakebin"
+        bindir.mkdir()
+        script = bindir / "git"
+        script.write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        script.chmod(0o755)
+        return dict(lintcase._ENV, PATH=str(bindir))
+
+    def test_ls_files_failure_keeps_ss16(self):
+        real = shutil.which("git")
+        env = self.fake_git('for a in "$@"; do [ "$a" = ls-files ] && { echo "fatal: boom" >&2; exit 128; }; done\n'
+                            f'exec "{real}" "$@"\n')
+        self.append()
+        self.commit3()
+        res = run_lint(["--root", str(self.root), "--base", self.c1], env=env)
+        self.assertEqual([(lv, p) for lv, p, _ in ss16_lines(res.stdout)], [(ERR, MD)])
+        ss01 = [ln for ln in res.stdout.splitlines() if ln.startswith("SS-01\t") and "\t.\t" in ln]
+        self.assertEqual(len(ss01), 1, res.stdout)
+        self.assertTrue(ss01[0].startswith(f"SS-01\t{WARN}\t.\tgit ls-files 실패로 파일 시스템 전체를 검사했다: "),
+                        ss01[0])
+        self.assertIn("fatal: boom", ss01[0])
+
+    def test_git_missing(self):
+        empty = self.tmp / "nobin"
+        empty.mkdir()
+        env = dict(lintcase._ENV, PATH=str(empty))
+        res = run_lint(["--root", str(self.root)], env=env)
+        lines = ss16_lines(res.stdout)
+        self.assertEqual([(lv, p) for lv, p, _ in lines], [(WARN, "raw/")])
+        self.assertTrue(lines[0][2].startswith("git 실행 파일을 찾을 수 없어"), lines[0][2])
+
+    def test_hook_env_git_dir(self):
+        tmp = self.tmp / "hook"
+        tmp.mkdir()
+        top, c1 = lintcase.make_repo(tmp, subdir="mono")
+        with open(top / "mono" / MD, "a", encoding="utf-8") as f:
+            f.write("\n추가\n")
+        git(top, "add", "-A")
+        git(top, "commit", "-q", "-m", "third")
+        env = dict(lintcase._ENV, GIT_DIR=str(top / ".git"))
+        code, out = lintcase.lint(top / "mono", c1, env=env)
+        self.assertEqual(only(out, RULE), hit(ERR, MD))
+        self.assertEqual(code, 1)
+
+    def test_hook_env_relative_index_file(self):
+        tmp = self.tmp / "hook2"
+        tmp.mkdir()
+        top, c1 = lintcase.make_repo(tmp, subdir="mono")
+        with open(top / "mono" / MD, "a", encoding="utf-8") as f:
+            f.write("\n추가\n")
+        git(top, "add", "-A")
+        # git은 상대 GIT_INDEX_FILE을 작업 트리 최상위 기준으로 푼다. 실행 위치와 무관하게 같은 인덱스를 봐야 한다
+        env = dict(lintcase._ENV, GIT_INDEX_FILE=".git/index")
+        for cwd in (top, top / "mono"):
+            res = run_lint(["--root", str(top / "mono"), "--base", c1], env=env, cwd=cwd)
+            self.assertEqual([(lv, p) for lv, p, _ in ss16_lines(res.stdout)], [(ERR, MD)], cwd)
+
+    def test_show_prefix_failure_warns(self):
+        self.append()
+        self.commit3()
+        ctx = lintpkg.build_context(self.root, self.c1)
+        real = ctx.git
+
+        def flaky(*args):
+            if "--show-prefix" in args:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: prefix broken")
+            return real(*args)
+
+        ctx.git = flaky
+        out = list(ss_git.check(ctx))
+        self.assertEqual([(i.level, i.path) for i in out], [(WARN, "raw/")])
+        self.assertIn("fatal: prefix broken", out[0].message)
 
     def test_not_git(self):
         root = self.tmp / "plain"

@@ -18,6 +18,8 @@ def _issue(rule, level, path, message):
 
 
 def check(ctx):
+    if ctx.file_scan_error:
+        yield _issue("SS-01", WARNING, ".", f"git ls-files 실패로 파일 시스템 전체를 검사했다: {ctx.file_scan_error}")
     yield from _config(ctx)
     yield from _layout(ctx)
     yield from _folders(ctx)
