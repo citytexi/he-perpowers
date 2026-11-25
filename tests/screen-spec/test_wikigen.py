@@ -7,7 +7,7 @@ sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from screen_spec import compat, wikigen  # noqa: E402
+from screen_spec import compat, wikigen, yamlio  # noqa: E402
 
 TEXT = ("a\n<!-- screen-spec:if private_pages -->\nP\n<!-- screen-spec:end -->\n"
         "<!-- screen-spec:if not private_pages -->\nN\n<!-- screen-spec:end -->\n"
@@ -75,6 +75,74 @@ class GenerateTest(unittest.TestCase):
 
     def test_retired(self):
         self.assertEqual(wikigen.retired(), [])
+
+
+RULES_HEADINGS = ["디렉터리 구조", "공통 규칙", "근거 우선순위", "판본 상태 작업", "페이지 생성 기준", "파일명",
+                  "ingest", "query", "lint", "페이지 템플릿 공통 규약", "open-questions", "이미지", "확장성 경로",
+                  "index와 log"]
+TEMPLATE_KIND = {"source.md": "source", "concept.md": "concept", "entity.md": "entity",
+                 "synthesis-analysis.md": "synthesis", "synthesis-lint.md": "synthesis", "screen.md": "concept"}
+LINT_CMD = "python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint --root"
+
+
+def _headings(text):
+    """코드 펜스 밖의 `## ` 제목 줄을 차례로 돌려준다."""
+    out, fence = [], False
+    for line in text.split("\n"):
+        if line.startswith("```"):
+            fence = not fence
+        elif not fence and line.startswith("## "):
+            out.append(line[3:].strip())
+    return out
+
+
+def _frontmatter(text):
+    lines = text.split("\n")
+    assert lines[0] == "---", "프론트매터가 없다"
+    end = lines.index("---", 1)
+    return yamlio.load_text("\n".join(lines[1:end]))
+
+
+class ContentTest(unittest.TestCase):
+    def test_rules_headings(self):
+        text = (PLUGIN / "docs" / "wiki-rules.md").read_text(encoding="utf-8")
+        self.assertEqual(_headings(text), RULES_HEADINGS)
+
+    def test_conventions_variants(self):
+        base = wikigen.generate(wikigen.WikiSettings())["wiki/conventions.md"].decode("utf-8")
+        self.assertIn("이 저장소는 구현 문서 경로를 지정하지 않았다", base)
+        self.assertNotIn("personal-private", base)
+        self.assertNotIn("PM-A", base)
+        full = wikigen.generate(wikigen.WikiSettings(("app/docs/",), True, True))["wiki/conventions.md"]
+        full = full.decode("utf-8")
+        for needle in ("`app/docs/`", "wiki/personal-private/", "PM-A", "DES-A"):
+            self.assertIn(needle, full)
+        for text in (base, full):
+            for needle in ("conventions.local.md", "screen-spec sync", LINT_CMD):
+                self.assertIn(needle, text)
+        self.assertEqual([h.split(" ", 1)[0] for h in _headings(base)], [f"{i}." for i in range(1, 9)])
+        for text in (base, full):
+            self.assertNotIn("Task 3", text)
+
+    def test_claude_md(self):
+        text = wikigen.generate(wikigen.WikiSettings())["wiki/CLAUDE.md"].decode("utf-8")
+        for needle in ("/screen-spec:", "conventions.md", "conventions.local.md", "screen-spec sync"):
+            self.assertIn(needle, text)
+
+    def test_templates(self):
+        folder = PLUGIN / "templates" / "wiki"
+        self.assertEqual({p.name for p in folder.glob("*.md")}, set(TEMPLATE_KIND))
+        for name, kind in TEMPLATE_KIND.items():
+            text = (folder / name).read_text(encoding="utf-8")
+            fm = _frontmatter(text)
+            self.assertIsInstance(fm, dict, name)
+            self.assertEqual(fm["tags"][0], kind, name)
+            self.assertLessEqual(len(fm["tags"]), 2, name)
+            if name in ("source.md", "concept.md", "screen.md"):
+                self.assertIn("\n## 미결", text, name)
+                self.assertIn("\n## 연관", text, name)
+            for bad in ("lint.py", "check-status", "screen-spec sync"):
+                self.assertNotIn(bad, text, name)
 
 
 if __name__ == "__main__":
