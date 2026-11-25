@@ -205,6 +205,32 @@ class LintGitTest(unittest.TestCase):
                          [(ERR, MD, f"raw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다")])
         self.assertEqual(res.returncode, 1)
 
+    def ours_merge(self, base_change):
+        """기준 브랜치가 base_change()를 커밋한 뒤 feat가 기준을 `-s ours`로 병합한다. 기준 tip을 돌려준다."""
+        main = self.branch_point()
+        git(self.root, "checkout", "-q", main)
+        base_change()
+        self.commit3()
+        dev_tip = head(self.root)
+        git(self.root, "checkout", "-q", "feat")
+        (self.root / "extra.txt").write_text("x", encoding="utf-8")
+        self.commit3()
+        git(self.root, "merge", "-q", "--no-edit", "-s", "ours", main)
+        return dev_tip
+
+    def test_ours_merge_drops_base_addition(self):
+        note = D + "note.txt"
+        dev_tip = self.ours_merge(lambda: (self.root / note).write_text("n\n", encoding="utf-8"))
+        res = run_lint(["--root", str(self.root), "--base", dev_tip])
+        self.assertEqual(ss16_lines(res.stdout), [(ERR, note, "raw/의 기존 파일이 기준과 비교해 삭제되었다")])
+        self.assertEqual(res.returncode, 1)
+
+    def test_ours_merge_reverts_base_edit(self):
+        dev_tip = self.ours_merge(self.append)
+        res = run_lint(["--root", str(self.root), "--base", dev_tip])
+        self.assertEqual(ss16_lines(res.stdout), [(ERR, MD, "raw/의 기존 파일이 기준과 비교해 수정되었다")])
+        self.assertEqual(res.returncode, 1)
+
     def test_every_commit_checked(self):
         self.append()
         self.commit3()

@@ -402,8 +402,9 @@ next:
 #### SS-16 상세
 
 - 비교 기준은 `--base` 인자, 없으면 설정의 `lint.base_ref`다.
-- 검사 범위는 세 가지다.
+- 검사 범위는 네 가지다.
   - 커밋: `git log --full-history --reverse --root -c -M -z --name-status --format=%H <merge-base>..HEAD -- ':(top)raw/'`
+  - 기준과 비교: `git diff -M -z --name-status --diff-filter=a <merge-base>..HEAD -- ':(top)raw/'`. 커밋 범위를 검사할 때만 한다.
   - 인덱스: `git diff --cached -z --name-status --diff-filter=a -- ':(top)raw/'`
   - 작업 트리: `git diff -z --name-status --diff-filter=a -- ':(top)raw/'`
 - 추가(A)와 복사(C)를 뺀 모든 변경이 위반이다. 결과가 하나라도 있으면 위반이다.
@@ -411,6 +412,7 @@ next:
 - 한 브랜치에서 파일을 추가한 뒤 고치거나 지운 커밋은, 최종 diff에 흔적이 없어도 위반으로 남는다. 이력을 다시 쓰기(rebase, squash) 전에는 사라지지 않는다.
 - 커밋 범위는 브랜치의 커밋을 하나씩 검사한다. 한 브랜치에서 파일을 추가한 뒤 다음 커밋에서 고치면 전체 diff에는 추가로만 보이기 때문이다.
 - 병합 커밋은 모든 부모와 다른 경로만 본다(`-c`, combined diff). 기준 브랜치를 병합해 들어온 변경은 이 브랜치의 위반이 아니다.
+- combined diff는 병합이 한 부모 쪽 내용으로 정한 경로를 보이지 않는다(`-s ours` 병합으로 기준이 추가한 파일을 버리거나 기준의 수정을 되돌린 경우). 그래서 merge-base와 HEAD의 트리도 직접 비교한다. 이 비교에서만 나온 경로의 메시지는 "기준과 비교해"로 적는다. 한 경로는 한 번만 보고한다.
 - `-z`로 읽으므로 경로는 따옴표 없이 그대로 적는다.
 - git은 `GIT_DIR`, `GIT_WORK_TREE`, `GIT_PREFIX`, `GIT_COMMON_DIR`을 뺀 환경에서 `-C <--root>`로 실행한다. 훅이 이 변수를 내보내도 `--root`가 하위 폴더인지 바르게 안다.
 - 상황별 동작:
