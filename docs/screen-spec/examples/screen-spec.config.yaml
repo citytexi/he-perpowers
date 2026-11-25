@@ -1,0 +1,5 @@
+apps:
+  parfait:
+    id_prefixes: [A, H]
+build:
+  commit: false
