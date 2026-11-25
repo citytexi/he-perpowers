@@ -120,8 +120,9 @@ def _sections(doc, bad):
 
 
 def _table(doc, title, bad):
-    """검사할 행 목록. 섹션이 없으면 None(SS-12가 보고). 표가 없거나 헤더가 다르면 한 줄 보고 후 None."""
-    body = doc.section(title)
+    """검사할 행 목록. 섹션이 없거나 비었거나 둘 이상이면 None(SS-12가 보고).
+    표가 없거나 헤더가 다르면 한 줄 보고 후 None."""
+    body = doc.table_body(title)
     if body is None:
         return None
     table = first_table(body)

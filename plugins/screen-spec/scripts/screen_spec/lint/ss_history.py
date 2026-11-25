@@ -36,8 +36,8 @@ def _doc(ctx, sf, v, rel):
 
 
 def _rows(ctx, doc):
-    """(행 목록 | None, 오류 문장 | None). 섹션이 없으면 (None, None): SS-12가 보고한다."""
-    body = doc.section(TITLE)
+    """(행 목록 | None, 오류 문장 | None). 섹션이 없거나 비었거나 둘 이상이면 (None, None): SS-12가 보고한다."""
+    body = doc.table_body(TITLE)
     if body is None:
         return None, None
     table = first_table(body)

@@ -1,5 +1,6 @@
 """기획 문서(.md) 해석: 프론트매터, `##` 섹션, 표 (storage-rules §8)."""
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from .. import yamlio
@@ -14,7 +15,10 @@ STATE_LABELS = {"default": "기본", "loading": "로딩", "empty": "빈", "parti
                 "offline": "오프라인", "permission-denied": "권한 거부", "custom": "기타"}
 FRONT_KEYS = ("type", "date", "version", "screen_id", "screen_name", "app", "screen_model", "entry", "next")
 
-_FENCE = re.compile(r"\s{0,3}(```|~~~)")
+_FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+_FENCE_CLOSE = re.compile(r" {0,3}(`{3,}|~{3,})[ \t]*")
+_HEADING = re.compile(r" {0,3}##(?:[ \t]+(.*?))?")
+_CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 _PIPE = re.compile(r"(?<!\\)\|")
 _SEP_CELL = re.compile(r":?-+:?")
 
@@ -23,7 +27,17 @@ _SEP_CELL = re.compile(r":?-+:?")
 class SpecDoc:
     frontmatter: "dict | None"
     fm_error: "str | None"
-    sections: list   # [(## 제목, 본문)] 문서 순서. 첫 ## 앞 내용은 버린다
+    sections: list   # [(## 제목(NFC), 본문)] 문서 순서. 첫 ## 앞 내용은 버린다
+
+    def count(self, title):
+        return sum(1 for t, _ in self.sections if t == title)
+
+    def table_body(self, title):
+        """표를 읽을 섹션 본문. 섹션이 없거나, 비었거나, 둘 이상이면 None(SS-12가 보고한다)."""
+        body = self.section(title)
+        if body is None or not body.strip() or self.count(title) > 1:
+            return None
+        return body
 
     def section(self, title):
         for t, body in self.sections:
@@ -48,16 +62,52 @@ def _split_front(lines):
     return None, "프론트매터를 닫는 `---`가 없다", lines[1:]
 
 
+def lines_of(text):
+    """`\\n`으로만 줄을 나누고 줄 끝 `\\r`을 뗀다. 셀 안의 NEL·U+2028 같은 문자는 줄바꿈이 아니다."""
+    parts = text.split("\n")
+    if parts and parts[-1] == "":
+        parts.pop()
+    return [l[:-1] if l.endswith("\r") else l for l in parts]
+
+
+class _Fence:
+    """코드 펜스 상태. 닫는 펜스는 여는 펜스와 같은 문자이고 길이가 같거나 길어야 한다."""
+
+    def __init__(self):
+        self.open = None   # (문자, 길이)
+
+    def step(self, line):
+        """이 줄이 펜스 안(여닫는 줄 포함)이면 True."""
+        if self.open is None:
+            m = _FENCE_OPEN.fullmatch(line)
+            if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
+                self.open = (m.group(1)[0], len(m.group(1)))
+                return True
+            return False
+        m = _FENCE_CLOSE.fullmatch(line)
+        if m and m.group(1)[0] == self.open[0] and len(m.group(1)) >= self.open[1]:
+            self.open = None
+        return True
+
+
+def heading(line):
+    """`##` 제목이면 NFC 제목 문자열, 아니면 None. 앞 공백 0~3칸, `##` 뒤 공백·탭, 닫는 `#`열을 허용한다."""
+    m = _HEADING.fullmatch(line)
+    if not m:
+        return None
+    title = _CLOSING_HASHES.sub("", m.group(1) or "").strip()
+    return unicodedata.normalize("NFC", title)
+
+
 def parse(text):
-    front, err, body = _split_front(text.splitlines())
-    sections, title, buf, fenced = [], None, [], False
+    front, err, body = _split_front(lines_of(text))
+    sections, title, buf, fence = [], None, [], _Fence()
     for line in body:
-        if _FENCE.match(line):
-            fenced = not fenced
-        if not fenced and line.startswith("## "):
+        h = None if fence.step(line) else heading(line)
+        if h is not None:
             if title is not None:
                 sections.append((title, "\n".join(buf)))
-            title, buf = line[3:].strip(), []
+            title, buf = h, []
         elif title is not None:
             buf.append(line)
     if title is not None:
@@ -71,13 +121,17 @@ def _cells(line):
         s = s[1:]
     if s.endswith("|") and not s.endswith("\\|"):
         s = s[:-1]
-    return [c.replace("\\|", "|").strip() for c in _PIPE.split(s)]
+    return [unicodedata.normalize("NFC", c.replace("\\|", "|").strip()) for c in _PIPE.split(s)]
 
 
 def first_table(body):
-    """첫 표의 (헤더, 행들). 표가 없으면 None."""
-    block = []
-    for line in body.splitlines():
+    """코드 펜스 밖 첫 표의 (헤더, 행들). 셀은 NFC다. 표가 없으면 None."""
+    block, fence = [], _Fence()
+    for line in lines_of(body):
+        if fence.step(line):
+            if block:
+                break
+            continue
         if line.strip().startswith("|"):
             block.append(line)
         elif block:
