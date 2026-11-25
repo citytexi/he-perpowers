@@ -2,7 +2,7 @@
 import re
 
 from ..compat import ERROR
-from . import screens
+from . import screens, ss_git
 from .core import Issue, guarded
 from .specdoc import HEADERS, first_table, load_doc
 from .ss_model import load_model
@@ -76,7 +76,7 @@ def diverged(ctx, sf, w):
     """w의 개정 이력에 없는, w보다 작은 다른 갈래 버전 집합.
 
     같은 부모에서 갈라진 버전은 부모가 w의 행에 있다(또는 그 부모가 이미 다른 갈래다).
-    나중에 머지한 쪽(작은 버전)이 위반이므로 w에서는 빠져도 된다(storage-rules §5).
+    둘 중 어느 쪽이 위반인지는 _blame이 정한다(storage-rules §5).
     """
     labels = _row_labels(ctx, sf, w)
     out = set()
@@ -93,13 +93,49 @@ def diverged(ctx, sf, w):
     return out
 
 
+SMALL, LARGE, BOTH = "small", "large", "both"
+
+
+def _blame(ctx, sf, v, w):
+    """갈라진 두 버전 v < w 중 나중에 들어온(위반인) 쪽.
+
+    기준 이후 커밋 범위·인덱스·작업 트리에서 기획 문서를 추가한 쪽이 나중에 들어온 쪽이다.
+    한쪽만 추가했으면 그쪽(SMALL|LARGE), 둘 다 또는 둘 다 아니거나 git 정보가 없으면 BOTH.
+    """
+    new = ss_git.added(ctx)
+    if new is None:
+        return BOTH
+    small = sf.versions[v].get("md") in new
+    large = sf.versions[w].get("md") in new
+    if small != large:
+        return SMALL if small else LARGE
+    return BOTH
+
+
+def _skipped(ctx, sf, w):
+    """w의 개정 이력이 담지 않아도 되는 버전. 큰 버전 w 쪽이 나중에 들어왔으면 w가 작은 갈래도 담아야 한다."""
+    return {v for v in diverged(ctx, sf, w) if _blame(ctx, sf, v, w) != LARGE}
+
+
+def _neutral(v, w):
+    return (f"{screens.version_label(v)}와 {screens.version_label(w)}의 개정 이력이 어긋난다. "
+            "이번에 추가한 쪽을 최신 버전을 부모로 다시 만든다")
+
+
 def _issues(ctx, sf, v, doc):
     parent = parent_of(ctx, sf, v)
     label = screens.version_label(v)
     for w in sf.sorted_versions():
         if w > v and v in diverged(ctx, sf, w):
-            yield "SS-13", (f"{label}는 더 큰 버전 {screens.version_label(w)}의 개정 이력에 없다. "
-                            "최신 버전을 부모로 다시 만든다")
+            blame = _blame(ctx, sf, v, w)
+            if blame == SMALL:
+                yield "SS-13", (f"{label}는 더 큰 버전 {screens.version_label(w)}의 개정 이력에 없다. "
+                                "최신 버전을 부모로 다시 만든다")
+            elif blame == BOTH:
+                yield "SS-13", _neutral(v, w)
+    for u in sorted(diverged(ctx, sf, v)):
+        if _blame(ctx, sf, u, v) == BOTH:
+            yield "SS-13", _neutral(u, v)
     model_rel = sf.versions[v].get("model")
     model = load_model(ctx, model_rel)[0] if model_rel else None
     pmodel = pdoc = None
@@ -129,7 +165,7 @@ def _value(cell):
 
 def _history(ctx, sf, v, parent, rows, pdoc):
     """SS-13. 마지막 행의 바뀐 ID 주장(집합 목록, `최초`면 None)을 돌려준다."""
-    skip = diverged(ctx, sf, v)
+    skip = _skipped(ctx, sf, v)
     want = [screens.version_label(x) for x in sf.sorted_versions() if x <= v and x not in skip]
     got = [r[0] for r in rows]
     versions_ok = got == want

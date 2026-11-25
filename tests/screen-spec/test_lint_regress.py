@@ -111,18 +111,72 @@ class StateRepeatTest(Base):
                                                        "(그 아래는 `기타` 행만 올 수 있다)"): 1}))
 
 
-class DivergedTest(Base):
-    """2. 같은 부모에서 갈라진 두 버전: 나중에 머지하는 쪽(작은 버전)이 위반이다(§5)."""
+HELP_MODEL = [("states:\n", "  - id: help-link\n    type: button\n    description: 도움말 링크\nstates:\n")]
+HELP_DOC = [("| retry-button |", "| help-link | 도움말 링크 |\n| retry-button |")]
+LOGO_MODEL = [("앱 로고 애니메이션. 화면 중앙", "앱 로고 애니메이션. 화면 가운데")]
+H13 = ("SS-13", "SS-14", "SS-15")
 
-    def test_smaller_branch_reported(self):
-        minor = bump("v0.1.0", row("v0.1.0", "~logo"),
-                     model_sub=[("앱 로고 애니메이션. 화면 중앙", "앱 로고 애니메이션. 화면 가운데")])
+
+def neutral(v, w):
+    return f"{v}와 {w}의 개정 이력이 어긋난다. 이번에 추가한 쪽을 최신 버전을 부모로 다시 만든다"
+
+
+class DivergedTest(Base):
+    """2. 같은 부모에서 갈라진 두 버전: 이번 범위에서 추가한 쪽이 위반이다(§5). git으로 정할 수 없으면 양쪽에 낸다."""
+
+    def two_step(self, before, after):
+        """before를 기준 커밋으로 만들고 after 파일을 그 뒤 커밋에 더한다. lint를 기준 커밋에 대해 돌린다."""
+        root, _ = lintcase.make_repo(self.dir, before)
+        base = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        for rel, text in after.items():
+            (root / rel).write_text(text, encoding="utf-8")
+        lintcase._git(root, "add", "-A")
+        lintcase._git(root, "commit", "-q", "-m", "after")
+        return run_lines(root, base)
+
+    def test_smaller_added_in_range(self):
+        # v0.0.1·v0.1.0은 기준에 이미 있고, 이번에 v0.0.1을 부모로 v0.0.2를 만들었다
+        minor = bump("v0.1.0", row("v0.1.0", "~logo"), model_sub=LOGO_MODEL)
         patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
-        code, got = self.lint({**minor, **patch})
-        self.assertEqual(pick(got, "SS-13", "SS-14", "SS-15"), Counter({
+        after = {k: v for k, v in patch.items() if "v0.0.2" in k}
+        code, got = self.two_step(minor, after)
+        self.assertEqual(pick(got, *H13), Counter({
             ("SS-13", ERR, md_of("v0.0.2"),
              "v0.0.2는 더 큰 버전 v0.1.0의 개정 이력에 없다. 최신 버전을 부모로 다시 만든다"): 1}))
         self.assertEqual(code, 1)
+
+    def test_larger_added_in_range(self):
+        # v0.0.1·v0.0.2는 기준에 있고, 이번에 v0.0.2를 복사해 v0.1.0을 만들면서 v0.0.2 행을 지웠다
+        patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
+        minor = bump("v0.1.0", row("v0.1.0", "+help-link"), model_sub=HELP_MODEL, doc_sub=HELP_DOC, base=patch)
+        n = md_of("v0.1.0")
+        minor[n] = "\n".join(l for l in minor[n].split("\n") if not l.startswith("| v0.0.2 |"))
+        after = {k: v for k, v in minor.items() if "v0.1.0" in k}
+        code, got = self.two_step(patch, after)
+        self.assertEqual(pick(got, *H13), Counter({
+            ("SS-13", ERR, n, "개정 이력 행의 버전이 v0.0.1, v0.0.2, v0.1.0가 아니다(현재 v0.0.1, v0.1.0)"): 1}))
+        self.assertEqual(code, 1)
+
+    def test_both_added_in_range(self):
+        minor = bump("v0.1.0", row("v0.1.0", "~logo"), model_sub=LOGO_MODEL)
+        patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
+        msg = neutral("v0.0.2", "v0.1.0")
+        want = Counter({("SS-13", ERR, md_of("v0.0.2"), msg): 1, ("SS-13", ERR, md_of("v0.1.0"), msg): 1})
+        code, got = self.lint({**minor, **patch})
+        self.assertEqual((code, pick(got, *H13)), (1, want))
+        # git 정보가 없을 때도 같다
+        self.dir = self.dir / "nogit"
+        self.dir.mkdir()
+        code, got = self.lint({**minor, **patch}, git=False)
+        self.assertEqual((code, pick(got, *H13)), (1, want))
+
+    def test_linear_history_clean(self):
+        patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
+        minor = bump("v0.1.0", row("v0.1.0", "+help-link"), model_sub=HELP_MODEL, doc_sub=HELP_DOC, base=patch)
+        after = {k: v for k, v in minor.items() if "v0.1.0" in k}
+        code, got = self.two_step(patch, after)
+        self.assertEqual(pick(got, *H13), Counter())
 
 
 class NfcValueTest(Base):
