@@ -82,6 +82,34 @@ class GeneratedTest(Base):
         edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"]}
         self.assertEqual(self.wk(edits), hit("WK-09", ERR, CONV))
 
+    def test_fingerprint_only_stale(self):
+        # 내용은 현재 설정으로 만든 것과 같고 목록 지문만 옛것이거나 없다: 계약 파일이 옛 설정을 말하지 않으므로 경고
+        old_fp = wikigen.fingerprint(wikigen.WikiSettings())
+        for mode in ("old", "missing"):
+            with self.subTest(mode=mode):
+                edits = with_settings(mask_names=True)
+                from screen_spec import yamlio
+                files = yamlio.load_text(edits[MAN])["files"]
+                if mode == "old":
+                    files[CONV]["config_sha256"] = old_fp
+                else:
+                    del files[CONV]["config_sha256"]
+                edits[MAN] = manifest.dumps(manifest.Manifest(1, files, {}))
+                root, sha = lintcase.make_repo(self.new_dir(), edits)
+                from screen_spec import lint as lintpkg
+                got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
+                self.assertEqual([g[:2] for g in got], [(WARN, CONV)], got)
+                self.assertIn("목록만 옛 지문", got[0][2])
+
+    def test_fingerprint_missing_content_differs(self):
+        # config_sha256 키가 없는 옛 항목은 플러그인 업데이트 차이로 본다. 내용이 달라도 오류가 아니라 경고
+        cfg = with_settings(mask_names=True)
+
+        def drop(man):
+            del man.files[CONV]["config_sha256"]
+        edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"], MAN: man_with(drop)}
+        self.assertEqual(self.wk(edits), hit("WK-09", WARN, CONV))
+
     def test_hand_edited_and_config_changed(self):
         # 설계 5.3 표 순서: 해시(손으로 고침) 행이 설정 지문 행보다 먼저다. sync는 손으로 고친 파일을 거부한다
         cfg = with_settings(mask_names=True)

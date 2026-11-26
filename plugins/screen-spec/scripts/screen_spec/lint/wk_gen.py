@@ -4,7 +4,7 @@
 목록 파일은 이름이 `.`으로 시작해 ctx.files에 없으므로 경로로 직접 읽는다.
 
 WK-09는 현재 플러그인의 생성 파일마다 설계 5.3 "WK-09 상세" 표에서 처음 맞는 한 줄만 낸다. 순서는 그 표의 행 순서다:
-버전 새것, 없음·목록에 없음, 해시(손으로 고침), 설정 지문(오류), 내용. 손으로 고친 파일은 sync가 거부하므로
+버전 새것, 없음·목록에 없음, 해시(손으로 고침), 설정 지문(내용도 다르면 오류, 내용이 맞으면 경고), 내용. 손으로 고친 파일은 sync가 거부하므로
 설정이 바뀌었어도 "sync 실행"이 아니라 "*.local로 옮기기"를 먼저 안내한다. 목록에만 있는 모르는 항목은 더 새 플러그인의 것이라 보지 않는다.
 """
 import os
@@ -72,9 +72,14 @@ def _judge(ctx, rel, data, entry, version, fp):
     if entry.get("sha256") != manifest.lf_sha256(current):
         return compat.WARNING, ("사람이 고친 생성 파일이다. 고친 내용을 conventions.local.md·templates.local/로 옮기고 "
                                 f"{NEED_SYNC}")
+    same = current.replace(b"\r\n", b"\n") == data
     if rel in wikigen.CONFIG_DEPENDENT and entry.get("config_sha256") != fp:
-        return compat.ERROR, f"설정 wiki.*가 바뀌었는데 이 계약 파일은 옛 설정을 말한다. {NEED_SYNC}"
-    if current.replace(b"\r\n", b"\n") != data:
+        if same:
+            return compat.WARNING, "내용은 현재 설정과 맞고 목록만 옛 지문이다. `screen-spec sync`로 목록을 갱신한다"
+        if "config_sha256" in entry:
+            return compat.ERROR, f"설정 wiki.*가 바뀌었는데 이 계약 파일은 옛 설정을 말한다. {NEED_SYNC}"
+        # 지문 키가 없는 항목은 옛 플러그인이 쓴 것이다. 플러그인 업데이트 차이로 보고 아래 내용 행으로 판정한다
+    if not same:
         return compat.WARNING, f"현재 플러그인이 만드는 내용과 다르다. {NEED_SYNC}"
     return None
 

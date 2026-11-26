@@ -465,6 +465,7 @@
   | 목록에 없음 | MAN에서 `wiki/templates/source.md` 항목 삭제 | `(WK-09, 경고, wiki/templates/source.md)` |
   | 파일 없음 | `wiki/templates/screen.md` 삭제 | `(WK-09, 경고, 그 경로)` |
   | 설정 바뀜 | CFG만 `mask_names: true`(CONV·MAN 그대로) + `.gitignore`에 `wiki/personal-private/` | `(WK-09, 오류, CONV)` |
+  | 지문만 옛것 | `with_settings(mask_names=True)`에서 MAN의 CONV `config_sha256`만 옛 지문(또는 키 없음) | `(WK-09, 경고, CONV)`(목록만 갱신) |
   | 목록 형식 새것 | MAN `manifest_version: 2` | `(WK-09, 경고, MAN)`. 다른 WK-09 없음 |
   | 항목 버전 새것 | CONV 항목 `plugin_version: "99.0.0"` | `(WK-09, 경고, CONV)` |
   | 옛 생성 내용 | CONV 내용을 바꾸고 MAN 해시를 그 내용에 맞춤 | `(WK-09, 경고, CONV)`(sync 필요) |
@@ -479,7 +480,7 @@
   | init + 보고서 | 위 + `wiki/synthesis/lint-2026-11-25.md`(템플릿 `synthesis-lint.md`를 채운 최소 내용) | 오류 없음 |
 
 - [ ] **Step 2: 실패를 확인한다.** `-k wk_gen -k init_wiki`를 실행한다. 기대: FAIL.
-- [ ] **Step 3: 구현한다.** 설계 5.3 "WK-09 상세" 표를 따른다. 한 파일에는 표에서 처음 맞는 한 줄만 낸다. 순서는 버전 새것, 없음·목록에 없음, 지문(오류), 해시, 내용 순이다. MAN을 읽지 못하면 그 한 줄만 낸다. WK-10은 `fsutil.is_ignored`와 `git ls-files -- wiki/personal-private/`를 쓴다. `.screen-spec-generated.yaml`은 숨김 파일이라 `ctx.files`에 없다. 그래서 WK-00·09는 경로로 직접 읽는다.
+- [ ] **Step 3: 구현한다.** 설계 5.3 "WK-09 상세" 표를 따른다. 한 파일에는 표에서 처음 맞는 한 줄만 낸다. 순서는 버전 새것, 없음·목록에 없음, 해시, 지문, 내용 순이다. 지문 행은 내용(LF 기준)도 현재 설정으로 만든 내용과 다를 때만 오류다. 내용이 같으면 경고(목록만 옛 지문)이고, `config_sha256` 키가 없으면 플러그인 업데이트 차이로 보아 내용 행으로 넘긴다. MAN을 읽지 못하면 그 한 줄만 낸다. WK-10은 `fsutil.is_ignored`와 `git ls-files -- wiki/personal-private/`를 쓴다. `.screen-spec-generated.yaml`은 숨김 파일이라 `ctx.files`에 없다. 그래서 WK-00·09는 경로로 직접 읽는다.
 - [ ] **Step 4: 통과를 확인한다.** 전체 스위트가 PASS여야 한다.
 - [ ] **Step 5: 커밋한다.** `git commit -m "feat: lint WK-09·10 생성 파일과 비공개 폴더 검사"`
 
