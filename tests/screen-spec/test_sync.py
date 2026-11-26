@@ -442,6 +442,23 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertNotIn("Traceback", stdout + stderr)
 
+    def test_config_impl_path_bad_char(self):
+        # YAML 이스케이프로 쓴 홀로 선 서로게이트·줄 구분 문자는 wiki 설정 형식 오류다
+        for bad in ('"a\\ud800"', '"a\\u2028b"', '"a\\x85b"'):
+            with self.subTest(bad=bad):
+                p = self.root / CFG
+                text = p.read_text(encoding="utf-8")
+                start = text.index("impl_paths:")
+                end = text.index("\n", start)
+                p.write_text(text[:start] + f"impl_paths: [{bad}]" + text[end:], encoding="utf-8")
+                before = snapshot(self.root)
+                out, _ = self.sync()
+                self.assertEqual(kinds(out), Counter({("오류", CFG): 1}))
+                self.assertNoWrites(before)
+                code, stdout, stderr = self.cli()
+                self.assertEqual(code, 1)
+                self.assertNotIn("Traceback", stdout + stderr)
+
     def test_manifest_corrupt(self):
         self.write(MAN, "files: [\n")
         before = snapshot(self.root)

@@ -261,8 +261,11 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
         else:
             p.lines.append(f"지정\tlint.base_ref\t{base_ref}")
         text = config_text(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths)
-        if yamlio.load_text(text) != expected_config(app, prefixes, base_ref, commit_build, private_pages, mask_names,
-                                                       impl_paths):
+        try:
+            readback = yamlio.load_text(text)
+        except yamlio.READ_ERRORS as exc:
+            raise InitError(f"만든 설정을 다시 읽을 수 없다: {yamlio.error_line(exc)}. 옵션 값의 글자를 확인한다") from None
+        if readback != expected_config(app, prefixes, base_ref, commit_build, private_pages, mask_names, impl_paths):
             raise InitError("만든 설정이 입력과 다르게 읽힌다. 플러그인 저장소에 이슈를 연다")
         p.config = (compat.CONFIG_FILE, text)
         new_settings = wikigen.WikiSettings(tuple(impl_paths), private_pages, mask_names)

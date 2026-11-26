@@ -181,6 +181,13 @@ class ConfigTest(Base):
         edits = dict([replace(CFG, "impl_paths: []", 'impl_paths: "docs"')])
         self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))
 
+    def test_wiki_impl_path_bad_char(self):
+        # YAML 이스케이프로 넣은 서로게이트·줄 구분 문자도 형식 오류 한 줄이다(내부 오류가 아니다)
+        for bad in ('"a\\ud800"', '"a\\u2028b"'):
+            with self.subTest(bad=bad):
+                edits = dict([replace(CFG, "impl_paths: []", f"impl_paths: [{bad}]")])
+                self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))
+
     def test_wiki_bool_format(self):
         edits = dict([replace(CFG, "private_pages: false", 'private_pages: "yes"')])
         self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))

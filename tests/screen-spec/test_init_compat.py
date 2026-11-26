@@ -115,7 +115,8 @@ class InitTest(Tmp):
     def test_normalize_impl_paths(self):
         self.assertEqual(init_cmd.normalize_impl_paths(["b", "/a/", "./a", "b/"]), ["a/", "b/"])
         self.assertEqual(init_cmd.normalize_impl_paths(["a//b", "./a/b"]), ["a/b/"])
-        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b"]:
+        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b",
+                    "docs/\x80x", "a\x9f", "a\ud800", "a\u2028b", "a\u2029b", "a\ufffe", "a\uffff"]:
             with self.assertRaises(init_cmd.InitError):
                 init_cmd.normalize_impl_paths([bad])
 
@@ -423,6 +424,16 @@ class CliTest(Tmp):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(yamlio.load_file(self.root / CFG)["wiki"],
                          {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
+
+    def test_init_impl_path_bad_char_no_traceback(self):
+        # 설정 파일을 다시 읽을 수 없는 글자(C1 제어 문자 등)는 오류 한 줄로 거부한다
+        for bad in ("docs/\x80x", "a\u2028b"):
+            with self.subTest(bad=bad):
+                r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A",
+                             "--base-ref", "origin/x", "--impl-path", bad, "--dry-run")
+                self.assertNotEqual(r.returncode, 0)
+                self.assertNotIn("Traceback", r.stdout + r.stderr)
+                self.assertFalse((self.root / CFG).exists())
 
     def test_privacy_policy_option_removed(self):
         r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A", "--privacy-policy")

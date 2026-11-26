@@ -34,13 +34,22 @@ class WikiSettings:
         return self.private_pages or self.mask_names
 
 
+# 경로에 쓸 수 없는 글자의 유니코드 범주: 제어(C0·DEL·C1), 서로게이트, 줄·문단 구분. 비문자 U+FFFE·U+FFFF도 뺀다.
+# 이 글자들은 설정 파일을 다시 읽거나(YAML) UTF-8로 쓸 때 깨지거나, 줄 하나에 한 항목인 출력을 깬다
+_BAD_CATEGORIES = frozenset({"Cc", "Cs", "Zl", "Zp"})
+
+
+def _bad_char(c):
+    return unicodedata.category(c) in _BAD_CATEGORIES or c in "\ufffe\uffff"
+
+
 def normalize_impl_paths(paths):
     """impl_paths 값을 NFC, 앞 `./`·`/` 없음, 끝 `/` 하나로 맞추고 중복을 없애 정렬한다."""
     out = set()
     for raw in paths:
         s = unicodedata.normalize("NFC", raw)
-        if any(ord(c) < 32 or ord(c) == 127 for c in s):
-            raise WikiSettingsError(f"impl_path {raw!r}에 제어 문자가 있다")
+        if any(_bad_char(c) for c in s):
+            raise WikiSettingsError(f"impl_path {raw!r}에 제어 문자·줄 구분 문자·서로게이트 같은 쓸 수 없는 글자가 있다")
         if not s.strip() or s != s.strip():
             raise WikiSettingsError(f"impl_path {raw!r}는 비었거나 앞뒤에 공백이 있다")
         while s.startswith("./"):
