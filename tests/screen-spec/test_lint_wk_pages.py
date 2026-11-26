@@ -134,6 +134,10 @@ class SensitiveTest(Base):
         code, out = self.lint({rel: "# 메모\n연락 010-1234-5678\n"})
         self.assertEqual(code, 1)
         self.assertEqual(only(out, "WK-01", "WK-02"), hit("WK-01", ERR, rel) + hit("WK-02", ERR, rel))
+        # 이미 personal-private 안이므로 옮기라고 하지 않고 추적을 끊으라고 한다
+        msg, = [i.message for i in self.issues({rel: "# 메모\n연락 010-1234-5678\n"}) if i.rule == "WK-01"]
+        self.assertIn("git rm --cached", msg)
+        self.assertNotIn("옮긴다", msg)
 
     def test_hits_unit(self):
         self.assertEqual(wiki.sensitive_hits("a\nmail a.b@example.co.kr\n"), [("이메일", 2)])
@@ -144,6 +148,44 @@ class SensitiveTest(Base):
                          [("홈 디렉터리 경로", 1), ("홈 디렉터리 경로", 2)])
         self.assertEqual(wiki.sensitive_hits("`/Users/<이름>`\n"), [])
         self.assertEqual(wiki.sensitive_hits("password: 'abcdefghijklmnopqr'\n"), [("키·비밀번호·토큰", 1)])
+
+    def test_home_path_route_placeholders(self):
+        # 라우트 자리표시자({id}, :id)는 사람 이름이 아니다. /home/<이름>은 그 아래 경로가 더 있을 때만 홈 디렉터리다
+        for text in ("/home/feed", "/home/:id", "/home/{userId}", "/Users/{id}", "/Users/:id/x", "/home/{u}/x",
+                     "라우트 /home 과 /home/feed"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [])
+        for text in ("/home/alice/work", "/Users/alice", "file:///home/kim/a"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [("홈 디렉터리 경로", 1)])
+
+    def test_secret_identifiers(self):
+        key = "키·비밀번호·토큰"
+        for text in ("token: access_token_value", "api_key = MY_SERVICE_API_KEY", "secret: some-config-key-name",
+                     "token: Bearer_access_token_x", "password = reset-password-screen"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [])
+        for text in ("token: abcd_EFGH_1234_ijkl", "비밀번호: Abcdefgh12345678", "암호=zxcvbnmasdfghjkl1",
+                     "토큰: 0123456789abcdef0123", "pw: Qwertyuiop123456", "pwd=Qwertyuiop123456",
+                     "api_key = abcdefghijklmnop1234"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [(key, 1)])
+        # pw는 낱말 앞부분이 아니면 키 이름이 아니다
+        self.assertEqual(wiki.sensitive_hits("upw: Qwertyuiop123456\n"), [])
+
+    def test_rrn_and_phone(self):
+        self.assertEqual(wiki.sensitive_hits("900101-1234567\n"), [("주민등록번호", 1)])
+        for text in ("901301-1234567", "900132-1234567", "900101-9234567", "900101-0234567"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [])
+        phone = "휴대전화 번호"
+        for text in ("010-1234-5678", "010 1234 5678", "01012345678", "+82-10-1234-5678", "+82 10 1234 5678",
+                     "+821012345678", "011-123-4567"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [(phone, 1)])
+        for text in ("0161234567", "0111234567", "주문번호 01012345678901"):
+            with self.subTest(text=text):
+                self.assertEqual(wiki.sensitive_hits(text + "\n"), [])
 
 
 class FrontmatterTest(Base):

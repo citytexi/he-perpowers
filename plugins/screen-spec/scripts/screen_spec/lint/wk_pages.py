@@ -8,7 +8,7 @@ import datetime
 import re
 import unicodedata
 
-from .. import compat, manifest
+from .. import compat, manifest, wikigen
 from . import core, wiki
 from .core import Issue
 
@@ -43,9 +43,14 @@ def _sensitive(ctx, rel):
     if p.text is None:
         yield Issue("WK-01", compat.ERROR, rel, f"민감 패턴을 검사하지 못했다: {p.error}")
         return
+    private = unicodedata.normalize("NFC", rel).startswith(wikigen.PRIVATE_DIR)
     for name, line in wiki.sensitive_hits(p.text):
-        yield Issue("WK-01", compat.ERROR, rel,
-                    f"{line}행에 민감 정보로 보이는 값({name})이 있다. 지우거나 가리거나 personal-private로 옮긴다")
+        if private:
+            # 이미 비공개 폴더 안인데 검사 대상이면 git이 추적하거나 무시하지 않는 것이다
+            fix = "비공개 폴더 안이지만 git에 올라갈 수 있다. `git rm --cached`로 추적을 끊고 .gitignore를 확인한다"
+        else:
+            fix = "지우거나 가리거나 personal-private로 옮긴다"
+        yield Issue("WK-01", compat.ERROR, rel, f"{line}행에 민감 정보로 보이는 값({name})이 있다. {fix}")
 
 
 def _frontmatter(ctx, rel):
