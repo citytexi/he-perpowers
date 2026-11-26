@@ -33,7 +33,7 @@
 4. **설정 지문**: 정규화한 설정에서 값이 기본값과 다른 키만 모은 매핑(`impl_paths` 기본 `[]`, `mask_names`·`private_pages` 기본 `false`, 모두 기본값이면 `{}`)을 `json.dumps(..., sort_keys=True, ensure_ascii=False, separators=(",", ":"))`로 직렬화한 UTF-8 sha256 hex. 기본값인 키를 빼는 까닭: 나중에 `wiki.*` 키를 기본값으로 더해도 기존 저장소의 `config_sha256`이 그대로라서 플러그인 업데이트가 WK-09 오류를 만들지 않는다(설계 반목표 "플러그인 업데이트만으로 기존 대상 저장소의 lint 결과가 예고 없이 바뀐다"를 막는다). 새 키는 기본값 표에 기본값만 더한다. 지문 값은 테스트에 고정한다.
 5. **목록 파일 직렬화**: 머리 주석 한 줄, `manifest_version: 1`, `files:` 아래 경로마다 흐름 매핑 한 줄(키 정렬)을 둔다. 값은 `yamlio.dump_flow`(JSON 문법. JSON은 YAML 흐름 문법의 부분집합이다)로 쓴다. 경로는 NFC로 정렬한다. 모르는 최상위 키는 `files:` 뒤에 키 정렬로 쓴다.
 6. **행 3의 `plugin_version`**: 해시와 지문이 맞으면 목록 항목을 바꾸지 않는다. 버전만 옛것이어도 바꾸지 않는다. 설계의 "내용을 실제로 다시 쓸 때만 바뀐다"를 따르되, 목록에 새로 등록할 때도 현재 버전을 적는다(설계 문장은 그대로 둔다). 항목이 없거나 해시·지문이 다르면 현재 버전으로 등록한다.
-7. **`--force` 거부 조건**: `git status --porcelain --ignored=matching -- <경로>`가 비어 있지 않으면 거부한다(추적 전 파일과 git이 무시하는 파일 포함). git 저장소가 아니면 커밋 여부를 알 수 없으므로 거부한다. diff(`git diff -- <경로>`)는 stderr에 쓴다. stdout은 줄 형식을 지킨다.
+7. **`--force` 거부 조건**: 덮어쓰는 것은 git이 추적하는 파일(`git ls-files`)이고 지금 내용(LF 기준)이 `HEAD:./<경로>` blob과 같을 때뿐이다. 그 밖(커밋하지 않은 변경, 추적 전 파일, git이 무시하는 파일, 커밋이 없는 저장소)은 거부한다. git 저장소가 아니면 커밋 여부를 알 수 없으므로 거부한다. `git status`는 assume-unchanged·skip-worktree·낡은 fsmonitor에서 변경을 놓치므로 판정에 쓰지 않고 거부 이유를 고르는 데만 쓴다(`-unormal --ignored=matching`). diff(`git diff --no-textconv HEAD -- <경로>`)나 이유는 stderr에 쓴다. stdout은 줄 형식을 지킨다.
 8. **변화 없는 파일**: sync는 줄을 내지 않는다. 출력이 비고 종료 코드가 0이면 "이미 최신"이다.
 9. **설정 `wiki.*` 값 형식 오류**: 새 규칙 **WK-14**(오류, `screen-spec.config.yaml`)를 둔다. `impl_paths`가 문자열 목록이 아니거나 정규화에 실패한 경우, `private_pages`·`mask_names`가 불리언이 아닌 경우다. 이때 WK-04·WK-09·WK-10은 돌지 않는다. sync는 아무것도 쓰지 않고 오류로 끝난다. init은 생성 파일을 만들지 않고 `알림`을 낸다. SS-00은 storage-rules 소관이라 넓히지 않고, 규칙 ID를 하나 더하는 쪽을 골랐다(확장성).
 10. **소유 파일의 날짜**: `templates/target/` 안 `.md` 파일의 `__TODAY__`를 init 실행일(`date.today().isoformat()`)로 바꿔 쓴다. 다른 파일은 바이트 그대로 복사한다.
@@ -43,7 +43,7 @@
 ## Review Focus
 
 1. **Windows `core.autocrlf` 체크아웃**: 생성 파일과 목록 파일이 CRLF로 바뀌어도 sync는 아무것도 쓰지 않아야 하고, WK-09도 아무것도 내지 않아야 한다. Task 4와 Task 9에서 고정한다.
-2. **사람이 고친 생성 파일에 `--force`**: 커밋하지 않은 변경이 있으면 `--force`여도 덮어쓰지 않아야 한다. 커밋된 변경이면 덮어쓴다. Task 4에서 고정한다.
+2. **사람이 고친 생성 파일에 `--force`**: 내용이 HEAD에 커밋된 내용과 다르면(커밋하지 않은 변경, git status에 보이지 않는 변경 포함) `--force`여도 덮어쓰지 않아야 한다. HEAD와 같으면 덮어쓴다. Task 4에서 고정한다.
 3. **이미지 파일명 `logo@2x.png`**: WK-01 이메일로 잡히면 안 된다. 버전·날짜·짧은 `token: x`도 마찬가지다. Task 6에서 고정한다.
 4. **설정 `wiki.*` 형식 오류**: `impl_paths: docs`(문자열), `private_pages: "yes"` 같은 값에서 traceback이 나면 안 된다. lint는 WK-14, sync는 `오류`를 낸다. Task 4와 Task 6에서 고정한다.
 5. **macOS NFD 파일명 위키 페이지**: NFD로 저장한 `concepts/` 페이지를 NFC 링크로 찾아야 하고, WK-03·WK-05가 나오면 안 된다. Task 7에서 고정한다.

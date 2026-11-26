@@ -170,7 +170,7 @@ files:
 | 2 | 파일 없음 | 만들고 목록에 등록 |
 | 3 | 현재 내용(LF 정규화)이 새로 만들 내용과 같음 | 쓰지 않음. 목록에 없거나 해시·버전·지문이 다르면 목록만 등록·갱신 |
 | 4 | 목록에 있고 해시가 현재 내용과 맞음(사람이 안 고침) | 덮어쓰고 목록 갱신 |
-| 5 | 목록에 있고 해시가 현재 내용과 다름(사람이 고침) | 쓰지 않음, 오류. `--force`면 덮어쓰되, 그 파일에 커밋하지 않은 변경이 있으면 `--force`여도 거부하고 diff를 보여 준다 |
+| 5 | 목록에 있고 해시가 현재 내용과 다름(사람이 고침) | 쓰지 않음, 오류. `--force`면 덮어쓰되, git이 추적하는 파일이고 내용(LF 기준)이 HEAD에 커밋된 내용과 같을 때만이다. 아니면 `--force`여도 거부하고 diff나 이유를 보여 준다 |
 | 6 | 목록에 없음(사용자 파일) | 쓰지 않음, 오류. `--force`여도 쓰지 않는다 |
 
 - 행 3이 중단 뒤 재실행, 머지 충돌 뒤 파일과 목록이 어긋난 경우를 복구한다. 내용이 이미 맞으면 출처를 따지지 않는다.
@@ -203,14 +203,14 @@ screen-spec lint [--root <경로>] [--base <ref>] [--notes]
 - 루트, 검사 대상 파일(git이 보는 파일, `.`으로 시작하는 이름 제외), NFC, 정렬, 종료 코드는 storage-rules §9 "실행"을 따르고 WK 규칙에도 적용한다.
 - 출력 수준은 `오류`, `경고`, 그리고 `--notes`일 때만 나오는 `참고`다. `참고`는 종료 코드에 영향이 없다. storage-rules §9 출력 문장에 이 세 번째 수준을 더한다.
 - 한 (ID, 경로)에 여러 줄이 나올 수 있다(예: index 투영 불일치). 정렬은 경로, ID, 메시지 순.
-- 설정 파일을 읽지 못하면(SS-00 오류) 설정이 필요한 WK-04·WK-09·WK-10·WK-12는 건너뛴다. 나머지는 돈다.
+- 설정 파일을 읽지 못하거나 `config_version`을 이 플러그인이 읽지 못하면(SS-00 오류) 설정이 필요한 WK-04·WK-09·WK-10·WK-12·WK-14는 건너뛴다. 나머지는 돈다.
 - 파일 하나를 읽지 못하면(YAML·UTF-8 오류) 그 파일에 해당 규칙 오류를 내고 계속한다.
 
 SS 규칙: storage-rules §9 표 SS-00~SS-21 그대로. SS-09는 `compat.check_schema_value`를 쓴다. SS-17·SS-18이 이슈 본문의 "기획 문서와 화면 모델의 요소·상태 ID 집합 일치" 검사다.
 
 페이지 분류 (WK 규칙이 쓰는 말)
 - 위키 페이지: `wiki/` 아래 검사 대상 `.md`. 단 `wiki/templates/`, `wiki/templates.local/`은 템플릿이라 WK-01만 받는다.
-- 생성 페이지: `wiki/CLAUDE.md`, `wiki/conventions.md`. WK-01, WK-09만 받는다.
+- 생성 페이지: `wiki/CLAUDE.md`, `wiki/conventions.md`, 그리고 목록 파일에 적힌 `wiki/templates/` 밖 경로(더 새 플러그인이 만든 생성 파일). WK-01, WK-09만 받는다.
 - 콘텐츠 페이지: `wiki/sources/`, `wiki/concepts/`, `wiki/entities/` 아래 페이지, `wiki/overview.md`, `wiki/synthesis/open-questions.md`.
 - 보고서: `wiki/synthesis/lint-*.md`.
 - `wiki/personal-private/`: git이 무시하면 검사 대상이 아니다. 추적되면 일반 위키 페이지와 같이 검사한다(WK-01 포함).
@@ -232,11 +232,11 @@ WK 규칙
 | WK-03 | 깨진 링크: 위 해석으로 찾지 못한 위키 링크. 콘텐츠 페이지와 `wiki/index.md`에서는 오류, 그 밖의 위키 페이지(`log.md`·보고서 제외)는 경고. `log.md`와 보고서는 검사하지 않는다 | 오류/경고 | 링크가 있는 파일 |
 | WK-04 | 의존 방향: 콘텐츠 페이지가 `impl_paths` 아래를 위키 링크나 마크다운 링크로 가리킨다. `wiki/index.md`는 허용. 그 밖의 위키 페이지는 `--notes`일 때 `참고` | 오류 | 링크가 있는 파일 |
 | WK-05 | 고아: 대상은 `sources/`·`concepts/`·`entities/` 페이지와 보고서가 아닌 `synthesis/` 페이지(open-questions 제외). 인바운드는 `log.md`, 보고서, 생성 페이지, 자기 자신을 뺀 위키 페이지에서 센다. 0이면 오류. 1이면 `--notes`일 때 `참고`(약연결) | 오류 | 그 파일 |
-| WK-06 | raw↔sources(stem 기준): `raw/` 아래(하위 폴더 포함, `raw/assets/` 제외) 모든 `.md`에 `wiki/sources/<stem>.md`가 있다(없으면 raw 파일에 붙임). sources 페이지마다 같은 stem의 raw `.md`가 있다(없으면 sources 페이지에 붙임). sources 페이지 프론트매터 `sources:`는 `raw/` 안 파일명(경로 없이, `.md`나 `.screen.yaml`) 목록이고 자기 원본 파일명을 포함한다. 화면 모델은 sources 페이지를 요구하지 않는다 | 오류 | 위 |
+| WK-06 | raw↔sources(stem 기준): `raw/` 아래(하위 폴더 포함, `raw/assets/` 제외) 모든 `.md`에 `wiki/sources/<stem>.md`가 있다(없으면 raw 파일에 붙임). sources 페이지마다 같은 stem의 raw `.md`가 있다(없으면 sources 페이지에 붙임). sources 페이지 프론트매터 `sources:`는 `raw/` 안 파일명(경로 없이, `.md`나 `.screen.yaml`) 목록이고 자기 원본 파일명을 포함한다. 화면 모델은 sources 페이지를 요구하지 않는다. sources 페이지는 `wiki/sources/` 바로 아래 페이지다. 하위 폴더 안 페이지는 짝짓지 않고 그 페이지에 오류를 붙인다 | 오류 | 위 |
 | WK-07 | 출처 추적: `concepts/`·`entities/` 본문이 링크한 sources 페이지 stem이 프론트매터 `sources:`에 원본 파일명으로 있다 | 오류 | 그 파일 |
 | WK-08 | 판본 상태: 아래 "WK-08 상세" | 오류/경고 | 아래 |
 | WK-09 | 생성 파일: 아래 "WK-09 상세" | 경고/오류 | 그 생성 파일 |
-| WK-10 | `wiki.private_pages` 또는 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 git에서 무시되지 않는다(`git check-ignore`), 또는 그 폴더 안 파일이 이미 추적되고 있다. git 저장소가 아니면 경고 하나로 생략 | 오류 | `wiki/personal-private/` 또는 추적되는 파일 |
+| WK-10 | `wiki.private_pages` 또는 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 git에서 무시되지 않는다(`git check-ignore`. 대표 이름 `x`, `x.md`, `x.yaml`, `d/x.md`가 모두 무시되어야 한다), 또는 그 폴더 안 파일이 이미 추적되고 있거나 무시되지 않는 추적 전 파일이 있다. git 저장소가 아니면 경고 하나로 생략 | 오류 | `wiki/personal-private/` 또는 추적되는 파일 |
 | WK-11 | stem 고유성: `raw/` 안 `.md` stem이 겹친다(모든 하위 폴더 포함). 위키 페이지 stem이 겹친다(템플릿 제외). 위키 링크와 sources 짝짓기가 stem 기준이기 때문이다 | 오류 | 겹치는 파일마다 |
 | WK-12 | 설정에 없앤 키 `wiki.privacy_policy`가 남아 있다 | 경고 | `screen-spec.config.yaml` |
 | WK-13 | open-questions 형식: `### [YYYY-MM-DD] …` 제목, 항목마다 `- **상태**:` 필드, `- **ID**: OQ-W-<n>` 줄이 있으면 형식이 맞고 ID가 문서 안에서 중복되지 않는다, `oq-next` 마커가 하나이고 가장 큰 ID보다 크다. oq_sync의 파서를 그대로 쓴다(PR 4) | 오류 | `wiki/synthesis/open-questions.md` |
