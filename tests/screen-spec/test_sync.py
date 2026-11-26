@@ -268,6 +268,23 @@ class SyncTest(unittest.TestCase):
         self.assertTrue(any("커밋 안 한 줄" in line for line in err), err)
         self.assertEqual(self.read(CONV), before)
 
+    def test_row5_force_ignored_or_untracked(self):
+        # .gitignore로 무시되거나 추적하지 않는 생성 파일은 커밋된 것이 아니다. 고친 내용을 --force로 덮지 않는다
+        for ignore in (True, False):
+            with self.subTest(ignore=ignore):
+                self.fresh()
+                (self.root / ".gitignore").write_text("wiki/templates/\n" if ignore else "", encoding="utf-8")
+                self.sync()
+                git(self.root, "add", "-A")
+                git(self.root, "rm", "-q", "--cached", "--ignore-unmatch", SOURCE)
+                git(self.root, "commit", "-q", "--allow-empty", "-m", "c")
+                self.write(SOURCE, "손으로 고친 템플릿\n")
+                out, err = self.sync(force=True)
+                self.assertEqual(kinds(out), Counter({("오류", SOURCE): 1}))
+                self.assertEqual(self.read(SOURCE), "손으로 고친 템플릿\n".encode())
+                self.assertTrue(any(SOURCE in line for line in err), err)
+                self.assertNotIn("커밋됨", "\n".join(out))
+
     def test_row5_force_outside_git(self):
         shutil.rmtree(self.root / ".git")
         self.sync()

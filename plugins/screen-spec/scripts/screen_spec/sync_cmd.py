@@ -35,15 +35,23 @@ def _git(root, *args):
 
 
 def _uncommitted(root, rel):
-    """(커밋하지 않은 변경이 있거나 알 수 없음, stderr에 쓸 줄)."""
-    status = _git(root, "status", "--porcelain", "--", rel)
+    """(커밋하지 않은 변경이 있거나 알 수 없음, stderr에 쓸 줄).
+
+    추적하지 않는 파일과 .gitignore로 무시되는 파일도 커밋하지 않은 것으로 본다. 그 내용은 git에 없어 되살릴 수 없다.
+    """
+    status = _git(root, "status", "--porcelain", "--ignored=matching", "--", rel)
     if status.returncode != 0:
         return True, [f"{rel}: git 저장소가 아니거나 git을 실행할 수 없어 커밋 여부를 알 수 없다"]
-    if not status.stdout.strip():
+    state = status.stdout.strip()
+    if not state:
         return False, []
+    if state.startswith("!!"):
+        return True, [f"{rel}: .gitignore로 무시되어 git에 커밋되지 않은 파일이다: {state}"]
+    if state.startswith("??"):
+        return True, [f"{rel}: git이 추적하지 않아 커밋되지 않은 파일이다: {state}"]
     diff = _git(root, "diff", "--no-color", "--no-ext-diff", "--", rel)
     lines = diff.stdout.splitlines() if diff.returncode == 0 else []
-    return True, lines or [f"{rel}: 커밋하지 않은 변경(추적하지 않는 파일 포함): {status.stdout.strip()}"]
+    return True, lines or [f"{rel}: 커밋하지 않은 변경: {state}"]
 
 
 def _unsafe(root, path):
@@ -152,8 +160,8 @@ def run(root, dry_run=False, force=False):
             else:
                 dirty, diff = _uncommitted(root, rel)
                 if dirty:
-                    line(ERROR, rel, "커밋하지 않은 변경이 있어 --force여도 쓰지 않는다(diff는 stderr). 커밋하거나 되돌린 뒤 "
-                                     "다시 실행한다")
+                    line(ERROR, rel, "커밋하지 않은 변경이 있거나 커밋되지 않은 파일(추적하지 않음·무시됨)이라 --force여도 "
+                                     "쓰지 않는다(자세한 내용은 stderr). 커밋하거나 되돌린 뒤 다시 실행한다")
                     err.extend(diff)
                     continue
                 kind, msg = UPDATE, "--force: 사람이 고친 내용(커밋됨)을 덮어쓴다"
