@@ -80,19 +80,19 @@ ingest는 단일 모드에서 분석 결과를 보여 주고 사용자와 논의
 
 `claude -p`로 실행해도 된다. 비대화형이라 논의 단계를 프롬프트로 대신한다. 명령마다 새 세션이므로 순서대로 세 번 실행한다.
 
-`-p`에서는 승인 안 된 Bash 호출이 거부된다. 스킬은 끝에 `screen-spec lint`를 돌리고(query도 처음에 WK-00을 확인한다) 그 명령이 `python3 .../bin/screen-spec`일 수 있으므로, `--allowedTools`로 이 둘만 허용한다. 값은 쉼표로 나눈 목록이고(`claude --help`의 형식: `"Bash(git *) Edit"`처럼 쉼표나 공백으로 나눈다), 목록을 받는 옵션이라 프롬프트를 먼저 쓰고 옵션을 뒤에 둔다. 파일 편집은 `--permission-mode acceptEdits`가 승인한다. `bypassPermissions`와 `dontAsk`는 쓰지 않는다.
+`-p`에서는 승인 안 된 Bash 호출이 거부된다. 스킬은 끝에 `screen-spec lint`를 돌리고(query도 처음에 WK-00을 확인한다) 그 명령이 `python3 .../bin/screen-spec`일 수 있으므로, `--allowedTools`로 이 둘을 허용한다. 또 스킬은 플러그인의 `docs/wiki-rules.md`를 읽는데, 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 그래서 플러그인 폴더 읽기만 `Read(/<체크아웃>/plugins/screen-spec/**)`로 허용한다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다. 쓰기 권한은 주지 않는다(`--add-dir`는 `acceptEdits`와 함께 쓰면 플러그인 폴더 편집까지 승인하므로 쓰지 않는다). 값은 쉼표로 나눈 목록이고(`claude --help`의 형식: `"Bash(git *) Edit"`처럼 쉼표나 공백으로 나눈다), 목록을 받는 옵션이라 프롬프트를 먼저 쓰고 옵션을 뒤에 둔다. 파일 편집은 `--permission-mode acceptEdits`가 승인한다. `bypassPermissions`와 `dontAsk`는 쓰지 않는다.
 
 ```bash
 cd <작업 폴더>
 claude -p "/screen-spec:ingest raw/A-001-스플래시-정책-v0.1.md 분석 결과를 보여 주고 그대로 진행한다." \
   --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
-  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
+  --allowedTools "Bash(screen-spec *),Bash(python3 *),Read(/<체크아웃>/plugins/screen-spec/**)"
 claude -p "/screen-spec:ingest raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md 분석 결과를 보여 주고 그대로 진행한다." \
   --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
-  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
+  --allowedTools "Bash(screen-spec *),Bash(python3 *),Read(/<체크아웃>/plugins/screen-spec/**)"
 claude -p "/screen-spec:query 스플래시가 끝나면 어느 화면으로 가나, 확정됐나?" \
   --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
-  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
+  --allowedTools "Bash(screen-spec *),Bash(python3 *),Read(/<체크아웃>/plugins/screen-spec/**)"
 ```
 
 대화형 세션에서는 `screen-spec`을 부르는 Bash 승인 요청을 승인한다.
