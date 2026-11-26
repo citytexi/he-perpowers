@@ -105,7 +105,7 @@ class InitWikiTest(unittest.TestCase):
 
     def test_order_config_last(self):
         order = []
-        real_create, real_replace, real_append = init_cmd._create, fsutil.replace_write, fsutil.append_gitignore
+        real_create, real_replace = init_cmd._create, fsutil.replace_write
 
         def create(dest, content):
             order.append(Path(dest).relative_to(self.root).as_posix())
@@ -115,12 +115,8 @@ class InitWikiTest(unittest.TestCase):
             order.append(Path(path).relative_to(self.root).as_posix())
             return real_replace(path, data)
 
-        def append(root, lines):
-            order.append(".gitignore")
-            return real_append(root, lines)
-
-        with mock.patch.object(init_cmd, "_create", create), mock.patch.object(fsutil, "replace_write", replace), \
-                mock.patch.object(fsutil, "append_gitignore", append):
+        # append_gitignore도 replace_write로 쓰므로 .gitignore는 replace에서 잡힌다
+        with mock.patch.object(init_cmd, "_create", create), mock.patch.object(fsutil, "replace_write", replace):
             self.init(private_pages=True)
         generated = sorted(wikigen.generate(wikigen.WikiSettings(private_pages=True)))
         owned = OWNED + ["screen-ids.yaml"]
@@ -232,7 +228,9 @@ class InitWikiTest(unittest.TestCase):
             self.assertTrue((self.root / SCREEN).is_symlink())
             self.assertNotIn(SCREEN, manifest.load(self.root).files)
             self.assertNotIn(f"생성\t{SCREEN}", lines)
-            self.assertTrue([l for l in lines if l.startswith(f"알림\t{SCREEN}\t")], lines)
+            notice = [l for l in lines if l.startswith(f"알림\t{SCREEN}\t")]
+            self.assertTrue(notice, lines)
+            self.assertIn("심볼릭 링크", notice[0])
 
     def test_bad_wiki_config_skips_generated(self):
         self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n'

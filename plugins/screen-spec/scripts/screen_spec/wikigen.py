@@ -90,6 +90,11 @@ def fingerprint(s):
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def config_sha256_for(rel, fp):
+    """목록 항목에 적을 설정 지문. 설정 의존 파일이 아니면 None."""
+    return fp if rel in CONFIG_DEPENDENT else None
+
+
 def render(text, s):
     """줄 단위 표지를 푼다. 표지 줄은 지운다. 모르는 표지나 짝이 없는 표지는 ValueError."""
     out = []

@@ -11,7 +11,7 @@ import unicodedata
 from pathlib import Path
 
 from . import compat, fsutil, manifest, wikigen
-from .lint.core import git_env
+from .gitenv import git_env
 
 CREATE = "생성"
 UPDATE = "갱신"
@@ -119,13 +119,10 @@ def run(root, dry_run=False, force=False):
             line(ERROR, rel, reason)
             continue
         # 행 1
-        if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
+        if manifest.written_by_newer(entry, version):
             line(ERROR, rel, NEED_UPDATE)
             continue
-        want = dict(entry or {})
-        want.update(plugin_version=version, sha256=manifest.lf_sha256(data))
-        if rel in wikigen.CONFIG_DEPENDENT:
-            want["config_sha256"] = fp
+        want = manifest.written_entry(entry, data, version, wikigen.config_sha256_for(rel, fp))
         # 행 2
         if not fsutil.exists(path):
             kind, msg = CREATE, "생성 파일을 만든다"
@@ -181,7 +178,7 @@ def run(root, dry_run=False, force=False):
         if entry is None or rel in generated:
             continue
         path = root / rel
-        if compat.is_newer(entry.get("plugin_version"), version):
+        if manifest.written_by_newer(entry, version):
             line(NOTICE, rel, "은퇴한 생성 파일이지만 더 새 플러그인이 쓴 것이라 지우지 않는다")
             continue
         if not fsutil.exists(path):

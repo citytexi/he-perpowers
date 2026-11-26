@@ -4,21 +4,13 @@
 WK-04는 wiki 설정이 필요하다. 설정 파일을 읽지 못했거나(SS-00) wiki 값 형식이 틀리면(WK-14) 돌지 않는다.
 위반은 링크마다 한 줄이고, 메시지에 줄 번호와 대상을 적는다.
 """
-import unicodedata
-
 from .. import compat
 from . import core, wiki
 from .core import Issue
 
 _ORPHAN_DIRS = ("wiki/sources/", "wiki/concepts/", "wiki/entities/")
 _TRACE_DIRS = ("wiki/concepts/", "wiki/entities/")
-_SOURCES = "wiki/sources/"
-_INDEX = "wiki/index.md"
 _OQ = "wiki/synthesis/open-questions.md"
-
-
-def _nfc(s):
-    return unicodedata.normalize("NFC", s)
 
 
 def check(ctx):
@@ -48,9 +40,9 @@ def _wiki_links(ctx, rel):
 def _broken_level(rel):
     """WK-03 수준. log.md·보고서·생성 페이지·템플릿은 검사하지 않는다(None)."""
     k = wiki.kind(rel)
-    if k == "content" or _nfc(rel) == _INDEX:
+    if k == "content" or wiki.nfc(rel) == wiki.INDEX:
         return compat.ERROR
-    if k == "other" and _nfc(rel) != wiki.LOG:
+    if k == "other" and wiki.nfc(rel) != wiki.LOG:
         return compat.WARNING
     return None
 
@@ -72,7 +64,7 @@ def _broken(ctx, rel):
 def _direction_level(rel):
     """WK-04 수준. 콘텐츠 페이지는 오류, index.md는 허용(None), 그 밖의 위키 페이지는 참고. 생성 페이지·템플릿은 None."""
     k = wiki.kind(rel)
-    if k in ("generated", "template") or _nfc(rel) == _INDEX:
+    if k in ("generated", "template") or wiki.nfc(rel) == wiki.INDEX:
         return None
     return compat.ERROR if k == "content" else compat.NOTE
 
@@ -101,17 +93,17 @@ def _direction(ctx, rel, impl_paths):
 
 
 def _trace(ctx, rel):
-    if not _nfc(rel).startswith(_TRACE_DIRS):
+    if not wiki.nfc(rel).startswith(_TRACE_DIRS):
         return
     p = wiki.page(ctx, rel)
     if p.text is None or p.frontmatter is None or not isinstance(p.frontmatter.get("sources"), list):
         return  # WK-02가 읽기 오류와 프론트매터 오류를 낸다
-    listed = {_nfc(x) for x in p.frontmatter["sources"] if isinstance(x, str)}
+    listed = {wiki.nfc(x) for x in p.frontmatter["sources"] if isinstance(x, str)}
     for link, found in _wiki_links(ctx, rel) or []:
         if link.line < p.body_start or found is None or wiki.kind(found) != "content":
             continue
-        nfound = _nfc(found)
-        if not nfound.startswith(_SOURCES):
+        nfound = wiki.nfc(found)
+        if not nfound.startswith(wiki.SOURCES_DIR):
             continue
         name = nfound.rsplit("/", 1)[-1]
         if name not in listed:
@@ -120,7 +112,7 @@ def _trace(ctx, rel):
 
 
 def _orphan_target(rel):
-    nrel = _nfc(rel)
+    nrel = wiki.nfc(rel)
     if nrel.startswith(_ORPHAN_DIRS):
         return True
     return nrel.startswith("wiki/synthesis/") and wiki.kind(rel) == "other" and nrel != _OQ
@@ -128,7 +120,7 @@ def _orphan_target(rel):
 
 def _counts_inbound(rel):
     """인바운드를 세는 출발 페이지: log.md, 보고서, 생성 페이지, 템플릿을 뺀 위키 페이지."""
-    return wiki.kind(rel) in ("content", "other") and _nfc(rel) != wiki.LOG
+    return wiki.kind(rel) in ("content", "other") and wiki.nfc(rel) != wiki.LOG
 
 
 def _orphans(ctx):

@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 from . import compat, init_cmd, lint, sync_cmd
+from .gitenv import git_env
 
 
 def find_root(given):
@@ -22,7 +23,7 @@ def find_root(given):
     try:
         # lint와 같은 git 환경을 쓴다. 훅의 GIT_DIR 등이 남으면 하위 폴더를 최상위로 잘못 안다
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             env=lint.core.git_env(), check=False, timeout=15)
+                             env=git_env(), check=False, timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return Path.cwd()
     if out.returncode == 0 and out.stdout.strip():

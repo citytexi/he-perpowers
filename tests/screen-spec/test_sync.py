@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
-from screen_spec import compat, init_cmd, manifest, sync_cmd, wikigen  # noqa: E402
+from screen_spec import compat, fsutil, init_cmd, manifest, sync_cmd, wikigen  # noqa: E402
 
 CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
 MAN = manifest.MANIFEST
@@ -427,6 +427,18 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(f"생성\t{CONV}\t", stdout)
         self.assertFalse((self.root / CONV).exists())
+
+
+class AppendGitignoreTest(unittest.TestCase):
+    def test_keeps_mode_and_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / ".gitignore"
+            path.write_bytes(b"a/\r\nb/")
+            os.chmod(path, 0o640)
+            fsutil.append_gitignore(d, ["wiki/personal-private/"])
+            self.assertEqual(path.read_bytes(), b"a/\r\nb/\r\n# screen-spec\r\nwiki/personal-private/\r\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            self.assertEqual([p.name for p in Path(d).iterdir()], [".gitignore"])
 
 
 if __name__ == "__main__":

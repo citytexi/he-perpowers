@@ -55,7 +55,7 @@ def _generated(ctx, s):
 
 def _judge(ctx, rel, data, entry, version, fp):
     """(수준, 메시지) 또는 None. 설계 5.3 "WK-09 상세" 표의 첫 행."""
-    if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
+    if manifest.written_by_newer(entry, version):
         return compat.WARNING, NEED_UPDATE
     path = ctx.root / rel
     if not os.path.lexists(path):

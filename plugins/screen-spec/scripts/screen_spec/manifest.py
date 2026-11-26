@@ -9,7 +9,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import yamlio
+from . import compat, yamlio
 
 MANIFEST = "wiki/.screen-spec-generated.yaml"
 MANIFEST_VERSION = 1
@@ -37,6 +37,20 @@ def empty():
 def lf_sha256(data):
     """CRLF를 LF로 바꾼 뒤 sha256 hex. Windows autocrlf 체크아웃에서도 해시가 같다."""
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+
+
+def written_by_newer(entry, version):
+    """항목이 이 플러그인(version)보다 새 플러그인이 쓴 것인가(설계 5.2 행 1). 항목이 없으면 False."""
+    return entry is not None and compat.is_newer(entry.get("plugin_version"), version)
+
+
+def written_entry(entry, data, version, config_sha256=None):
+    """data를 version으로 쓰거나 등록한 뒤의 항목. 모르는 항목 키는 남긴다. config_sha256은 설정 의존 파일만 준다."""
+    want = dict(entry or {})
+    want.update(plugin_version=version, sha256=lf_sha256(data))
+    if config_sha256 is not None:
+        want["config_sha256"] = config_sha256
+    return want
 
 
 def load(root):

@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from .gitenv import git_env
+
 GITIGNORE = ".gitignore"
 BLOCK_HEADER = "# screen-spec"
 
@@ -27,10 +29,9 @@ def inside(root, path):
 
 def is_ignored(root, rel_probe):
     """rel_probe가 .gitignore 규칙으로 무시되는가. git이 없거나 판정에 실패하면 None."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     try:
         out = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", rel_probe],
-                             capture_output=True, text=True, check=False, timeout=15, env=env)
+                             capture_output=True, text=True, check=False, timeout=15, env=git_env())
     except (OSError, subprocess.TimeoutExpired):
         return None
     if out.returncode in (0, 1):
@@ -71,7 +72,7 @@ def append_gitignore(root, lines):
     nl = gitignore_newline(root)
     prefix = "" if not old or old.endswith("\n") else nl
     block = BLOCK_HEADER + nl + "".join(line + nl for line in lines)
-    path.write_bytes((old + prefix + block).encode("utf-8", errors="surrogateescape"))
+    replace_write(path, (old + prefix + block).encode("utf-8", errors="surrogateescape"))
 
 
 def _default_mode():

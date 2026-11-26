@@ -14,6 +14,7 @@ from datetime import date
 from pathlib import Path
 
 from . import compat, fsutil, manifest, wikigen, yamlio
+from .gitenv import git_env
 
 TEMPLATES = compat.PLUGIN_ROOT / "templates" / "target"
 REGISTRY_FILE = "screen-ids.yaml"
@@ -32,9 +33,8 @@ class InitError(Exception):
 
 
 def _git(root, *args, timeout=15):
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                          check=False, timeout=timeout, env=env)
+                          check=False, timeout=timeout, env=git_env())
 
 
 def detect_base_ref(root):
@@ -184,17 +184,18 @@ def _plan_generated(root, p, settings):
         if _exists(root / rel):
             # 이미 있는 생성 파일은 init이 고치지 않는다. 맞추는 것은 sync다.
             # 목록에 없으면(중단된 init, 손으로 쓴 파일) lint WK-00이 WK 규칙을 끄므로 sync를 안내한다
-            if entry is None:
+            if os.path.islink(root / rel):
+                # sync도 링크를 따라가 쓰지 않으므로 sync만 안내하면 다시 거부된다
+                p.lines.append(f"알림\t{rel}\t심볼릭 링크라 init과 sync가 쓰지 않는다. 링크를 지우거나 일반 파일로 바꾼 뒤 "
+                               "실행한다: screen-spec sync")
+            elif entry is None:
                 p.lines.append(f"알림\t{rel}\t이미 있지만 목록 파일에 없다. screen-spec sync를 실행한다"
                                "(내용이 생성 결과와 같으면 등록하고, 다르면 옮길 방법을 알린다)")
             continue
-        if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
+        if manifest.written_by_newer(entry, version):
             p.lines.append(f"알림\t{rel}\t더 새 플러그인이 등록한 생성 파일이라 만들지 않는다. 플러그인 업데이트 필요")
             continue
-        want = dict(entry or {})
-        want.update(plugin_version=version, sha256=manifest.lf_sha256(data))
-        if rel in wikigen.CONFIG_DEPENDENT:
-            want["config_sha256"] = fp
+        want = manifest.written_entry(entry, data, version, wikigen.config_sha256_for(rel, fp))
         p.generated.append((rel, data))
         if want != entry:
             files[rel] = want
