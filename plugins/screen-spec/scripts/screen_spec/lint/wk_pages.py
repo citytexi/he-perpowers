@@ -66,6 +66,10 @@ def _frontmatter(ctx, rel):
     if fm is None:
         yield Issue("WK-02", compat.ERROR, rel, f"프론트매터를 읽을 수 없다: {p.fm_error}")
         return
+    bad = core.non_nfc(fm)
+    if bad is not None:
+        # stem·파일명 비교는 NFC로 한다. NFD 값은 같은 글자여도 다른 값으로 남는다
+        yield Issue("WK-02", compat.ERROR, rel, f"프론트매터에 NFC가 아닌 값이 있다: {bad}. NFC로 다시 쓴다")
     tags = fm.get("tags")
     if not isinstance(tags, list) or not tags:
         yield Issue("WK-02", compat.ERROR, rel, "tags가 없거나 비지 않은 목록이 아니다")

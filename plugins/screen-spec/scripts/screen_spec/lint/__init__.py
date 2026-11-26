@@ -36,4 +36,5 @@ def run(root, base=None, notes=False):
             issues.append(internal_error(name, ".", exc))
     if not notes:
         issues = [i for i in issues if i.level != compat.NOTE]
-    return sorted(issues, key=sort_key)
+    # 똑같은 줄(같은 줄의 같은 대상 링크 등)은 한 번만 낸다
+    return sorted(dict.fromkeys(issues), key=sort_key)

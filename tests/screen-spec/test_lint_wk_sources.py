@@ -146,6 +146,15 @@ class RawSourcesTest(Base):
         with_index(edits, ["- [[정책]] **현행 정본**"])
         self.assertEqual(self.wk(edits), hit("WK-06", ERR, SRC))
 
+    def test_nested_sources_page(self):
+        # sources 페이지는 wiki/sources/ 바로 아래에만 둔다. 하위 폴더 페이지는 짝짓지 않는다
+        nested = "wiki/sources/sub/중첩.md"
+        edits = {"raw/중첩.md": "# 중첩\n", nested: source_page("중첩", {"status": "current"})}
+        with_index(edits, ["- [[중첩]] **현행 정본**"])
+        got = self.wk(edits)
+        self.assertEqual(only(got, "WK-06"), hit("WK-06", ERR, nested) + hit("WK-06", ERR, "raw/중첩.md"))
+        self.assertEqual(only(got, "WK-08"), Counter())
+
     def test_assets_excluded(self):
         self.assertEqual(self.lint({"raw/assets/a.md": "# a\n"}), (0, BASE_OUT))
 
@@ -219,6 +228,18 @@ class StatusTest(Base):
 
     def test_index_current_with_superseded_token(self):
         self.assertEqual(self.wk(series(idx={V2: "**현행 정본** 🔁"})), hit("WK-08", ERR, IDX))
+
+    def test_index_unreadable_one_line(self):
+        edits = series()
+        edits[IDX] = b"\xff\xfe broken\n"
+        self.assertEqual(self.wk(edits), hit("WK-08", ERR, IDX))
+        msgs = self.messages(edits)
+        self.assertTrue(any("읽을 수 없" in m for m in msgs), msgs)
+
+    def test_index_line_in_code_fence_not_counted(self):
+        edits = series(idx={V2: None})
+        edits[IDX] = edits[IDX] + f"```\n- [[{V2}]] **현행 정본**\n```\n<!-- - [[{V2}]] **현행 정본** -->\n"
+        self.assertEqual(self.wk(edits), hit("WK-08", ERR, IDX))
 
     def test_index_one_line_per_page(self):
         self.assertEqual(self.wk(series(idx={V1: None, V2: None})), hit("WK-08", ERR, IDX, 2))

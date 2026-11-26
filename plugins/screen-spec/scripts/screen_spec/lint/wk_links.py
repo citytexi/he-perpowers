@@ -80,7 +80,7 @@ def _direction(ctx, rel, impl_paths):
         return
     prefixes = tuple(impl_paths)
     for link in wiki.links(p.text):
-        path = link.target if link.kind == "wiki" else wiki.md_target(rel, link.target)
+        path = wiki.root_path(link.target) if link.kind == "wiki" else wiki.md_target(rel, link.target)
         if path is None or not path.startswith(prefixes):
             continue
         shown = f"[[{link.target}]]" if link.kind == "wiki" else f"({link.target})"

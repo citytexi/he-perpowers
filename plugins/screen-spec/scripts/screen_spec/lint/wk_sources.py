@@ -21,16 +21,33 @@ INDEX_TOKENS = {"current": (True, False), "superseded": (False, True), "partial"
 def check(ctx):
     if wiki.state(ctx) != wiki.STATE_READY:
         return []
-    out = list(core.guarded(ctx, __name__, "raw/", lambda: _raw_side(ctx)))
+    out = list(core.guarded(ctx, __name__, wiki.SOURCES_DIR, lambda: _nested(ctx)))
+    out.extend(core.guarded(ctx, __name__, "raw/", lambda: _raw_side(ctx)))
     for rel in _source_pages(ctx):
         out.extend(core.guarded(ctx, __name__, rel, lambda rel=rel: _source_side(ctx, rel)))
     out.extend(core.guarded(ctx, __name__, wiki.SOURCES_DIR, lambda: _status(ctx)))
     return out
 
 
+def _in_sources(rel):
+    """(wiki/sources/ 아래인가, 바로 아래인가)."""
+    nrel = wiki.nfc(rel)
+    if not nrel.startswith(wiki.SOURCES_DIR):
+        return False, False
+    return True, "/" not in nrel[len(wiki.SOURCES_DIR):]
+
+
 def _source_pages(ctx):
-    return ctx.memo("wk.sources", "pages",
-                    lambda: [rel for rel in wiki.pages(ctx) if wiki.nfc(rel).startswith(wiki.SOURCES_DIR)])
+    """sources 페이지: wiki/sources/ 바로 아래 페이지. 하위 폴더 페이지는 짝짓지 않는다(_nested가 알린다)."""
+    return ctx.memo("wk.sources", "pages", lambda: [rel for rel in wiki.pages(ctx) if _in_sources(rel)[1]])
+
+
+def _nested(ctx):
+    for rel in wiki.pages(ctx):
+        inside, direct = _in_sources(rel)
+        if inside and not direct:
+            yield Issue("WK-06", compat.ERROR, rel,
+                        f"sources 페이지는 {wiki.SOURCES_DIR} 바로 아래에 둔다. 하위 폴더 페이지는 원본과 짝짓지 않는다")
 
 
 def _stem(rel):
@@ -188,8 +205,14 @@ def _reverse(stem, pages):
 
 def _index(ctx, pages):
     rel = next((r for r in wiki.pages(ctx) if wiki.nfc(r) == wiki.INDEX), None)
+    if rel is not None and wiki.page(ctx, rel).text is None:
+        if pages:
+            yield Issue("WK-08", compat.ERROR, rel,
+                        f"index 투영을 검사하지 못했다: {wiki.page(ctx, rel).error}")
+        return
     text = wiki.page(ctx, rel).text if rel is not None else None
-    lines = [wiki.nfc(line.rstrip("\r")) for line in (text or "").split("\n")]
+    # 링크 추출과 같이 코드 펜스·주석·인라인 코드 안의 줄은 index 줄이 아니다
+    lines = [wiki.nfc(line) for line in wiki.visible_lines(text or "")]
     path = rel or wiki.INDEX
     for stem in sorted(pages):
         head = f"- [[{stem}]]"

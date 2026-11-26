@@ -54,6 +54,16 @@ class Base(unittest.TestCase):
             return lintpkg.run(root, sha)
 
 
+class FrontmatterNfcTest(Base):
+    def test_non_nfc_value(self):
+        import unicodedata
+        nfd = unicodedata.normalize("NFD", "개념")
+        text = read(CON).replace("tags: [", f"tags: [{nfd}, ", 1)
+        self.assertNotEqual(text, read(CON))
+        code, out = self.lint({CON: text})
+        self.assertEqual(only(out, "WK-02"), hit("WK-02", ERR, CON))
+
+
 class SpecialFileTest(Base):
     def test_symlinked_page_not_followed(self):
         # 저장소 밖 파일을 가리키는 링크 페이지는 읽지 않는다. 링크 대상의 내용으로 판정하지 않는다
@@ -290,6 +300,11 @@ class WikiModuleTest(Base):
         for rel, want in cases.items():
             self.assertEqual(wiki.kind(rel), want, rel)
         self.assertEqual(wiki.kind("wiki/concepts/" + "가.md"), "content")
+
+    def test_links_escaped_backtick_and_angle(self):
+        # 이스케이프한 백틱은 인라인 코드를 열지 않는다. `<…>` 안의 마크다운 링크 경로는 공백을 품을 수 있다
+        got = [(l.target, l.kind) for l in wiki.links("\\` [[x]] `y`\n[t](<a b.md>) [u](<c.md> \"제목\")\n")]
+        self.assertEqual(got, [("x", "wiki"), ("a b.md", "md"), ("c.md", "md")])
 
     def test_links(self):
         text = ("a [[x]] [[y|별칭]]\n<!-- [[c1]]\n[[c2]] -->\n```\n[[f]]\n```\n`[[i]]` ![[img.png]]\n"

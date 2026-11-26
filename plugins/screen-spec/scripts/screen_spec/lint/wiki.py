@@ -145,9 +145,10 @@ class Link:
     kind: str       # "wiki" | "md"
 
 
-_INLINE_OPEN = re.compile(r"`+|<!--")
+_INLINE_OPEN = re.compile(r"(?<!\\)`+|<!--")   # 역슬래시로 이스케이프한 백틱은 인라인 코드를 열지 않는다
 _WIKI_LINK = re.compile(r"!?\[\[([^\[\]\n]+?)\]\]")
-_MD_LINK = re.compile(r"!?\[[^\[\]\n]*\]\(\s*<?([^()\s<>]+)>?(?:\s+\"[^\"\n]*\")?\s*\)")
+# 경로는 `<…>` 안(공백 허용) 또는 공백·괄호 없는 글자열. 그룹 1이나 2에 잡힌다
+_MD_LINK = re.compile(r"!?\[[^\[\]\n]*\]\(\s*(?:<([^<>\n]+)>|([^()\s<>]+))(?:\s+\"[^\"\n]*\")?\s*\)")
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 
@@ -183,7 +184,7 @@ def _strip_line(line, in_comment):
     return "".join(chars), in_comment
 
 
-def _visible_lines(text):
+def visible_lines(text):
     """HTML 주석, 코드 펜스, 인라인 코드를 지운 줄들. 줄 수와 순서는 원문과 같다.
 
     한 줄씩 본다. 주석 밖에서는 코드 펜스를 먼저 본다(펜스 안의 `<!--`는 주석이 아니다). 주석 안에서는 펜스를 보지 않는다.
@@ -211,18 +212,29 @@ def links(text):
     마크다운 링크 중 스킴이 있거나(`https:` 등) `#`으로 시작하는 것은 뺀다. 대상이 빈 위키 링크(`[[#절]]`)도 뺀다.
     """
     out = []
-    for n, line in enumerate(_visible_lines(text), 1):
+    for n, line in enumerate(visible_lines(text), 1):
         found = []
         for m in _WIKI_LINK.finditer(line):
             target = _target(m.group(1))
             if target:
                 found.append((m.start(), Link(target, n, "wiki")))
         for m in _MD_LINK.finditer(line):
-            target = m.group(1)
+            target = m.group(1) or m.group(2)
             if not target.startswith("#") and not _SCHEME.match(target):
                 found.append((m.start(), Link(target, n, "md")))
         out.extend(link for _, link in sorted(found, key=lambda x: x[0]))
     return out
+
+
+def root_path(target):
+    """위키 링크 대상의 앞 `./`·`/`를 뗀다. `[[/docs/a]]`, `[[./docs/a]]`도 저장소 루트 기준 `docs/a`로 본다."""
+    while True:
+        if target.startswith("./"):
+            target = target[2:]
+        elif target.startswith("/"):
+            target = target[1:]
+        else:
+            return target
 
 
 def md_target(rel, target):
@@ -296,8 +308,9 @@ def resolve(ctx, target):
     files, raw_names = ctx.memo("wk.links", "files", lambda: _files_index(ctx))
     target = _nfc(target)
     s = settings(ctx)
-    if s is not None and target.startswith(tuple(s.impl_paths)):
-        for cand in (target, target + ".md"):
+    path = root_path(target)
+    if s is not None and path.startswith(tuple(s.impl_paths)):
+        for cand in (path, path + ".md"):
             if cand in files:
                 return files[cand]
         return None

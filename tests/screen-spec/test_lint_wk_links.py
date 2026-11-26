@@ -95,8 +95,9 @@ class BrokenLinkTest(Base):
         self.assertIn("없는-페이지", msgs[0])
 
     def test_one_line_per_link(self):
+        # 같은 줄의 같은 대상은 똑같은 줄이 되므로 한 번만 낸다(lint.run이 같은 줄을 합친다)
         self.assertEqual(self.lint(dict([append(CON, "[[없는]] [[없는]]", "[[없는]]")])),
-                         (1, BASE_OUT + hit("WK-03", ERR, CON, 3)))
+                         (1, BASE_OUT + hit("WK-03", ERR, CON, 2)))
 
     def test_not_links(self):
         edits = dict([append(CON, "<!-- [[x]] -->", "```", "[[x]]", "```", "`[[x]]`",
@@ -118,6 +119,14 @@ class BrokenLinkTest(Base):
 
 
 class ImplLinkTest(Base):
+    def test_leading_slash_or_dot(self):
+        # `[[/app/docs/x]]`, `[[./app/docs/x]]`도 구현 문서 링크다(앞 `/`·`./`를 떼고 접두사를 본다)
+        for target in ("/app/docs/x", "./app/docs/x"):
+            with self.subTest(target=target):
+                edits = with_settings(dict([append(CON, f"[[{target}]]")]), impl_paths=IMPL)
+                edits["app/docs/x.md"] = "# x\n"
+                self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-04", ERR, CON)))
+
     def test_missing(self):
         edits = with_settings(dict([append(CON, "[[app/docs/x]]")]), impl_paths=IMPL)
         self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-03", ERR, CON) + hit("WK-04", ERR, CON)))
