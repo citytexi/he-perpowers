@@ -70,6 +70,9 @@ def _uncommitted(root, rel, current):
 
 def _unsafe(root, path):
     """쓰거나 지우면 안 되는 경로면 이유, 아니면 None."""
+    bad = fsutil.bad_parent(root, path.relative_to(root).as_posix())
+    if bad is not None:
+        return f"상위 폴더 {bad[0]}가 {bad[1]}. 일반 폴더로 바꾼 뒤 다시 실행한다"
     if os.path.islink(path):
         return "심볼릭 링크라 쓰지 않는다. 링크를 정리한 뒤 다시 실행한다"
     if not fsutil.inside(root, path.parent):
@@ -134,7 +137,7 @@ def run(root, dry_run=False, force=False):
             continue
         # 행 1
         if manifest.written_by_newer(entry, version):
-            line(ERROR, rel, NEED_UPDATE)
+            line(ERROR, rel, manifest.UNREADABLE_VERSION if manifest.version_unreadable(entry) else NEED_UPDATE)
             continue
         want = manifest.written_entry(entry, data, version, wikigen.config_sha256_for(rel, fp))
         # 행 2
@@ -193,7 +196,8 @@ def run(root, dry_run=False, force=False):
             continue
         path = root / rel
         if manifest.written_by_newer(entry, version):
-            line(NOTICE, rel, "은퇴한 생성 파일이지만 더 새 플러그인이 쓴 것이라 지우지 않는다")
+            line(NOTICE, rel, f"은퇴한 생성 파일이지만 지우지 않는다. {manifest.UNREADABLE_VERSION}"
+                 if manifest.version_unreadable(entry) else "은퇴한 생성 파일이지만 더 새 플러그인이 쓴 것이라 지우지 않는다")
             continue
         if not fsutil.exists(path):
             del files[rel]

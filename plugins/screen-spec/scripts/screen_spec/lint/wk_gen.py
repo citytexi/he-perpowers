@@ -56,7 +56,7 @@ def _generated(ctx, s):
 def _judge(ctx, rel, data, entry, version, fp):
     """(수준, 메시지) 또는 None. 설계 5.3 "WK-09 상세" 표의 첫 행."""
     if manifest.written_by_newer(entry, version):
-        return compat.WARNING, NEED_UPDATE
+        return compat.WARNING, manifest.UNREADABLE_VERSION if manifest.version_unreadable(entry) else NEED_UPDATE
     path = ctx.root / rel
     if not os.path.lexists(path):
         return compat.WARNING, f"생성 파일이 없다. {NEED_SYNC}"

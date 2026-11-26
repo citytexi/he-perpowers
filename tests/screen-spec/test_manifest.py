@@ -107,6 +107,25 @@ class ManifestTest(unittest.TestCase):
                 with self.assertRaises(manifest.ManifestError):
                     manifest.load(d)
 
+    def test_unknown_value_round_trip(self):
+        # 모르는 값의 C1 제어 문자·서로게이트는 이스케이프해 쓴다. 다시 읽으면 같은 값이다
+        with tempfile.TemporaryDirectory() as d:
+            write(d, 'manifest_version: 1\nfiles: {}\nfuture: {a: "x\\x85y\\u0080z", b: "\\ud800"}\n'
+                     '"키 \\x85": 1\n')
+            m = manifest.load(d)
+            text = manifest.dumps(m)
+            self.assertFalse(any(0x80 <= ord(c) <= 0x9f for c in text), text)
+            write(d, text)
+            self.assertEqual(manifest.load(d).extra, m.extra)
+
+    def test_non_json_values_rejected(self):
+        # 다시 쓰면 다른 값이 되는 값(날짜, 이진, NaN·무한대)은 읽을 때 거부한다
+        for value in ("2026-11-25", "!!binary aGVsbG8=", ".nan", ".inf", "2026-11-25T10:00:00"):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as d:
+                write(d, f"manifest_version: 1\nfiles: {{}}\nfuture: {value}\n")
+                with self.assertRaises(manifest.ManifestError):
+                    manifest.load(d)
+
     def test_nfc_keys(self):
         import unicodedata
         nfd = unicodedata.normalize("NFD", "wiki/한글.md")
@@ -123,6 +142,39 @@ class ManifestTest(unittest.TestCase):
             write(d, f'manifest_version: 1\nfiles:\n  "{nfd}": {{}}\n  "{nfc}": {{}}\n')
             with self.assertRaises(manifest.ManifestError):
                 manifest.load(d)
+
+
+class GitEnvTest(unittest.TestCase):
+    def test_drops_repo_location_vars(self):
+        import os
+        from unittest import mock
+        from screen_spec import gitenv
+        drop = {k: "/x" for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                                  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH")}
+        with mock.patch.dict(os.environ, drop, clear=False):
+            os.environ.pop("GIT_SSH_COMMAND", None)
+            env = gitenv.git_env()
+        for k in drop:
+            self.assertNotIn(k, env)
+        self.assertEqual(env["GIT_SSH_COMMAND"], "ssh -o BatchMode=yes")
+        with mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "my-ssh"}):
+            self.assertEqual(gitenv.git_env()["GIT_SSH_COMMAND"], "my-ssh")
+
+
+class FsutilTest(unittest.TestCase):
+    def test_listed_unreadable_gitignore(self):
+        import os
+        from screen_spec import fsutil
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
+            self.skipTest("root는 권한 000 파일도 읽는다")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / ".gitignore"
+            p.write_text("wiki/personal-private/\n", encoding="utf-8")
+            p.chmod(0)
+            try:
+                self.assertFalse(fsutil.listed(d, "wiki/personal-private/"))
+            finally:
+                p.chmod(0o644)
 
 
 class VersionTest(unittest.TestCase):

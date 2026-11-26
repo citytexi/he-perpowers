@@ -4,6 +4,8 @@
 모르는 최상위 키와 항목 키는 읽고 다시 쓸 때 그대로 남긴다(더 새 플러그인이 쓴 파일을 깨지 않는다).
 """
 import hashlib
+import json
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -51,6 +53,16 @@ def written_by_newer(entry, version):
     return entry is not None and compat.is_newer(entry.get("plugin_version"), version)
 
 
+# plugin_version을 읽을 수 없는 항목의 안내. 더 새 플러그인의 것으로 보는 판정(written_by_newer)은 같다
+UNREADABLE_VERSION = ("목록 항목의 plugin_version을 읽을 수 없다. 더 새 플러그인이 쓴 것으로 보고 건드리지 않는다. "
+                      "플러그인을 업데이트하거나 목록 파일을 git에서 되살린다")
+
+
+def version_unreadable(entry):
+    """항목의 plugin_version이 `X.Y.Z` 형식이 아닌가. 항목이 없으면 False."""
+    return entry is not None and compat.version_key(entry.get("plugin_version")) is None
+
+
 def written_entry(entry, data, version, config_sha256=None):
     """data를 version으로 쓰거나 등록한 뒤의 항목. 모르는 항목 키는 남긴다. config_sha256은 설정 의존 파일만 준다."""
     want = dict(entry or {})
@@ -86,6 +98,9 @@ def load(root):
     if not _string_keys(data):
         # 다시 쓸 때 키 정렬이 str과 다른 형을 비교하지 못한다. 손으로 고친 파일로 보고 읽지 않는다
         raise ManifestError("매핑 키가 문자열이 아닌 곳이 있다")
+    if not _json_values(data):
+        # 모르는 값도 다시 쓸 때 그대로 남겨야 한다. JSON 흐름 문법으로 같은 값이 되지 않는 값은 읽지 않는다
+        raise ManifestError("다시 쓰면 값이 바뀌는 값(날짜, 이진, NaN·무한대 등)이 있다")
     files = data.get("files")
     if files is None:
         files = {}
@@ -110,6 +125,26 @@ def _readable_paths(files):
     return {unicodedata.normalize("NFC", k): {} for k in files if isinstance(k, str)}
 
 
+def _json_values(value):
+    if isinstance(value, dict):
+        return all(_json_values(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_json_values(v) for v in value)
+    if isinstance(value, float):
+        return math.isfinite(value)
+    return value is None or isinstance(value, (str, bool, int))
+
+
+# JSON 문자열 안에 그대로 두면 YAML이 다시 읽지 못하거나(C1 제어 문자, 서로게이트, 비문자) 줄을 나누는 글자
+_ESCAPE = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufffe\uffff]")
+
+
+def _json(value):
+    """한 줄 JSON(키 정렬). 한글은 그대로 두고 위 글자만 \\uXXXX로 쓴다. 다시 읽으면 같은 값이다."""
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    return _ESCAPE.sub(lambda m: "\\u%04x" % ord(m.group()), text)
+
+
 def _string_keys(value):
     if isinstance(value, dict):
         return all(isinstance(k, str) and _string_keys(v) for k, v in value.items())
@@ -119,7 +154,7 @@ def _string_keys(value):
 
 
 def _key(key):
-    return key if _PLAIN_KEY.fullmatch(key) and "/" in key else yamlio.quote(key)
+    return key if _PLAIN_KEY.fullmatch(key) and "/" in key else _json(str(key))
 
 
 def dumps(m):
@@ -127,9 +162,9 @@ def dumps(m):
     lines = [HEADER, f"manifest_version: {m.version}", "files:"]
     files = {unicodedata.normalize("NFC", k): v for k, v in m.files.items()}
     for key in sorted(files):
-        lines.append(f"  {_key(key)}: {yamlio.dump_flow(files[key])}")
+        lines.append(f"  {_key(key)}: {_json(files[key])}")
     if not files:
         lines[-1] = "files: {}"
     for key in sorted(m.extra):
-        lines.append(f"{_key(key) if '/' in key else yamlio.quote(key)}: {yamlio.dump_flow(m.extra[key])}")
+        lines.append(f"{_key(key) if '/' in key else _json(str(key))}: {_json(m.extra[key])}")
     return "\n".join(lines) + "\n"

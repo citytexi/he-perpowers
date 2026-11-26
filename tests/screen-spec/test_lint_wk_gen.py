@@ -138,6 +138,15 @@ class GeneratedTest(Base):
         edits = {MAN: man_with(newer), CONV: read(CONV) + "더 새 플러그인 내용\n"}
         self.assertEqual(self.wk(edits), hit("WK-09", WARN, CONV))
 
+    def test_unreadable_entry_version(self):
+        def bad(man):
+            man.files[CONV]["plugin_version"] = "abc"
+        root, sha = lintcase.make_repo(self.new_dir(), {MAN: man_with(bad)})
+        from screen_spec import lint as lintpkg
+        got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
+        self.assertEqual([g[:2] for g in got], [(WARN, CONV)], got)
+        self.assertIn("plugin_version을 읽을 수 없다", got[0][2])
+
     def test_old_generated_content(self):
         old = (read(CONV) + "옛 플러그인이 만든 내용\n").encode("utf-8")
 

@@ -161,7 +161,7 @@ def _plan_generated(root, p, settings):
     """없는 생성 파일만 만들고(설계 5.2 행 2), 목록 파일에는 그 항목만 더한다."""
     rel_man = manifest.MANIFEST
     path = root / rel_man
-    if os.path.islink(path) or (_exists(path) and not path.is_file()):
+    if fsutil.bad_parent(root, rel_man) is not None or os.path.islink(path) or (_exists(path) and not path.is_file()):
         p.lines.append(f"알림\t{rel_man}\t목록 파일이 심볼릭 링크이거나 파일이 아니어서 위키 생성 파일을 만들지 않는다. "
                        "치운 뒤 실행한다: screen-spec sync")
         return
@@ -181,6 +181,11 @@ def _plan_generated(root, p, settings):
     changed = False
     for rel, data in wikigen.generate(settings).items():
         entry = files.get(rel)
+        bad = fsutil.bad_parent(root, rel)
+        if bad is not None:
+            p.lines.append(f"알림\t{rel}\t상위 폴더 {bad[0]}가 {bad[1]}. init과 sync가 쓰지 않는다. 일반 폴더로 바꾼 뒤 "
+                           "실행한다: screen-spec sync")
+            continue
         if _exists(root / rel):
             # 이미 있는 생성 파일은 init이 고치지 않는다. 맞추는 것은 sync다.
             # 목록에 없으면(중단된 init, 손으로 쓴 파일) lint WK-00이 WK 규칙을 끄므로 sync를 안내한다
@@ -193,7 +198,9 @@ def _plan_generated(root, p, settings):
                                "(내용이 생성 결과와 같으면 등록하고, 다르면 옮길 방법을 알린다)")
             continue
         if manifest.written_by_newer(entry, version):
-            p.lines.append(f"알림\t{rel}\t더 새 플러그인이 등록한 생성 파일이라 만들지 않는다. 플러그인 업데이트 필요")
+            why = manifest.UNREADABLE_VERSION if manifest.version_unreadable(entry) else \
+                "더 새 플러그인이 등록한 생성 파일이라 만들지 않는다. 플러그인 업데이트 필요"
+            p.lines.append(f"알림\t{rel}\t{why}")
             continue
         want = manifest.written_entry(entry, data, version, wikigen.config_sha256_for(rel, fp))
         p.generated.append((rel, data))
@@ -290,7 +297,10 @@ def plan(root, app, prefixes, base_ref=None, commit_build=False, private_pages=F
 
 
 def _create(dest, content):
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+    except FileExistsError:
+        raise InitError(f"{dest.parent}가 폴더가 아니다(같은 이름의 파일이 있다). 치운 뒤 다시 실행한다") from None
     if isinstance(content, Path):
         data = content.read_bytes()
     elif isinstance(content, bytes):

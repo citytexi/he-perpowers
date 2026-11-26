@@ -487,6 +487,28 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(list(outside.iterdir()), [])
         self.assertEqual(kinds(out)[("생성", CONV)], 1)
 
+    def test_symlinked_dir_inside(self):
+        # 저장소 안을 가리키는 폴더 링크(wiki/templates → raw/)도 따라가 쓰지 않는다
+        (self.root / "raw").mkdir(exist_ok=True)
+        before = sorted(p.name for p in (self.root / "raw").iterdir())
+        (self.root / "wiki" / "templates").symlink_to(self.root / "raw", target_is_directory=True)
+        out, _ = self.sync()
+        under = [rel for rel in GENERATED if rel.startswith("wiki/templates/")]
+        for rel in under:
+            self.assertEqual(kinds(out)[("오류", rel)], 1, rel)
+        self.assertEqual(sorted(p.name for p in (self.root / "raw").iterdir()), before)
+
+    def test_unreadable_entry_version(self):
+        # plugin_version을 읽을 수 없는 항목은 더 새것으로 보고 쓰지 않는다. 메시지는 따로 낸다
+        self.sync()
+        m = self.man()
+        m.files[SOURCE]["plugin_version"] = "abc"
+        self.save_man(m)
+        self.config("private_pages: false", "private_pages: true")
+        out, _ = self.sync()
+        line, = [l for l in out if l.startswith(f"오류\t{SOURCE}\t")]
+        self.assertIn("plugin_version을 읽을 수 없다", line)
+
     def test_symlinked_file(self):
         self.sync()
         target = self.root / "conv-copy.md"

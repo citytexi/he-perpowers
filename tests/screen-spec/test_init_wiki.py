@@ -232,6 +232,25 @@ class InitWikiTest(unittest.TestCase):
             self.assertTrue(notice, lines)
             self.assertIn("심볼릭 링크", notice[0])
 
+    def test_generated_dir_symlink_inside_not_followed(self):
+        (self.root / "raw").mkdir()
+        (self.root / "wiki").mkdir()
+        (self.root / "wiki" / "templates").symlink_to(self.root / "raw", target_is_directory=True)
+        lines = self.init()
+        self.assertEqual(sorted(p.name for p in (self.root / "raw").iterdir()), [".gitkeep"])
+        self.assertNotIn(f"생성\t{SCREEN}", lines)
+        notice = [l for l in lines if l.startswith(f"알림\t{SCREEN}\t")]
+        self.assertTrue(notice, lines)
+        self.assertIn("심볼릭 링크", notice[0])
+
+    def test_parent_is_regular_file(self):
+        # 폴더 자리에 파일이 있으면 "실행 중에 생겼다"가 아니라 그 사실을 알린다
+        self.write("wiki/concepts", "파일\n")
+        with self.assertRaises(init_cmd.InitError) as cm:
+            self.init()
+        self.assertNotIn("실행 중에 생겼다", str(cm.exception))
+        self.assertIn("wiki/concepts", str(cm.exception))
+
     def test_bad_wiki_config_skips_generated(self):
         self.write(CFG, 'config_version: 1\napps:\n  sample:\n    id_prefixes: [A]\nbuild:\n  commit: false\n'
                         'wiki:\n  impl_paths: "docs"\n')

@@ -19,6 +19,27 @@ def exists(path):
     return os.path.lexists(path)
 
 
+def bad_parent(root, rel):
+    """rel의 상위 폴더 중 root 아래에서 심볼릭 링크이거나 폴더가 아닌 첫 조각: (그 상대 경로, 이유). 없으면 None.
+
+    저장소 안을 가리키는 폴더 링크(wiki/templates → raw/)도 따라가 쓰면 다른 곳의 파일을 만들거나 덮으므로 거부한다.
+    """
+    parts = rel.split("/")[:-1]
+    for i in range(1, len(parts) + 1):
+        sub = "/".join(parts[:i])
+        try:
+            st = os.lstat(Path(root) / sub)
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
+            return sub, f"확인할 수 없다: {type(exc).__name__}"
+        if stat.S_ISLNK(st.st_mode):
+            return sub, "심볼릭 링크다"
+        if not stat.S_ISDIR(st.st_mode):
+            return sub, "폴더가 아니다(같은 이름의 파일이 있다)"
+    return None
+
+
 def inside(root, path):
     """링크를 모두 푼 path가 root 안에 있는가."""
     try:
@@ -74,7 +95,11 @@ def listed(root, rel_dir):
     """git 없이 판정한다: rel_dir나 그 상위 폴더가 .gitignore에 한 줄로 적혀 있는가."""
     parts = rel_dir.strip("/").split("/")
     wanted = {"/".join(parts[:i]) for i in range(1, len(parts) + 1)}
-    normalized = {line.strip().lstrip("/").rstrip("/") for line in _read(root).splitlines()}
+    try:
+        text = _read(root)
+    except OSError:
+        return False   # 읽을 수 없으면 적혀 있지 않은 것으로 본다(줄을 더하려다 쓰기에서 오류를 낸다)
+    normalized = {line.strip().lstrip("/").rstrip("/") for line in text.splitlines()}
     return bool(wanted & normalized)
 
 
