@@ -293,6 +293,46 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(kinds(out), Counter({("오류", CONV): 1}))
         self.assertEqual(self.read(CONV), "고침\n".encode())
 
+    def test_row5_force_assume_unchanged(self):
+        # git status가 비어도(assume-unchanged·skip-worktree) 작업 트리 내용이 HEAD와 다르면 덮지 않는다
+        for flag in ("--assume-unchanged", "--skip-worktree"):
+            with self.subTest(flag=flag):
+                self.fresh()
+                self.sync()
+                git(self.root, "add", "-A")
+                git(self.root, "commit", "-q", "--allow-empty", "-m", "c")
+                git(self.root, "update-index", flag, CONV)
+                self.write(CONV, self.read(CONV) + "숨긴 변경\n".encode())
+                before = self.read(CONV)
+                out, err = self.sync(force=True)
+                self.assertEqual(kinds(out), Counter({("오류", CONV): 1}))
+                self.assertEqual(self.read(CONV), before)
+                self.assertTrue(any(CONV in line for line in err), err)
+                git(self.root, "update-index", flag.replace("--", "--no-"), CONV)
+
+    def test_row5_force_show_untracked_no(self):
+        # 사용자 설정 status.showUntrackedFiles=no가 git status를 깨뜨려도 추적하지 않는 파일이라고 알린다
+        git(self.root, "config", "status.showUntrackedFiles", "no")
+        self.sync()
+        git(self.root, "add", "-A")
+        git(self.root, "rm", "-q", "--cached", SOURCE)
+        git(self.root, "commit", "-q", "-m", "c")
+        self.write(SOURCE, "손으로 고친 템플릿\n")
+        out, err = self.sync(force=True)
+        self.assertEqual(kinds(out), Counter({("오류", SOURCE): 1}))
+        self.assertEqual(self.read(SOURCE), "손으로 고친 템플릿\n".encode())
+        self.assertTrue(any("추적하지 않" in line for line in err), err)
+        self.assertFalse(any("git 저장소가 아니" in line for line in err), err)
+
+    def test_row5_force_no_head(self):
+        # 커밋이 하나도 없으면 되살릴 내용이 없다
+        self.sync()
+        git(self.root, "add", "-A")
+        self.write(CONV, "고침\n")
+        out, err = self.sync(force=True)
+        self.assertEqual(kinds(out), Counter({("오류", CONV): 1}))
+        self.assertEqual(self.read(CONV), "고침\n".encode())
+
     # 행 6
     def test_row6_user_file(self):
         self.sync()

@@ -22,36 +22,50 @@ ADD = "추가"
 ERROR = compat.ERROR
 
 NEED_UPDATE = "플러그인 업데이트 필요: 더 새 플러그인이 쓴 파일이다. 플러그인을 업데이트한 뒤 다시 실행한다"
-_GIT_CONFIG = ("-c", "color.ui=never", "-c", "diff.noprefix=false", "-c", "diff.relative=false")
+# 출력 모양과 판정을 바꾸는 사용자 설정을 끈다. fsmonitor가 낡으면 status가 변경을 놓친다
+_GIT_CONFIG = ("-c", "color.ui=never", "-c", "diff.noprefix=false", "-c", "diff.relative=false",
+               "-c", "core.fsmonitor=false")
 
 
-def _git(root, *args):
+def _git(root, *args, text=True):
     cmd = ["git", "-C", str(root), *_GIT_CONFIG, *args]
+    kw = {"text": True, "encoding": "utf-8", "errors": "replace"} if text else {}
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              env=git_env(), check=False, timeout=15)
+        return subprocess.run(cmd, capture_output=True, env=git_env(), check=False, timeout=15, **kw)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        return subprocess.CompletedProcess(cmd, 127, "", type(exc).__name__)
+        return subprocess.CompletedProcess(cmd, 127, "" if text else b"", type(exc).__name__)
 
 
-def _uncommitted(root, rel):
-    """(커밋하지 않은 변경이 있거나 알 수 없음, stderr에 쓸 줄).
+def _uncommitted(root, rel, current):
+    """(덮어쓰면 안 되는가, stderr에 쓸 줄). current는 작업 트리 파일의 지금 바이트다.
 
-    추적하지 않는 파일과 .gitignore로 무시되는 파일도 커밋하지 않은 것으로 본다. 그 내용은 git에 없어 되살릴 수 없다.
+    덮어써도 되는 것은 추적되는 파일이고 지금 내용(LF 기준)이 HEAD에 커밋된 내용과 같을 때뿐이다. 그때만 git에서 되살릴 수 있다.
+    git status는 assume-unchanged·skip-worktree·core.ignoreStat·낡은 fsmonitor에서 변경을 놓치므로 판정에 쓰지 않고
+    이유를 고르는 데만 쓴다.
     """
-    status = _git(root, "status", "--porcelain", "--ignored=matching", "--", rel)
-    if status.returncode != 0:
+    probe = _git(root, "rev-parse", "--is-inside-work-tree")
+    if probe.returncode != 0 or probe.stdout.strip() != "true":
         return True, [f"{rel}: git 저장소가 아니거나 git을 실행할 수 없어 커밋 여부를 알 수 없다"]
-    state = status.stdout.strip()
-    if not state:
+    if _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").returncode != 0:
+        return True, [f"{rel}: 커밋이 아직 없어 이 파일은 git에서 되살릴 수 없다"]
+    tracked = _git(root, "ls-files", "-z", "--", rel)
+    head = _git(root, "cat-file", "blob", f"HEAD:./{rel}", text=False)
+    if tracked.returncode == 0 and tracked.stdout.strip("\0") and head.returncode == 0 and \
+            head.stdout.replace(b"\r\n", b"\n") == current.replace(b"\r\n", b"\n"):
         return False, []
+    # 이유 고르기. -unormal은 사용자 설정 status.showUntrackedFiles=no와 --ignored가 부딪혀 git이 멈추는 것을 막는다
+    status = _git(root, "status", "--porcelain", "-unormal", "--ignored=matching", "--", rel)
+    state = status.stdout.strip() if status.returncode == 0 else ""
     if state.startswith("!!"):
         return True, [f"{rel}: .gitignore로 무시되어 git에 커밋되지 않은 파일이다: {state}"]
-    if state.startswith("??"):
-        return True, [f"{rel}: git이 추적하지 않아 커밋되지 않은 파일이다: {state}"]
-    diff = _git(root, "diff", "--no-color", "--no-ext-diff", "--", rel)
+    if state.startswith("??") or tracked.returncode == 0 and not tracked.stdout.strip("\0"):
+        return True, [f"{rel}: git이 추적하지 않아 커밋되지 않은 파일이다" + (f": {state}" if state else "")]
+    if head.returncode != 0:
+        return True, [f"{rel}: HEAD에 커밋되지 않은 파일이다" + (f": {state}" if state else "")]
+    diff = _git(root, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD", "--", rel)
     lines = diff.stdout.splitlines() if diff.returncode == 0 else []
-    return True, lines or [f"{rel}: 커밋하지 않은 변경: {state}"]
+    return True, lines or [f"{rel}: 작업 트리 내용이 HEAD에 커밋된 내용과 다르다(git status에 보이지 않는 변경일 수 있다"
+                           f": assume-unchanged·skip-worktree 등)" + (f": {state}" if state else "")]
 
 
 def _unsafe(root, path):
@@ -155,7 +169,7 @@ def run(root, dry_run=False, force=False):
                                  "커밋하고 --force로 다시 실행한다")
                 continue
             else:
-                dirty, diff = _uncommitted(root, rel)
+                dirty, diff = _uncommitted(root, rel, current)
                 if dirty:
                     line(ERROR, rel, "커밋하지 않은 변경이 있거나 커밋되지 않은 파일(추적하지 않음·무시됨)이라 --force여도 "
                                      "쓰지 않는다(자세한 내용은 stderr). 커밋하거나 되돌린 뒤 다시 실행한다")
