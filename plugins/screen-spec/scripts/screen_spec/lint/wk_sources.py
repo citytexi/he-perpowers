@@ -1,7 +1,7 @@
 """WK-06(raw↔sources), WK-08(판본 상태) (설계 5.3).
 
 WK-06은 stem으로 raw/ 안 `.md`(raw/assets/ 제외)와 `wiki/sources/` 페이지를 짝짓는다. 화면 모델은 sources 페이지를 요구하지 않는다.
-WK-08은 참고 위키 check-status.py의 검사를 모두 옮기고, 화면 기획 판본(설정 apps의 화면 폴더)에 검사를 더한다.
+WK-08은 설계 5.3 "WK-08 상세"의 판본 상태 검사를 모두 하고, 화면 기획 판본(설정 apps의 화면 폴더)에 검사를 더한다.
 위키 상태가 READY가 아니면 아무것도 내지 않는다. 프론트매터 형식 오류는 WK-02가 낸다.
 """
 from .. import compat

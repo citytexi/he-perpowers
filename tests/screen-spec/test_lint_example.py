@@ -1,4 +1,5 @@
 """SS-21과 예시 전체 lint, CLI 사례 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k example"""
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,25 @@ class ExampleLint(unittest.TestCase):
             root, first = lintcase.make_repo(tmp, edits)
             self.assertEqual(lintcase.lint(root, first, rules=None, notes=True), (0, BASE_OUT + note))
             self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
+
+    def test_example_generated(self):
+        """예시의 생성 파일과 목록 파일은 현재 생성 원본과 예시 설정으로 만든 것과 같다."""
+        from screen_spec import compat, sync_cmd, wikigen, yamlio
+        cfg = yamlio.load_text_strict((lintcase.EXAMPLE / compat.CONFIG_FILE).read_text(encoding="utf-8"))
+        generated = wikigen.generate(wikigen.settings_from_config(cfg))
+        self.assertTrue(generated)
+        for rel, data in generated.items():
+            self.assertEqual((lintcase.EXAMPLE / rel).read_bytes(), data, rel)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "example"
+            shutil.copytree(lintcase.EXAMPLE, root)
+            out, err = sync_cmd.run(root)
+            self.assertEqual((out, err), ([], []))
+            before = {p.relative_to(lintcase.EXAMPLE / "wiki"): p.read_bytes()
+                      for p in sorted((lintcase.EXAMPLE / "wiki").rglob("*")) if p.is_file()}
+            after = {p.relative_to(root / "wiki"): p.read_bytes()
+                     for p in sorted((root / "wiki").rglob("*")) if p.is_file()}
+            self.assertEqual(after, before)
 
     def test_draft_left(self):
         code, out = run({D + RAW_NAME: "x"})

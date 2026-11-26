@@ -1,7 +1,7 @@
 # screen-spec 설치와 배포
 
 화면 기획 플러그인 `screen-spec`을 대상 저장소에 설치하고 초기화하는 방법이다.
-저장 규칙은 [storage-rules.md](storage-rules.md)에 있다.
+저장 규칙은 [storage-rules.md](storage-rules.md)에 있다. 위키 운영 규칙은 [wiki-rules.md](wiki-rules.md), 위키 데이터 계약은 [wiki-conventions.md](wiki-conventions.md)에 있다.
 
 이 문서와 규칙 문서는 플러그인 폴더 안에 있어서 플러그인과 함께 설치된다. 설치된 플러그인에서는 `${CLAUDE_PLUGIN_ROOT}/docs/`로 읽는다.
 
@@ -15,15 +15,21 @@
 | `plugins/screen-spec/bin/screen-spec` | 명령. 플러그인이 켜져 있으면 Bash 도구의 PATH에 들어간다 |
 | `plugins/screen-spec/scripts/screen_spec/` | Python 3 공용 코드 |
 | `plugins/screen-spec/scripts/_vendor/` | 동봉한 PyYAML(`VENDOR.md`) |
-| `plugins/screen-spec/templates/target/` | init이 대상 저장소에 복사하는 골격 |
-| `plugins/screen-spec/docs/` | 규칙, 설치 문서, 예시 |
+| `plugins/screen-spec/templates/target/` | init이 대상 저장소에 없을 때만 복사하는 소유 파일(골격) |
+| `plugins/screen-spec/templates/wiki/` | 위키 페이지 템플릿. 대상 저장소 `wiki/templates/*.md`의 생성 원본 |
+| `plugins/screen-spec/templates/wiki-claude.md` | 대상 저장소 `wiki/CLAUDE.md`의 생성 원본 |
+| `plugins/screen-spec/templates/retired.yaml` | 은퇴한 생성 파일 목록 |
+| `plugins/screen-spec/docs/wiki-rules.md` | 위키 운영 규칙(에이전트 지시). 스킬이 `${CLAUDE_PLUGIN_ROOT}/docs/wiki-rules.md`로 읽는다 |
+| `plugins/screen-spec/docs/wiki-conventions.md` | 위키 데이터 계약 정본. 대상 저장소 `wiki/conventions.md`의 생성 원본 |
+| `plugins/screen-spec/docs/` | 그 밖의 규칙, 설치 문서, 예시(`examples/`) |
 | `tests/screen-spec/` | 테스트. 플러그인 폴더 밖이라 설치되지 않는다 |
 
 ### 무엇을 어디에 두나
 
 - **플러그인에 둔다:** 스킬, 스크립트, 스키마, 렌더러, 범용 규칙. 스킬과 스크립트가 `${CLAUDE_PLUGIN_ROOT}`에서 읽는다. 플러그인을 업데이트하면 모든 대상 저장소에 같이 반영된다.
 - **대상 저장소에 둔다:** 설정, 화면 ID 등록부, 기획 데이터(`raw/`, `wiki/`), 그리고 그 저장소가 직접 고쳐 쓰는 파일.
-- **`templates/target/`에는 대상 저장소가 소유하는 파일만 둔다.** init은 없는 파일만 복사하므로, 여기 둔 파일은 첫 init 뒤에는 플러그인 업데이트가 반영되지 않는다. 범용 규칙을 여기 두면 저장소마다 규칙이 따로 논다(#3에서 파일 복사 배포를 기각한 이유). 위키 골격 중 무엇을 플러그인에, 무엇을 템플릿에 둘지는 #6이 정한다.
+- **`templates/target/`에는 대상 저장소가 소유하는 파일만 둔다.** init은 없는 파일만 복사하므로, 여기 둔 파일은 첫 init 뒤에는 플러그인 업데이트가 반영되지 않는다. 범용 규칙을 여기 두면 저장소마다 규칙이 따로 논다(#3에서 파일 복사 배포를 기각한 이유).
+- **위키의 범용 규칙은 생성 파일로 배포한다.** `wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`는 플러그인 원본과 설정 `wiki.*`로 만들고 `screen-spec sync`가 갱신한다. 프로젝트 전용 내용은 소유 파일 `wiki/conventions.local.md`와 소유 폴더 `wiki/templates.local/`에 둔다. 아래 [위키 생성 파일과 sync](#위키-생성-파일과-sync).
 - **초기화 명령은 하나다.** 위키 골격 생성도 이 init이 맡는다. #6은 별도 init을 만들지 않고 `templates/target/`에 파일을 더하거나 `init_cmd`에 단계를 더한다.
 
 ### 확장
@@ -52,15 +58,54 @@
 ## 검사
 
 ```bash
-screen-spec lint [--root <경로>] [--base <ref>]
+screen-spec lint [--root <경로>] [--base <ref>] [--notes]
 ```
 
-저장소가 storage-rules의 규칙을 지키는지 검사한다. 규칙 목록은 [storage-rules.md](storage-rules.md) §9다.
+저장소가 저장 규칙(SS)과 위키 규칙(WK)을 지키는지 검사한다. SS 규칙 목록은 [storage-rules.md](storage-rules.md) §9, WK 규칙 목록은 아래 [위키 규칙](#위키-규칙)이다.
 
-- 출력은 한 줄에 하나이고 칸은 탭이다: `규칙	수준	경로	메시지`. 수준은 `오류` 또는 `경고`다. 경로, 규칙, 메시지 순으로 정렬한다.
-- 종료 코드는 `오류`가 하나라도 있을 때만 1이다. `경고`만 있으면 0이다.
+- 출력은 한 줄에 하나이고 칸은 탭이다: `규칙	수준	경로	메시지`. 경로, 규칙, 메시지 순으로 정렬한다. 한 (규칙, 경로)에 여러 줄이 나올 수 있다.
+- 수준은 `오류`, `경고`, `참고`다. `참고`는 `--notes`를 줄 때만 출력한다. 고칠 필요는 없지만 검토할 만한 곳이다(약연결 등).
+- 종료 코드는 `오류`가 하나라도 있을 때만 1이다. `경고`와 `참고`는 종료 코드에 영향을 주지 않는다.
 - `--base`는 `raw/` 변경 검사(SS-16)의 비교 기준이다. 없으면 설정의 `lint.base_ref`, 그것도 없으면 `origin/HEAD`를 쓴다.
 - CI에서는 전체 이력이 필요하다. [CI](#ci)의 `fetch-depth: 0`을 따른다.
+
+### 위키 규칙
+
+검사 대상, 정렬, 종료 코드는 SS 규칙과 같다. 페이지 분류와 링크 해석은 설계 문서 5.3을 따른다. 위키 운영에서 각 지적을 어떻게 처리하는지는 [wiki-rules.md](wiki-rules.md)의 "lint"다.
+
+| ID | 검사 | 수준 |
+|---|---|---|
+| WK-00 | 목록 파일 `wiki/.screen-spec-generated.yaml`이 없는데 `wiki/` 아래에 `.md`가 있다. 이때는 WK-01만 돈다. 목록 파일도 `.md`도 없으면 WK 규칙을 하나도 돌리지 않는다 | 경고 |
+| WK-01 | 민감 패턴(이메일, 휴대전화 번호, 키·비밀번호·토큰 대입, JWT, 주민등록번호, 홈 디렉터리 절대 경로). 생성 페이지·템플릿·보고서를 포함한 모든 위키 페이지. 메시지에는 종류와 줄 번호만 적는다 | 오류 |
+| WK-02 | 프론트매터: YAML 매핑, `tags`(비지 않은 목록), `updated`(`YYYY-MM-DD`). `sources/`·`concepts/`·`entities/`는 `sources`(목록)도 있다 | 오류 |
+| WK-03 | 깨진 위키 링크. 콘텐츠 페이지와 `wiki/index.md`는 오류, 그 밖의 위키 페이지는 경고. `log.md`와 lint 보고서는 보지 않는다 | 오류/경고 |
+| WK-04 | 의존 방향: 콘텐츠 페이지가 `wiki.impl_paths` 아래를 링크한다. `wiki/index.md`는 허용한다. 그 밖의 위키 페이지는 `참고` | 오류/참고 |
+| WK-05 | 고아: 인바운드 링크가 없는 `sources/`·`concepts/`·`entities/`·`synthesis/` 페이지(open-questions, 보고서 제외). 인바운드가 하나면 `참고`(약연결) | 오류/참고 |
+| WK-06 | raw↔sources: `raw/`(`raw/assets/` 제외)의 `.md`마다 같은 stem의 `wiki/sources/` 페이지가 있고, 그 반대도 있다. sources 페이지의 `sources:`가 자기 원본 파일명을 포함한다 | 오류 |
+| WK-07 | 출처 추적: `concepts/`·`entities/` 본문이 링크한 sources 페이지가 프론트매터 `sources:`에 있다 | 오류 |
+| WK-08 | 판본 상태: `status`·`superseded_by`·`supersedes`·`scope`, 체인이 `current`에서 끝남, 짝 맞춤, `wiki/index.md` 표기. 화면 기획 판본은 `current`·`superseded`만, `current`가 가장 큰 버전 | 오류/경고 |
+| WK-09 | 생성 파일 상태. 아래 [WK-09](#wk-09) | 경고/오류 |
+| WK-10 | `wiki.private_pages`나 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 git에서 무시되지 않거나, 그 안 파일이 추적된다. git 저장소가 아니면 경고 하나로 생략한다 | 오류 |
+| WK-11 | stem 고유성: `raw/` 안 `.md` stem이 겹치거나, 위키 페이지 stem이 겹친다(템플릿 제외) | 오류 |
+| WK-12 | 설정에 없앤 키 `wiki.privacy_policy`가 남아 있다 | 경고 |
+| WK-14 | 설정 `wiki.*` 값의 형식이 틀렸다(`impl_paths`가 문자열 목록이 아님, `private_pages`·`mask_names`가 불리언이 아님) | 오류 |
+
+- 설정 파일을 읽지 못하면(SS-00) 설정이 필요한 WK-04·WK-09·WK-10·WK-12는 건너뛴다. WK-14가 있으면 WK-04·WK-09·WK-10을 건너뛴다.
+- WK-13(open-questions 형식)은 아직 없다. 번호만 잡아 두었다.
+
+#### WK-09
+
+목록 파일이 있을 때 현재 플러그인의 생성 파일마다 아래에서 처음 맞는 한 줄만 낸다.
+
+| 순서 | 상황 | 수준 | 할 일 |
+|---|---|---|---|
+| 1 | 목록의 `manifest_version`이나 항목의 `plugin_version`이 실행 중인 플러그인보다 새것 | 경고 | 플러그인을 업데이트한다 |
+| 2 | 생성 파일이 없거나 목록에 없다 | 경고 | `screen-spec sync` |
+| 3 | 해시가 현재 내용과 다르다(사람이 고쳤다) | 경고 | 고친 내용을 `conventions.local.md`·`templates.local/`로 옮기고 sync |
+| 4 | `wiki/conventions.md`의 `config_sha256`이 현재 설정 지문과 다르다 | 오류 | 설정이 바뀌었는데 계약 파일이 옛 설정을 말한다. `screen-spec sync` |
+| 5 | 내용이 현재 플러그인으로 만든 내용과 다르다(그 밖) | 경고 | `screen-spec sync` |
+
+설정 변경은 그 저장소 스스로의 변경이라 오류다. 플러그인 업데이트로 생기는 차이는 경고다. 업데이트만으로 대상 저장소의 lint가 실패하지 않게 하기 위해서다.
 
 ## 설치
 
@@ -88,14 +133,25 @@ screen-spec init --app '<앱>' --prefixes '<접두사,...>' [--commit-build] [--
 
 init이 만드는 것(없는 것만 만든다):
 
-| 파일 | 내용 |
-|---|---|
-| `raw/.gitkeep`, `wiki/.gitkeep` | 폴더 골격 |
-| `screen-ids.yaml` | 빈 화면 ID 등록부(storage-rules §2) |
-| `.gitignore` | 설정의 `build.commit`이 거짓이고 `build/screens/`가 아직 무시되지 않으면 그 줄을 더한다 |
-| `screen-spec.config.yaml` | 설정(아래). 가장 마지막에 쓴다 |
+| 종류 | 파일 | 내용 |
+|---|---|---|
+| 소유 | `raw/.gitkeep` | 폴더 골격 |
+| 소유 | `wiki/index.md`, `wiki/log.md`, `wiki/overview.md` | 카탈로그, 이력, 개요의 빈 골격 |
+| 소유 | `wiki/synthesis/open-questions.md` | 미결 목록의 빈 골격 |
+| 소유 | `wiki/conventions.local.md` | 프로젝트 전용 계약 자리 |
+| 소유 | `wiki/{sources,concepts,entities}/.gitkeep` | 폴더 골격 |
+| 소유 | `screen-ids.yaml` | 빈 화면 ID 등록부(storage-rules §2) |
+| 생성 | `wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md` | 플러그인 원본과 설정으로 만든다. 이후 `screen-spec sync`가 갱신한다 |
+| 목록 | `wiki/.screen-spec-generated.yaml` | 생성 파일 목록. 커밋한다 |
+| — | `.gitignore` | 설정의 `build.commit`이 거짓이면 `build/screens/`, `wiki.private_pages`나 `wiki.mask_names`가 참이면 `wiki/personal-private/`. 아직 무시되지 않을 때만 더한다 |
+| 소유 | `screen-spec.config.yaml` | 설정(아래). 가장 마지막에 쓴다 |
 
-- 이미 있는 파일은 고치지 않는다. `.gitignore`만 빠진 줄을 끝에 더한다(기존 줄 끝 형식을 따른다).
+- 소유 파일은 대상 저장소가 고쳐 쓴다. init은 없을 때만 만들고, 이후 도구는 손대지 않는다. 소유 `.md`의 `updated` 등 날짜는 init 실행일이다.
+- 생성 파일은 init이 없는 것만 만든다. 이미 있는 생성 파일은 고치지 않는다. 맞추는 것은 sync다. 목록에 없는 생성 파일이 이미 있으면 `알림` 줄로 sync를 안내한다.
+- 쓰는 순서는 소유 파일, 생성 파일, 목록 파일, `.gitignore`, 설정 파일이다.
+- 이미 있는 파일은 고치지 않는다. 예외는 둘이다. `.gitignore`는 빠진 줄을 끝에 더한다(기존 줄 끝 형식을 따른다). 목록 파일은 init이 새로 만든 생성 파일의 항목만 더한다. 다른 항목은 그대로 둔다.
+- 설정 `wiki.*` 값을 읽을 수 없거나 형식이 틀리면 생성 파일과 목록 파일을 만들지 않고 `알림` 줄을 낸다. 설정을 고친 뒤 `screen-spec sync`를 실행한다.
+- init 직후 트리는 `screen-spec lint` 오류가 0이다.
 - 설정 파일이 이미 있으면 `.gitignore` 판단도 옵션이 아니라 기존 설정의 `build.commit`을 따른다. `wiki.*` 옵션이 기존 설정과 다르면 `알림` 줄로 알리고 기존 값을 따른다.
 - 설정 파일은 마지막에 쓴다. 설정 파일이 있으면 초기화가 끝난 것이다. 중간에 실패하면 원인을 고치고 다시 실행한다. 빠진 것만 만든다.
 - 대상 저장소 밖을 가리키는 심볼릭 링크로는 쓰지 않는다.
@@ -126,36 +182,129 @@ init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으�
 | `apps.<앱>.id_prefixes` | 예 | — | 앱과 화면 ID 접두사. `YES`, `NO`, `ON`, `OFF`, `Y`, `N`은 쓰지 않는다 | storage-rules §1 |
 | `build.commit` | 아니오 | `false` | `build/screens/`를 커밋하는가 | storage-rules §1 |
 | `lint.base_ref` | 아니오 | 원격 기본 브랜치 | `raw/` 변경 검사(SS-16)의 비교 기준. init이 `origin/HEAD`, 없으면 원격 `HEAD`에서 찾고, 둘 다 없으면 `origin/main`을 쓴다 | storage-rules §1 |
-| `wiki.impl_paths` | 아니오 | `[]` | 위키 콘텐츠 페이지가 이 경로 아래를 링크하지 않는다(PR 2에서 더하는 위키 lint WK-04가 검사한다). 저장소 루트 기준 경로 접두사 목록. 비면 검사하지 않는다 | #6 |
-| `wiki.private_pages` | 아니오 | `false` | 개인정보 페이지는 `wiki/personal-private/`에만 두고, 그 폴더는 git이 무시한다(PR 2에서 더하는 위키 lint WK-10이 검사한다) | #6 |
-| `wiki.mask_names` | 아니오 | `false` | ingest가 원문의 실명을 역할 코드(예: `PM-A`)로 바꿔 적는다. 코드와 실명 매핑은 `wiki/personal-private/`에 두므로 이 폴더도 git이 무시해야 한다(PR 2에서 더하는 위키 lint WK-10이 검사한다) | #6 |
+| `wiki.impl_paths` | 아니오 | `[]` | 위키 콘텐츠 페이지가 이 경로 아래를 링크하지 않는다(lint WK-04가 검사한다). `wiki/conventions.md`의 의존 방향 절이 이 목록을 적는다. 저장소 루트 기준 경로 접두사 목록. 비면 검사하지 않는다 | #6 |
+| `wiki.private_pages` | 아니오 | `false` | 개인정보 페이지는 `wiki/personal-private/`에만 두고, 그 폴더는 git이 무시한다(lint WK-10이 검사한다). `wiki/conventions.md`의 개인정보 절이 달라진다 | #6 |
+| `wiki.mask_names` | 아니오 | `false` | ingest가 원문의 실명을 역할 코드(예: `PM-A`)로 바꿔 적는다. 코드와 실명 매핑은 `wiki/personal-private/`에 두므로 이 폴더도 git이 무시해야 한다(lint WK-10이 검사한다). `wiki/conventions.md`의 개인정보 절이 달라진다 | #6 |
 
 - 위 `wiki.impl_paths`, `wiki.private_pages`, `wiki.mask_names` 세 키에는 규칙을 더하지 않는다. 새 규칙은 새 키로 더한다. 키 하나의 뜻이 바뀌면 기존 저장소의 lint 결과가 달라지기 때문이다.
 - `impl_paths`는 NFC로 맞추고, 앞의 `./`·`/`를 지우고, 끝에 `/` 하나를 두고, 중복을 없애 정렬해 쓴다. init이 이렇게 써 준다.
+- 세 키의 값이 틀린 형식이면 lint는 WK-14 오류를 내고, sync는 아무것도 쓰지 않고 `오류`로 끝난다.
+- `wiki.*`를 바꾼 뒤에는 `screen-spec sync`를 실행한다. 실행하지 않으면 `wiki/conventions.md`가 옛 설정을 말하므로 lint WK-09가 오류를 낸다.
 
 ### 없앤 키
 
-- `wiki.privacy_policy`는 없어졌다. 0.1.0으로 만든 설정에 남아 있을 수 있다. 조용히 무시하지 않는다. `screen-spec check`가 `경고`로 알리고(PR 2에서 더하는 위키 lint WK-12도 같게 알린다. 지금 `lint`는 이 경고를 내지 않는다) 새 키로 옮기라고 안내한다. 옛 값이 `true`였으면 `wiki.private_pages`와 `wiki.mask_names`를 확인한다. `config_version`은 올리지 않는다.
+- `wiki.privacy_policy`는 없어졌다. 0.1.0으로 만든 설정에 남아 있을 수 있다. 조용히 무시하지 않는다. `screen-spec check`와 lint WK-12가 `경고`로 알리고 새 키로 옮기라고 안내한다. 옛 값이 `true`였으면 `wiki.private_pages`와 `wiki.mask_names`를 확인한다. `config_version`은 올리지 않는다.
 
 ### 설정 키를 더하는 규칙
 
 - 새 키는 선택 키로 더하고, 없을 때의 기본값을 위 표에 적는다. 이때는 `config_version`을 올리지 않는다.
 - 필수 키를 더하거나, 키의 뜻이나 형식을 바꾸면 `config_version`을 올린다.
 - 옛 플러그인은 모르는 키를 무시한다.
-- 키를 없애거나 다른 키로 바꾸면 `compat.LEGACY_KEYS`에 넣는다. `screen-spec check`와 PR 2에서 더하는 위키 lint WK-12가 그 키를 `경고`로 알린다. 필수 키의 뜻이 바뀌는 경우가 아니면 `config_version`은 올리지 않는다. 첫 사례가 위 `wiki.privacy_policy`다.
+- 키를 없애거나 다른 키로 바꾸면 `compat.LEGACY_KEYS`에 넣는다. `screen-spec check`와 lint WK-12가 그 키를 `경고`로 알린다. 필수 키의 뜻이 바뀌는 경우가 아니면 `config_version`은 올리지 않는다. 첫 사례가 위 `wiki.privacy_policy`다.
+
+## 위키 생성 파일과 sync
+
+```bash
+screen-spec sync [--root <경로>] [--dry-run] [--force]
+```
+
+위키 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`)을 현재 플러그인과 설정에 맞춘다.
+
+- 다루는 것은 생성 파일, 목록 파일 `wiki/.screen-spec-generated.yaml`, `.gitignore`의 `wiki/personal-private/` 줄뿐이다. 소유 파일, 설정, 등록부는 만들지 않는다.
+- 생성 내용은 플러그인 원본과 설정 `wiki.*` 값만으로 정해진다. 같은 입력이면 바이트까지 같다. 줄 끝은 LF다. 설정에 따라 달라지는 파일은 `wiki/conventions.md`뿐이다.
+- 설정 파일이 없거나 읽을 수 없으면 아무것도 쓰지 않고 오류로 끝난다. 먼저 `screen-spec init`을 실행한다.
+- 출력은 init과 같은 줄 형식이다: `종류	경로	메시지`. 종류는 `생성`, `갱신`, `등록`, `삭제`, `알림`, `오류`, `추가`다.
+- 바꿀 것이 없으면 아무 줄도 내지 않는다. 출력이 비고 종료 코드가 0이면 이미 최신이다.
+- 거부한 파일은 건너뛰고 나머지를 처리한다. `오류`가 하나라도 있으면 종료 코드 1이다.
+- `--dry-run`은 무엇을 할지 같은 줄로 보여 주고 아무것도 쓰지 않는다.
+- 쓰는 순서는 생성 파일, 목록 파일, `.gitignore`다. 중간에 실패해도 다시 실행하면 맞춰진다. 두 번 실행해도 결과가 같다.
+
+생성 파일마다 위에서부터 처음 맞는 행을 적용한다.
+
+| 상태 | 동작 |
+|---|---|
+| 목록 파일의 `manifest_version`이 플러그인보다 새것 | 아무것도 쓰지 않고 `오류`. 플러그인을 업데이트한다 |
+| 목록 항목의 `plugin_version`이 플러그인보다 새것 | 그 파일은 쓰지 않고 `오류`. 플러그인을 업데이트한다 |
+| 파일이 없다 | `생성`. 목록에 등록한다 |
+| 현재 내용(LF 기준)이 새로 만들 내용과 같다 | 쓰지 않는다. 목록에 없거나 해시·설정 지문이 다르면 목록만 `등록`한다. 버전만 옛것이면 목록도 바꾸지 않는다 |
+| 목록의 해시가 현재 내용과 맞다(사람이 고치지 않았다) | `갱신`. 다시 만들고 목록을 고친다 |
+| 목록의 해시가 현재 내용과 다르다(사람이 고쳤다) | 쓰지 않고 `오류`. `--force`면 덮어쓴다(아래) |
+| 목록에 없다(사용자 파일) | 쓰지 않고 `오류`. `--force`여도 쓰지 않는다 |
+
+- `--force`는 사람이 고친 생성 파일만 덮어쓴다. 그 파일에 커밋하지 않은 변경이 있으면(`git status --porcelain`이 비지 않음, 추적 전 파일 포함) `--force`여도 거부하고 diff를 stderr에 쓴다. git 저장소가 아니면 커밋 여부를 알 수 없으므로 거부한다. 고친 내용을 커밋해 두어야 덮어쓴 뒤에도 되살릴 수 있기 때문이다.
+- 목록 파일의 해시는 CRLF를 LF로 바꾼 뒤 계산한다. Windows `core.autocrlf` 체크아웃은 사람이 고친 것으로 보지 않는다.
+- 목록 항목의 `plugin_version`은 그 파일 내용을 실제로 다시 쓸 때만 바뀐다.
+- 은퇴: 플러그인이 생성 파일을 없애거나 이름을 바꾸면 `templates/retired.yaml`에 적는다. sync는 목록에 있고 해시가 맞는 은퇴 파일만 지우고 목록에서 뺀다(`삭제`). 사람이 고친 은퇴 파일은 남기고 `알림`을 낸다.
+- 현재 플러그인이 모르는 목록 항목은 더 새 플러그인이 만든 것으로 보고 그대로 둔다.
+- 대상 저장소 밖을 가리키는 심볼릭 링크로는 쓰지 않는다. 생성 파일 경로 자체가 심볼릭 링크여도 쓰지 않는다.
+- 생성 파일은 손으로 고치지 않는다. 프로젝트 전용 계약은 `wiki/conventions.local.md`에, 프로젝트 전용 템플릿은 `wiki/templates.local/<같은 이름>`에 둔다. 스킬은 `templates.local/`에 같은 이름이 있으면 그것을 쓴다.
+
+### 목록 파일
+
+`wiki/.screen-spec-generated.yaml`은 sync가 관리한다. 고치지 않는다. 커밋한다.
+
+```yaml
+# screen-spec sync가 관리한다. 고치지 않는다
+manifest_version: 1
+files:
+  wiki/CLAUDE.md: {"plugin_version": "0.2.0", "sha256": "…"}
+  wiki/conventions.md: {"config_sha256": "…", "plugin_version": "0.2.0", "sha256": "…"}
+```
+
+- `sha256`은 마지막으로 쓰거나 등록한 내용의 해시(LF 기준), `config_sha256`은 `wiki/conventions.md`를 만든 설정 지문이다.
+- 이 파일이 있으면 위키가 초기화된 것이다(lint WK-00).
+- 머지 충돌이 나면 어느 쪽이든 고른 뒤 `screen-spec sync`를 실행한다. 내용이 맞는 파일은 다시 등록된다.
+- 고칠 수 있는 예외는 init뿐이다. init은 새로 만든 생성 파일의 항목만 더한다.
 
 ## 업데이트
 
 ```bash
 claude plugin marketplace update he-perpowers
 claude plugin update screen-spec@he-perpowers
+screen-spec sync
 ```
 
 - 이 마켓플레이스는 자동 업데이트가 기본으로 꺼져 있다. 위 명령으로 직접 업데이트하거나, `/plugin` → Marketplaces에서 자동 업데이트를 켠다. 적용하려면 `/reload-plugins`를 실행하거나 세션을 다시 연다.
 - 업데이트는 플러그인 캐시(`~/.claude/plugins/cache/`)만 바꾼다. 대상 저장소의 설정, 등록부, `raw/`, `wiki/`는 바꾸지 않는다.
-- 새 버전이 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
+- 업데이트한 뒤 대상 저장소에서 `screen-spec sync`를 실행한다. `wiki/`의 생성 파일은 sync를 실행할 때만 바뀐다. 플러그인 업데이트만으로는 바뀌지 않는다.
+- 생성 내용이 바뀐 릴리스로 업데이트하면 sync 전까지 lint WK-09가 `경고`를 낸다. 오류가 아니므로 CI는 실패하지 않는다.
+- 새 버전이 소유 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
 - 플러그인 버전은 `plugins/screen-spec/.claude-plugin/plugin.json`의 `version` 한 곳에만 둔다(마켓플레이스 항목에는 두지 않는다). 이 값이 바뀌어야 설치된 사람에게 업데이트가 간다. 플러그인을 바꾼 릴리스에서는 반드시 올린다.
 - 설정 키를 바꾸는 릴리스는 플러그인 마이너 버전(`plugin.json`의 `version`)을 올린다. `claude plugin update`는 같은 버전 문자열이면 캐시를 새로 받지 않기 때문이다.
+
+### 릴리스 노트
+
+다음은 대상 저장소의 lint 결과나 위키 파일을 바꾸므로 릴리스 노트에 적는다.
+
+- 새 lint 규칙(ID와 수준).
+- 생성 원본의 변경과 추가(`docs/wiki-conventions.md`, `templates/wiki-claude.md`, `templates/wiki/*.md`). 업데이트 뒤 sync 전까지 WK-09 경고가 나온다고 적는다.
+- 은퇴 파일(`templates/retired.yaml`에 더한 경로).
+
+## 참고 위키에서 옮기기
+
+플러그인 없이 위키 규칙 파일과 검사 스크립트를 직접 두고 운영하던 저장소를 screen-spec 위키로 옮기는 절차다.
+
+1. `screen-spec init`을 실행한다. 없는 소유 파일과 생성 파일만 만든다. 손으로 쓴 `wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`는 그대로 두고 `알림`을 낸다.
+2. `screen-spec sync`를 실행한다. 손으로 쓴 파일은 목록에 없으므로, 내용이 생성 결과와 다르면 `오류`로 거부한다(`--force`여도 쓰지 않는다). 내용이 같으면 등록한다.
+3. 거부된 파일에서 프로젝트 전용 부분을 옮긴다. 계약(동음이의 사례, 도메인 태그 표 등)은 `wiki/conventions.local.md`로, 프로젝트 전용 템플릿은 `wiki/templates.local/<같은 이름>`으로 옮긴다. 범용 규칙은 플러그인의 생성 파일이 대신한다.
+4. 옮긴 원래 파일을 지우고 `screen-spec sync`를 다시 실행한다. 출력에 `오류`가 없어야 한다.
+5. 위키 검사 스크립트를 두던 `wiki/script/`는 더 쓰지 않는다. 지운다. 검사는 `screen-spec lint`가 한다.
+6. `screen-spec lint`로 나머지 지적을 고친다.
+
+- 목록 파일이 생기기 전에는 lint가 WK-00 경고를 내고 WK-01만 돌린다.
+- `OQ-P-*`처럼 다른 계열의 미결 ID는 그대로 둔다. 닫을지는 사람이 정한다.
+
+## 외부 소비자 검증
+
+위키를 읽어 쓰는 다른 도구나 저장소(외부 소비자)는 `wiki/conventions.md`와 `wiki/conventions.local.md`를 함께 계약으로 읽는다. 위키가 계약을 지키는지는 플러그인 저장소를 체크아웃해 검증한다. Claude Code가 없어도 된다(Python 3.10 이상, git).
+
+```bash
+git clone https://github.com/citytexi/he-perpowers.git <체크아웃>
+python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint --root <대상 저장소>
+```
+
+- 대상 저장소가 쓰는 플러그인 버전과 같은 태그(`vX.Y.Z`)를 체크아웃한다. 버전이 다르면 생성 내용이 달라 WK-09 경고가 나올 수 있다.
+- 종료 코드 0이면 오류가 없다.
 
 ## 버전 호환
 

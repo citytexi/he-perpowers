@@ -280,7 +280,7 @@ def resolve(ctx, target):
     return None
 
 
-# 민감 패턴(종류 이름 → 정규식). 참고 위키 lint.py의 SENSITIVE에서 출발해 오탐을 줄였다.
+# 민감 패턴(종류 이름 → 정규식). 설계 5.3 WK-01의 범주를 덮고, 오탐 예시는 위반 없음 사례로 고정한다.
 # 이메일: 도메인 마지막 조각이 이미지·문서 확장자면 파일명(`logo@2x.png`)으로 본다(계획 결정 11).
 SENSITIVE = {
     "이메일": re.compile(

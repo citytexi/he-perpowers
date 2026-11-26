@@ -42,7 +42,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_docs_ship_with_plugin(self):
         """스킬과 메시지가 가리키는 문서는 플러그인 폴더 안에 있어야 한다. 캐시에는 플러그인 폴더만 복사된다."""
-        for name in ["storage-rules.md", "install.md"]:
+        for name in ["storage-rules.md", "install.md", "wiki-rules.md", "wiki-conventions.md"]:
             self.assertTrue((PLUGIN / "docs" / name).is_file(), name)
         for path in list(PLUGIN.glob("skills/*/SKILL.md")) + list(PLUGIN.glob("scripts/screen_spec/*.py")):
             text = path.read_text(encoding="utf-8")
