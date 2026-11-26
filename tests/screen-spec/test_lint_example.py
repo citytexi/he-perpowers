@@ -30,6 +30,15 @@ class ExampleLint(unittest.TestCase):
             root, first = lintcase.make_repo(tmp)
             self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
 
+    def test_make_repo_src(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            shutil.copytree(lintcase.EXAMPLE, src)
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            root, first = lintcase.make_repo(repo, src=src)
+            self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
+
     def test_example_lint_notes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root, first = lintcase.make_repo(tmp)

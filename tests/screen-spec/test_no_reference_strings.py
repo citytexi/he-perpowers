@@ -51,6 +51,10 @@ class ReferenceStringTest(unittest.TestCase):
         hits = find_forbidden(PLUGIN)
         self.assertEqual(hits, [], "참고 위키 전용 문자열이 플러그인에 있다 (파일, 문자열): %r" % (hits,))
 
+    def test_scenarios_have_no_reference_strings(self):
+        hits = find_forbidden(REPO / "tests" / "screen-spec" / "scenarios")
+        self.assertEqual(hits, [], "참고 위키 전용 문자열이 시나리오에 있다 (파일, 문자열): %r" % (hits,))
+
     def test_forbidden_list_catches(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
