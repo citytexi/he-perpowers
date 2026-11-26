@@ -1,29 +1,50 @@
 """lint 사례 도우미: 예시 트리를 임시 git 저장소로 복사하고 lint를 실행한다."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EXAMPLE = PLUGIN / "docs" / "examples"
 CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
+if str(PLUGIN / "scripts") not in sys.path:
+    sys.path.insert(0, str(PLUGIN / "scripts"))
 MODEL_DIR = "raw/sample/A-001_스플래시/"
 BASE_OUT = Counter({("SS-20", "경고", MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"): 2})
 
-# 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다
-_ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+# 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다. 임시 폴더 위의 저장소도 찾지 않는다
+_TMP = tempfile.gettempdir()
+GIT_ISOLATION = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CEILING_DIRECTORIES": os.pathsep.join(dict.fromkeys([_TMP, os.path.realpath(_TMP)])),
+}
+_ENV = dict(os.environ, **GIT_ISOLATION)
+
+
+def isolate_git(case):
+    """case가 끝날 때까지 os.environ에 GIT_ISOLATION을 둔다. init·sync·lint를 같은 프로세스에서 부르는 테스트가 쓴다."""
+    patcher = mock.patch.dict(os.environ, GIT_ISOLATION)
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=_ENV)
 
 
-def make_repo(tmp, edits=None, *, git=True, subdir=None):
+def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True):
     """예시를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
 
     subdir가 있으면 예시를 그 하위 폴더에 둔다. 반환하는 루트는 git 최상위이고, edits 경로는 예시 기준이다.
+    wiki=False면 예시의 wiki/를 복사하지 않는다.
     """
     root = Path(tmp)
     dest = root / subdir if subdir else root
@@ -38,7 +59,8 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None):
         _git(root, "commit", "-q", "--allow-empty", "-m", "empty")
         first = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                                capture_output=True, text=True, env=_ENV).stdout.strip()
-    shutil.copytree(EXAMPLE, dest, dirs_exist_ok=True)
+    skip = None if wiki else (lambda d, names: ["wiki"] if Path(d) == EXAMPLE else [])
+    shutil.copytree(EXAMPLE, dest, dirs_exist_ok=True, ignore=skip)
     for rel, value in (edits or {}).items():
         path = dest / rel
         if value is None:
@@ -55,8 +77,12 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None):
     return root, first
 
 
-def lint(root, base, env=None):
-    cmd = CLI + ["lint", "--root", str(root)] + (["--base", base] if base else [])
+def lint(root, base, env=None, *, rules=("SS-", "LINT-ERR"), notes=False):
+    """(종료 코드, Counter[(ID, 수준, 경로)]). rules는 남길 줄의 ID 접두사다. None이면 모든 줄을 남긴다.
+
+    종료 코드는 거르기 전 전체 출력의 것이다. notes면 --notes로 실행한다.
+    """
+    cmd = CLI + ["lint", "--root", str(root)] + (["--base", base] if base else []) + (["--notes"] if notes else [])
     res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
                          env=_ENV if env is None else env, check=False)
     assert res.stderr == "", res.stderr
@@ -64,8 +90,42 @@ def lint(root, base, env=None):
     for line in res.stdout.splitlines():
         parts = line.split("\t")
         assert len(parts) == 4, line
-        out[tuple(parts[:3])] += 1
+        if rules is None or parts[0].startswith(tuple(rules)):
+            out[tuple(parts[:3])] += 1
     return res.returncode, out
+
+
+CFG = "screen-spec.config.yaml"
+CONV = "wiki/conventions.md"
+MAN = "wiki/.screen-spec-generated.yaml"
+_WIKI_BLOCK = re.compile(r"(?m)^wiki:\n(?:[ \t]+.*\n?)*")
+
+
+def with_settings(edits=None, *, impl_paths=(), private_pages=False, mask_names=False):
+    """edits에 CFG wiki 블록, 그 설정으로 만든 CONV, 갱신한 MAN을 더해 돌려준다.
+
+    CFG는 edits에 있으면 그것을, 없으면 예시의 것을 고친다. private 폴더가 필요한 설정이면 .gitignore 줄도 더한다.
+    """
+    from screen_spec import compat, manifest, wikigen
+    out = dict(edits or {})
+    s = wikigen.WikiSettings(tuple(wikigen.normalize_impl_paths(impl_paths)), private_pages, mask_names)
+    cfg = out.get(CFG) or (EXAMPLE / CFG).read_text(encoding="utf-8")
+    block = (f"wiki:\n  impl_paths: {json.dumps(list(impl_paths), ensure_ascii=False)}\n"
+             f"  private_pages: {str(private_pages).lower()}\n  mask_names: {str(mask_names).lower()}\n")
+    assert len(_WIKI_BLOCK.findall(cfg)) == 1, "설정에 wiki 블록이 하나여야 한다"
+    out[CFG] = _WIKI_BLOCK.sub(lambda m: block, cfg)
+    data = wikigen.generate(s)[CONV]
+    out[CONV] = data
+    man = manifest.load(EXAMPLE)
+    entry = dict(man.files[CONV])
+    entry.update(plugin_version=compat.plugin_version(), sha256=manifest.lf_sha256(data),
+                 config_sha256=wikigen.fingerprint(s))
+    man.files[CONV] = entry
+    out[MAN] = manifest.dumps(man)
+    if s.needs_private_dir:
+        ignore = out.get(".gitignore") or (EXAMPLE / ".gitignore").read_text(encoding="utf-8")
+        out[".gitignore"] = ignore.rstrip("\n") + "\n" + wikigen.PRIVATE_DIR + "\n"
+    return out
 
 
 def replace(rel, old, new, count=1):

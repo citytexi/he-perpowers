@@ -54,6 +54,25 @@ class _StrictLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
+class AliasError(yaml.composer.ComposerError):
+    """앵커(`&`)나 별칭(`*`)이 있다. 기계가 쓰는 파일에는 없으므로 거부한다(별칭 폭탄도 여기서 멈춘다)."""
+
+
+class _NoAliasLoader(_StrictLoader):
+    """_StrictLoader와 같되 앵커와 별칭을 만나면 곧바로 AliasError를 낸다."""
+
+    def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None) is not None:
+            raise AliasError(None, None, "앵커·별칭(&, *)은 쓰지 않는다", event.start_mark)
+        return super().compose_node(parent, index)
+
+
+def load_text_no_alias(text):
+    """load_text_strict와 같되 앵커·별칭이 있으면 AliasError를 낸다. 목록 파일처럼 기계가 쓰는 파일에 쓴다."""
+    return yaml.load(text, Loader=_NoAliasLoader)  # noqa: S506 - SafeLoader 하위 클래스
+
+
 def load_text_strict(text):
     """load_text와 같되 중복 키가 있으면 DuplicateKeyError(키와 행 번호)를 낸다. lint가 쓴다."""
     return yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - SafeLoader 하위 클래스
@@ -70,6 +89,14 @@ def quote(value):
     JSON 문자열은 YAML 큰따옴표 스칼라와 같은 문법이다.
     """
     return json.dumps(str(value), ensure_ascii=False)
+
+
+def dump_flow(value):
+    """값을 한 줄 흐름 문법으로 쓴다. 키를 정렬하므로 같은 값은 항상 같은 줄이 된다.
+
+    JSON은 YAML 흐름 문법의 부분집합이라 load_text로 그대로 읽힌다.
+    """
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
 
 
 def error_line(exc):

@@ -6,13 +6,13 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import compat, yamlio
+from .. import compat, fsutil, yamlio
+from ..gitenv import git_env  # noqa: F401 - 규칙 모듈과 옛 호출이 core.git_env로 부른다
 
 REGISTRY_FILE = "screen-ids.yaml"
+# 위키 페이지·생성 파일을 읽을 때 크기 상한. 이보다 크면 읽기 오류로 본다
+MAX_TEXT_BYTES = 8 * 1024 * 1024
 GIT_TIMEOUT = 15
-# 훅이 내보내는 저장소 위치 변수. 남아 있으면 --root가 하위 폴더여도 git이 그 폴더를 최상위로 본다.
-# GIT_INDEX_FILE은 남긴다. 상대 경로면 git이 작업 트리 최상위 기준으로 풀기 때문에 그대로 둔다.
-_GIT_ENV_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR")
 # lint가 읽는 git 출력의 모양을 바꾸는 사용자 설정을 끈다. 모든 호출에 붙인다
 _GIT_CONFIG = ("-c", "color.ui=never", "-c", "log.showSignature=false",
                "-c", "diff.noprefix=false", "-c", "diff.relative=false")
@@ -77,13 +77,6 @@ def _one_line(text):
     return " ".join(str(text).split())
 
 
-def git_env():
-    """git을 부를 환경: 훅이 내보낸 저장소 위치 변수를 빼고 대화형 프롬프트를 끈다."""
-    env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    return env
-
-
 @dataclass
 class Context:
     root: Path
@@ -113,7 +106,12 @@ class Context:
         return unicodedata.normalize("NFC", s)
 
     def read_text(self, rel):
+        """UTF-8 텍스트로 읽는다. SS 규칙이 쓴다. PR 1 결과를 바꾸지 않도록 링크를 따라가는 동작을 그대로 둔다."""
         return (self.root / rel).read_bytes().decode("utf-8-sig")
+
+    def read_wiki_text(self, rel):
+        """위키 페이지용. 링크를 따라가지 않고, 일반 파일이 아니거나 너무 크면 fsutil.NotRegularFile(OSError)."""
+        return fsutil.read_regular(self.root / rel, MAX_TEXT_BYTES).decode("utf-8-sig")
 
     def load_yaml(self, rel):
         """(값, 오류 한 줄). 읽기에 실패하면(중복 키 포함) 값은 None이다."""

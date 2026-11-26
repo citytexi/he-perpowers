@@ -59,8 +59,24 @@ class InitTest(Tmp):
         self.assertEqual(lines, [
             "지정\tlint.base_ref\torigin/develop",
             "생성\traw/.gitkeep",
-            "생성\twiki/.gitkeep",
+            "생성\twiki/concepts/.gitkeep",
+            "생성\twiki/conventions.local.md",
+            "생성\twiki/entities/.gitkeep",
+            "생성\twiki/index.md",
+            "생성\twiki/log.md",
+            "생성\twiki/overview.md",
+            "생성\twiki/sources/.gitkeep",
+            "생성\twiki/synthesis/open-questions.md",
             "생성\tscreen-ids.yaml",
+            "생성\twiki/CLAUDE.md",
+            "생성\twiki/conventions.md",
+            "생성\twiki/templates/concept.md",
+            "생성\twiki/templates/entity.md",
+            "생성\twiki/templates/screen.md",
+            "생성\twiki/templates/source.md",
+            "생성\twiki/templates/synthesis-analysis.md",
+            "생성\twiki/templates/synthesis-lint.md",
+            "생성\twiki/.screen-spec-generated.yaml",
             "추가\t.gitignore\tbuild/screens/",
             f"생성\t{CFG}",
         ])
@@ -81,7 +97,8 @@ class InitTest(Tmp):
         cfg = yamlio.load_file(self.root / CFG)
         self.assertIs(cfg["build"]["commit"], True)
         self.assertEqual(cfg["wiki"], {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
-        self.assertFalse((self.root / ".gitignore").exists())
+        # build/screens/는 커밋하므로 무시하지 않고, 개인정보 폴더만 무시한다
+        self.assertEqual((self.root / ".gitignore").read_text(), "# screen-spec\nwiki/personal-private/\n")
 
     def test_rerun_changes_nothing(self):
         self.init()
@@ -98,7 +115,8 @@ class InitTest(Tmp):
     def test_normalize_impl_paths(self):
         self.assertEqual(init_cmd.normalize_impl_paths(["b", "/a/", "./a", "b/"]), ["a/", "b/"])
         self.assertEqual(init_cmd.normalize_impl_paths(["a//b", "./a/b"]), ["a/b/"])
-        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b"]:
+        for bad in ["", "..", "a/../b", "a\nb", ".", "./", "  ", " a", "a ", "a/./b",
+                    "docs/\x80x", "a\x9f", "a\ud800", "a\u2028b", "a\u2029b", "a\ufffe", "a\uffff"]:
             with self.assertRaises(init_cmd.InitError):
                 init_cmd.normalize_impl_paths([bad])
 
@@ -251,12 +269,14 @@ class InitTest(Tmp):
             (tpl / "raw").mkdir()
             (tpl / "raw" / ".gitkeep").write_text("changed", encoding="utf-8")
             (tpl / "wiki").mkdir()
-            (tpl / "wiki" / "index.md").write_text("# index\n", encoding="utf-8")
+            (tpl / "wiki" / "index.md").write_text("# changed index\n", encoding="utf-8")
+            (tpl / "wiki" / "new-owned.md").write_text("---\nupdated: __TODAY__\n---\n", encoding="utf-8")
             with mock.patch.object(init_cmd, "TEMPLATES", tpl):
                 self.init()
         after = snapshot(self.root)
         self.assertEqual({k: after[k] for k in before}, before)
-        self.assertEqual(set(after) - set(before), {"wiki/index.md"})
+        self.assertEqual(set(after) - set(before), {"wiki/new-owned.md"})
+        self.assertNotIn(b"__TODAY__", (self.root / "wiki" / "new-owned.md").read_bytes())
 
 
 class BaseRefTest(Tmp):
@@ -404,6 +424,16 @@ class CliTest(Tmp):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(yamlio.load_file(self.root / CFG)["wiki"],
                          {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
+
+    def test_init_impl_path_bad_char_no_traceback(self):
+        # 설정 파일을 다시 읽을 수 없는 글자(C1 제어 문자 등)는 오류 한 줄로 거부한다
+        for bad in ("docs/\x80x", "a\u2028b"):
+            with self.subTest(bad=bad):
+                r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A",
+                             "--base-ref", "origin/x", "--impl-path", bad, "--dry-run")
+                self.assertNotEqual(r.returncode, 0)
+                self.assertNotIn("Traceback", r.stdout + r.stderr)
+                self.assertFalse((self.root / CFG).exists())
 
     def test_privacy_policy_option_removed(self):
         r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A", "--privacy-policy")

@@ -11,7 +11,7 @@ from .core import Context, Issue, build_context, format_issue, internal_error, s
 # 규칙 함수: Context를 받아 Issue를 낸다. 각 규칙 모듈이 여기에 더한다.
 RULES = []
 
-from . import ss_doc, ss_drafts, ss_git, ss_history, ss_layout, ss_model  # noqa: E402
+from . import ss_doc, ss_drafts, ss_git, ss_history, ss_layout, ss_model, wk_gen, wk_links, wk_pages, wk_sources  # noqa: E402
 
 RULES.append(ss_layout.check)
 RULES.append(ss_model.check)
@@ -19,6 +19,10 @@ RULES.append(ss_doc.check)
 RULES.append(ss_history.check)
 RULES.append(ss_git.check)
 RULES.append(ss_drafts.check)
+RULES.append(wk_pages.check)
+RULES.append(wk_links.check)
+RULES.append(wk_sources.check)
+RULES.append(wk_gen.check)
 
 
 def run(root, base=None, notes=False):
@@ -32,4 +36,5 @@ def run(root, base=None, notes=False):
             issues.append(internal_error(name, ".", exc))
     if not notes:
         issues = [i for i in issues if i.level != compat.NOTE]
-    return sorted(issues, key=sort_key)
+    # 똑같은 줄(같은 줄의 같은 대상 링크 등)은 한 번만 낸다
+    return sorted(dict.fromkeys(issues), key=sort_key)

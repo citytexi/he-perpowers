@@ -60,7 +60,8 @@ class HistoryTest(unittest.TestCase):
             self.assertEqual(code, 1)
 
     def full(self, edits, version):
-        root, sha = lintcase.make_repo(self.dir, edits)
+        # 종료 코드 0을 본다. 새 기획 문서의 sources 페이지(WK-06)는 이 검사 밖이라 위키 없이 만든다
+        root, sha = lintcase.make_repo(self.dir, edits, wiki=False)
         want = BASE_OUT + Counter({("SS-20", "경고", model_of(version)): 2})
         self.assertEqual(lintcase.lint(root, sha), (0, want))
 

@@ -3,8 +3,9 @@
   screen-spec init --app <앱> --prefixes A,H [--root .] [--base-ref origin/develop]
                    [--commit-build] [--private-pages] [--mask-names]
                    [--impl-path <폴더>]... [--dry-run]
+  screen-spec sync [--root .] [--dry-run] [--force]
   screen-spec check [--root .]
-  screen-spec lint [--root .] [--base <ref>]
+  screen-spec lint [--root .] [--base <ref>] [--notes]
   screen-spec version
 """
 import argparse
@@ -12,7 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd, lint
+from . import compat, init_cmd, lint, sync_cmd
+from .gitenv import git_env
 
 
 def find_root(given):
@@ -21,7 +23,7 @@ def find_root(given):
     try:
         # lint와 같은 git 환경을 쓴다. 훅의 GIT_DIR 등이 남으면 하위 폴더를 최상위로 잘못 안다
         out = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             env=lint.core.git_env(), check=False, timeout=15)
+                             env=git_env(), check=False, timeout=15)
     except (OSError, subprocess.TimeoutExpired):
         return Path.cwd()
     if out.returncode == 0 and out.stdout.strip():
@@ -46,12 +48,19 @@ def main(argv=None):
                         help="위키가 링크하면 안 되는 구현 문서 폴더. 여러 번 줄 수 있다")
     p_init.add_argument("--dry-run", action="store_true")
 
+    p_sync = sub.add_parser("sync", help="위키 생성 파일을 현재 플러그인과 설정에 맞춘다")
+    p_sync.add_argument("--root")
+    p_sync.add_argument("--dry-run", action="store_true")
+    p_sync.add_argument("--force", action="store_true",
+                        help="사람이 고친 생성 파일도 덮어쓴다. HEAD에 커밋된 내용과 다르면 거부한다")
+
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")
 
     p_lint = sub.add_parser("lint", help="저장 규칙을 검사한다")
     p_lint.add_argument("--root")
     p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 없으면 설정의 lint.base_ref, 그것도 없으면 origin/HEAD")
+    p_lint.add_argument("--notes", action="store_true", help="참고 수준(종료 코드에 세지 않음)도 출력한다")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -80,6 +89,19 @@ def main(argv=None):
             print(line)
         return 0
 
+    if args.command == "sync":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        sys.stderr.reconfigure(errors="backslashreplace")
+        out, err = sync_cmd.run(root, args.dry_run, args.force)
+        for line in err:
+            print(line, file=sys.stderr)
+        for line in out:
+            print(line)
+        return 1 if any(line.startswith(compat.ERROR + "\t") for line in out) else 0
+
     if args.command == "check":
         if not root.is_dir():
             print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
@@ -96,7 +118,7 @@ def main(argv=None):
             print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
-        issues = lint.run(root, args.base)
+        issues = lint.run(root, args.base, args.notes)
         for issue in issues:
             print(lint.format_issue(issue))
         return 1 if any(i.level == compat.ERROR for i in issues) else 0

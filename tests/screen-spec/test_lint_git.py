@@ -351,6 +351,27 @@ class LintGitTest(unittest.TestCase):
             res = run_lint(["--root", str(top / "mono"), "--base", c1], env=env, cwd=cwd)
             self.assertEqual([(lv, p) for lv, p, _ in ss16_lines(res.stdout)], [(ERR, MD)], cwd)
 
+    def test_hook_env_absolute_temp_index(self):
+        # pre-commit 훅처럼 GIT_INDEX_FILE이 임시 인덱스를 가리키면 그 인덱스의 변경을 본다(develop과 같다).
+        # 작업 트리와 기본 인덱스는 HEAD와 같고, 임시 인덱스에만 raw/ 변경이 있다
+        tmp = self.tmp / "hook3"
+        tmp.mkdir()
+        top, c1 = lintcase.make_repo(tmp)
+        temp_index = self.tmp / "hook3-index"
+        shutil.copy(top / ".git" / "index", temp_index)
+        path = top / MD
+        before = path.read_bytes()
+        path.write_bytes(before + "\n추가\n".encode())
+        subprocess.run(["git", "-C", str(top), "add", MD], check=True, capture_output=True,
+                       env=dict(lintcase._ENV, GIT_INDEX_FILE=str(temp_index)))
+        path.write_bytes(before)
+        env = dict(lintcase._ENV, GIT_INDEX_FILE=str(temp_index))
+        res = run_lint(["--root", str(top), "--base", c1], env=env)
+        # develop(ed440fb)에서 같은 조작으로 본 줄
+        self.assertEqual(ss16_lines(res.stdout), [(ERR, MD, "raw/의 기존 파일이 인덱스에서 수정되었다")], res.stdout)
+        res = run_lint(["--root", str(top), "--base", c1])
+        self.assertEqual(ss16_lines(res.stdout), [], res.stdout)
+
     def test_show_prefix_failure_warns(self):
         self.append()
         self.commit3()

@@ -85,8 +85,8 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
 
-    def lint(self, edits, git=True):
-        root, sha = lintcase.make_repo(self.dir, edits, git=git)
+    def lint(self, edits, git=True, wiki=True):
+        root, sha = lintcase.make_repo(self.dir, edits, git=git, wiki=wiki)
         return run_lines(root, sha)
 
 
@@ -328,7 +328,8 @@ class OtherAppTest(Base):
     """10. 화면 폴더 모양(엄격)의 하위 폴더가 있어야 설정에 없는 앱으로 본다."""
 
     def test_meeting_folder(self):
-        self.assertEqual(self.lint({"raw/meetings/Q-3_회의/x.md": "x"}), (0, base_lines()))
+        # raw/ 안 .md라 위키가 있으면 WK-06이 sources 페이지를 요구한다. 여기서는 SS-00만 본다
+        self.assertEqual(self.lint({"raw/meetings/Q-3_회의/x.md": "x"}, wiki=False), (0, base_lines()))
 
     def test_real_app_folder(self):
         code, got = self.lint({"raw/other/B-001_시작/x.md": "x"})
