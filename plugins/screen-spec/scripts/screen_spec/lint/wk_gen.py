@@ -5,9 +5,10 @@
 
 WK-09는 현재 플러그인의 생성 파일마다 설계 5.3 "WK-09 상세" 표에서 처음 맞는 한 줄만 낸다. 순서는 그 표의 행 순서다:
 버전 새것, 없음·목록에 없음, 해시(손으로 고침), 설정 지문(내용도 다르면 오류, 내용이 맞으면 경고), 내용. 손으로 고친 파일은 sync가 거부하므로
-설정이 바뀌었어도 "sync 실행"이 아니라 "*.local로 옮기기"를 먼저 안내한다. 목록에만 있는 모르는 항목은 더 새 플러그인의 것이라 보지 않는다.
+설정이 바뀌었어도 "sync 실행"이 아니라 "*.local로 옮기기"를 먼저 안내한다. 목록에만 있는 모르는 항목은 더 새 플러그인의 것이면 보지 않고, 아니면 경고만 더한다.
 """
 import os
+import unicodedata
 
 from .. import compat, fsutil, manifest, wikigen
 from . import core, wiki
@@ -47,10 +48,19 @@ def _generated(ctx, s):
         return
     version = compat.plugin_version()
     fp = wikigen.fingerprint(s)
-    for rel, data in wikigen.generate(s).items():
+    generated = wikigen.generate(s)
+    for rel, data in generated.items():
         msg = _judge(ctx, rel, data, man.files.get(rel), version, fp)
         if msg is not None:
             yield Issue("WK-09", msg[0], rel, msg[1])
+    retired = {unicodedata.normalize("NFC", r) for r in wikigen.retired()}
+    for rel in sorted(man.files):
+        if rel in generated or rel in retired or manifest.written_by_newer(man.files[rel], version):
+            continue
+        # 더 새 플러그인의 것이 아닌데 현재 플러그인이 모르는 항목이다. 판정은 바꾸지 않고 알리기만 한다
+        yield Issue("WK-09", compat.WARNING, rel,
+                    "현재 플러그인이 모르는 목록 항목이다. 손으로 더했으면 목록 파일을 git에서 되살리거나 "
+                    "지운 뒤 `screen-spec sync`를 실행한다")
 
 
 def _judge(ctx, rel, data, entry, version, fp):

@@ -35,20 +35,29 @@ _nfc = nfc
 
 
 def manifest_paths(ctx):
-    """목록 파일 files의 경로(NFC). 읽지 못하면 빈 집합. 더 새 형식이어도 경로 키를 읽을 수 있으면 넣는다."""
+    """더 새 플러그인이 쓴 목록 항목의 경로(NFC). 읽지 못하면 빈 집합.
+
+    목록 형식이 더 새것이면 읽을 수 있는 경로 키 전부, 아니면 written_by_newer인 항목만 넣는다.
+    현재 버전으로 적힌 모르는 항목은 손으로 더한 것일 수 있어 생성 페이지로 보지 않는다(WK-09가 경고한다).
+    """
     def compute():
         try:
             man = manifest.load(ctx.root)
         except manifest.ManifestError:
             return frozenset()
-        return frozenset(man.files) if man is not None else frozenset()
+        if man is None:
+            return frozenset()
+        if man.newer:
+            return frozenset(man.files)
+        version = compat.plugin_version()
+        return frozenset(k for k, e in man.files.items() if manifest.written_by_newer(e, version))
     return ctx.memo("wk.manifest", "paths", compute)
 
 
 def kind(rel, ctx=None):
     """설계 5.3 "페이지 분류". wiki/ 아래 .md가 아니면 None. 비교는 NFC로 한다.
 
-    ctx를 주면 목록 파일에 적힌 경로도 생성 페이지로 본다. 더 새 플러그인이 만든 생성 파일을 일반 페이지로 검사하지 않기 위해서다.
+    ctx를 주면 더 새 플러그인이 목록 파일에 적은 경로도 생성 페이지로 본다. 그 생성 파일을 일반 페이지로 검사하지 않기 위해서다.
     """
     rel = _nfc(rel)
     if not rel.startswith("wiki/") or not rel.endswith(".md"):
@@ -328,7 +337,10 @@ def resolve(ctx, target):
 # 키·비밀번호·토큰: 값이 snake·kebab 식별자나 대문자 상수면 변수 이름으로 본다(`token: access_token_value`).
 # 홈 디렉터리: `{`·`:`로 시작하는 조각은 라우트 자리표시자다. `/home/<이름>`은 그 아래 경로가 더 있어야 한다(`/home/feed` 라우트).
 _PATH_PART = r"[^/\s<>`'\"()\[\]]"
-_IDENTIFIER = r"(?:[A-Za-z][a-z]*(?:[_-][a-z0-9]+)+|[A-Z]+(?:_[A-Z0-9]+)+)(?![A-Za-z0-9_\-])"
+# 식별자 조각은 낱말 같아야 한다: 글자 뒤 숫자 세 자리까지, 또는 숫자 세 자리까지. 글자·숫자가 섞인 긴 조각이나
+# 16진 묶음(`3ax6…`, `4bad`, `123456789012`, `abcdefghijklmnop1234`)은 비밀 값으로 본다
+_IDENTIFIER = (r"(?:[A-Za-z][a-z]*(?:[_-](?:[a-z]+[0-9]{0,3}|[0-9]{1,3}))+"
+               r"|[A-Z]+(?:_(?:[A-Z]+[0-9]{0,3}|[0-9]{1,3}))+)(?![A-Za-z0-9_\-])")
 SENSITIVE = {
     "이메일": re.compile(
         r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"

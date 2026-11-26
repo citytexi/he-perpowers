@@ -175,6 +175,22 @@ class GeneratedTest(Base):
         mine = Counter({k: v for k, v in got.items() if k[2] == "wiki/README.md"})
         self.assertEqual(mine, hit("WK-01", ERR, "wiki/README.md"))
 
+    def test_current_version_unknown_entry_not_generated(self):
+        # 현재 버전으로 적힌 모르는 항목은 더 새 플러그인의 것이 아니다. 일반 페이지로 검사하고 WK-09 경고를 더한다
+        bad = "wiki/concepts/bad.md"
+        for version, generated in ((compat.plugin_version(), False), ("99.0.0", True)):
+            with self.subTest(version=version):
+                def add(man):
+                    man.files[bad] = {"plugin_version": version, "sha256": "0" * 64}
+                _, got = self.lint({MAN: man_with(add), bad: "# 나쁨\n\n[[nothere]]\n"})
+                mine = Counter({k: v for k, v in got.items() if k[2] == bad})
+                if generated:
+                    self.assertEqual(mine, Counter())
+                else:
+                    self.assertEqual(only(mine, "WK-09"), hit("WK-09", WARN, bad))
+                    self.assertIn(("WK-02", ERR, bad), mine)
+                    self.assertIn(("WK-03", ERR, bad), mine)
+
     def test_broken_manifest(self):
         self.assertEqual(self.wk({MAN: "files: [\n", SCREEN_T: None}), hit("WK-09", ERR, MAN))
 

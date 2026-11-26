@@ -210,7 +210,7 @@ SS 규칙: storage-rules §9 표 SS-00~SS-21 그대로. SS-09는 `compat.check_s
 
 페이지 분류 (WK 규칙이 쓰는 말)
 - 위키 페이지: `wiki/` 아래 검사 대상 `.md`. 단 `wiki/templates/`, `wiki/templates.local/`은 템플릿이라 WK-01만 받는다.
-- 생성 페이지: `wiki/CLAUDE.md`, `wiki/conventions.md`, 그리고 목록 파일에 적힌 `wiki/templates/` 밖 경로(더 새 플러그인이 만든 생성 파일). WK-01, WK-09만 받는다.
+- 생성 페이지: `wiki/CLAUDE.md`, `wiki/conventions.md`, 그리고 더 새 플러그인이 목록 파일에 적은 `wiki/templates/` 밖 경로(목록의 `manifest_version`이 더 새것이거나, 항목의 `plugin_version`이 더 새것이거나 읽을 수 없음). WK-01, WK-09만 받는다.
 - 콘텐츠 페이지: `wiki/sources/`, `wiki/concepts/`, `wiki/entities/` 아래 페이지, `wiki/overview.md`, `wiki/synthesis/open-questions.md`.
 - 보고서: `wiki/synthesis/lint-*.md`.
 - `wiki/personal-private/`: git이 무시하면 검사 대상이 아니다. 추적되면 일반 위키 페이지와 같이 검사한다(WK-01 포함).
@@ -262,7 +262,8 @@ WK-09 상세 (목록 파일이 있을 때)
 | 해시가 현재 내용과 다름(손으로 고침) | 경고 | 고친 내용을 `*.local`로 옮기고 sync |
 | 설정 의존 파일의 `config_sha256`이 현재 설정 지문과 다르고 내용(LF 기준)도 현재 설정으로 만든 내용과 다름 | 오류 | 설정이 바뀌었는데 계약 파일이 옛 설정을 말한다. sync 필요 |
 | 설정 의존 파일의 `config_sha256`이 다르거나 없지만 내용은 현재 설정으로 만든 내용과 같음 | 경고 | 내용은 현재 설정과 맞고 목록만 옛 지문이다. sync로 목록을 갱신한다 |
-| 내용이 현재 플러그인으로 만든 내용과 다름(그 밖) | 경고 | `screen-spec sync` 필요 |
+| 내용이 현재 플러그인으로 만든 내용과 다름(그 밖. `config_sha256`이 없는 옛 항목 포함) | 경고 | `screen-spec sync` 필요 |
+| (생성 파일과 따로) 목록 항목인데 현재 플러그인의 생성 파일·은퇴 목록에 없고 더 새 플러그인이 쓴 것도 아님 | 경고 | 현재 플러그인이 모르는 목록 항목이다. 그 경로는 일반 페이지로 검사한다 |
 
 설정 변경은 그 저장소 스스로의 변경이라 오류로 둔다. 플러그인 업데이트로 생기는 차이는 경고로 둔다(반목표 예외). 지문만 다르고 내용이 맞으면(지문 규칙이 바뀐 플러그인 업데이트, `config_sha256` 키가 없는 옛 항목) 계약 파일이 옛 설정을 말하는 것이 아니므로 경고다.
 

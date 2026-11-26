@@ -470,6 +470,7 @@
   | 항목 버전 새것 | CONV 항목 `plugin_version: "99.0.0"` | `(WK-09, 경고, CONV)` |
   | 옛 생성 내용 | CONV 내용을 바꾸고 MAN 해시를 그 내용에 맞춤 | `(WK-09, 경고, CONV)`(sync 필요) |
   | 모르는 항목 | MAN에 `wiki/future.md` 항목 | 위반 없음 |
+  | 모르는 항목(현재 버전) | MAN에 현재 `plugin_version`으로 `wiki/concepts/bad.md` 항목 | `(WK-09, 경고, 그 경로)`. 그 페이지는 일반 검사(WK-02·03)를 받는다 |
   | MAN 손상 | MAN `"files: [\n"` | `(WK-09, 오류, MAN)` |
   | CRLF | 생성 파일과 MAN을 CRLF로 커밋 | 위반 없음 |
   | 비공개 무시 안 됨 | `with_settings(private_pages=True)`에서 `.gitignore` 줄을 뺌 | `(WK-10, 오류, wiki/personal-private/)` |

@@ -113,6 +113,8 @@ def _trace(ctx, rel):
 
 def _orphan_target(ctx, rel):
     nrel = wiki.nfc(rel)
+    if wiki.kind(rel, ctx) == "generated":
+        return False
     if nrel.startswith(_ORPHAN_DIRS):
         return True
     return nrel.startswith("wiki/synthesis/") and wiki.kind(rel, ctx) == "other" and nrel != _OQ
