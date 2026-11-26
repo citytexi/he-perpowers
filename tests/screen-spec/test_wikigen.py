@@ -89,17 +89,35 @@ class GenerateTest(unittest.TestCase):
     def test_retired(self):
         self.assertEqual(wikigen.retired(), [])
 
-    def test_shipped_retired_entries(self):
-        # 은퇴 목록은 sync가 지우는 경로다. wiki/ 밖이거나 지금 만드는 파일이면 사람 파일·생성 파일을 지운다
+    @staticmethod
+    def retired_problems(entries):
+        """은퇴 목록 항목 중 sync가 지우면 안 되는 것: (항목, 이유) 목록."""
         made = set()
         for s in (wikigen.WikiSettings(), wikigen.WikiSettings(("x/",), True, True)):
             made |= set(wikigen.generate(s))
-        for raw in wikigen.retired():
-            self.assertIsInstance(raw, str)
+        out = []
+        for raw in entries:
+            if not isinstance(raw, str):
+                out.append((raw, "문자열이 아님"))
+                continue
             rel = unicodedata.normalize("NFC", raw)
-            self.assertTrue(rel.startswith("wiki/"), rel)
-            self.assertNotIn("..", rel.split("/"), rel)
-            self.assertNotIn(rel, made, rel)
+            if not rel.startswith("wiki/"):
+                out.append((raw, "wiki/ 밖"))
+            elif ".." in rel.split("/"):
+                out.append((raw, ".. 조각"))
+            elif rel in made:
+                out.append((raw, "지금 만드는 생성 파일"))
+        return out
+
+    def test_shipped_retired_entries(self):
+        # 은퇴 목록은 sync가 지우는 경로다. wiki/ 밖이거나 지금 만드는 파일이면 사람 파일·생성 파일을 지운다
+        self.assertEqual(self.retired_problems(wikigen.retired()), [])
+
+    def test_retired_validator_catches_bad_entries(self):
+        # 위 검사가 빈 목록에서만 통과하는 검사가 아님을 보인다
+        bad = [3, "raw/a.md", "wiki/../raw/a.md", "wiki/conventions.md", "wiki/templates/source.md"]
+        self.assertEqual([b for b, _ in self.retired_problems(bad)], bad)
+        self.assertEqual(self.retired_problems(["wiki/templates/old.md"]), [])
 
     def test_template_has_no_sensitive_pattern(self):
         from screen_spec.lint import wiki

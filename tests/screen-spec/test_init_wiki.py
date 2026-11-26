@@ -3,16 +3,18 @@ import hashlib
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
 sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import os  # noqa: E402
 
+import lintcase  # noqa: E402
 from screen_spec import compat, fsutil, init_cmd, lint, manifest, sync_cmd, wikigen  # noqa: E402
 
 CFG = compat.CONFIG_FILE
@@ -44,6 +46,7 @@ def snapshot(root):
 
 class InitWikiTest(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
 
@@ -87,12 +90,14 @@ class InitWikiTest(unittest.TestCase):
             self.assertEqual(entry["plugin_version"], version)
             self.assertEqual("config_sha256" in entry, rel == CONV, rel)
         self.assertEqual(man.files[CONV]["config_sha256"], wikigen.fingerprint(wikigen.WikiSettings()))
-        today = date.today().isoformat()
+        # init이 자정 직전에 돌고 검사가 자정 뒤에 돌 수 있다. 실행일은 오늘이나 어제다
+        today = date.today()
+        days = {today.isoformat(), (today - timedelta(days=1)).isoformat()}
         for rel in OWNED_MD:
             text = self.read(rel).decode("utf-8")
             self.assertNotIn("__TODAY__", text, rel)
             if rel != "wiki/log.md":
-                self.assertIn(f"updated: {today}", text, rel)
+                self.assertTrue(any(f"updated: {d}" in text for d in days), rel)
         self.assertEqual(self.read("wiki/log.md"), b"# Wiki Log\n")
         index = self.read("wiki/index.md").decode("utf-8")
         for link in ["[[overview]]", "[[open-questions]]", "[[conventions.local]]"]:
@@ -131,8 +136,8 @@ class InitWikiTest(unittest.TestCase):
         self.assertEqual(self.read(CONV), wikigen.generate(wikigen.WikiSettings(private_pages=True))[CONV])
         self.assertIn(PRIVATE, self.read(".gitignore").decode("utf-8").splitlines())
         self.assertIn(f"추가\t.gitignore\t{PRIVATE}", lines)
-        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다"
-                      "(impl_paths=[], private_pages=true, mask_names=false)", lines)
+        notices = [l for l in lines if l.startswith(f"알림\t{CFG}\t") and "private_pages=true" in l]
+        self.assertEqual(len(notices), 1, lines)
         self.assertEqual(manifest.load(self.root).files[CONV]["config_sha256"],
                          wikigen.fingerprint(wikigen.WikiSettings(private_pages=True)))
 

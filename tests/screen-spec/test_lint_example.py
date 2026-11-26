@@ -57,6 +57,10 @@ class ExampleLint(unittest.TestCase):
         self.assertTrue(generated)
         for rel, data in generated.items():
             self.assertEqual((lintcase.EXAMPLE / rel).read_bytes(), data, rel)
+        # 목록 파일도 직렬화 규칙 그대로다(설계 5.8 "바이트까지")
+        from screen_spec import manifest
+        man_bytes = (lintcase.EXAMPLE / manifest.MANIFEST).read_bytes()
+        self.assertEqual(man_bytes, manifest.dumps(manifest.load(lintcase.EXAMPLE)).encode("utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "example"
             shutil.copytree(lintcase.EXAMPLE, root)

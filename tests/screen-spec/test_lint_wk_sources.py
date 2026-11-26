@@ -95,6 +95,7 @@ def screen_src(src_fields):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
@@ -186,7 +187,6 @@ class StatusTest(Base):
     def test_current_with_superseded_by(self):
         # 값 오류(오류)와 v1.supersedes에 v2가 없다는 역방향 경고. 체인은 current에서 시작하지 않아 사이클이 아니다
         got = self.wk(series(v2={"superseded_by": [V1]}))
-        self.assertGreaterEqual(got[("WK-08", ERR, P2)], 1)
         self.assertEqual(got, hit("WK-08", ERR, P2) + hit("WK-08", WARN, P2))
 
     def test_target_missing(self):
@@ -262,7 +262,6 @@ class ScreenVersionTest(Base):
     def test_partial(self):
         edits = {SRC: screen_src({"status": "partial", "scope": "x"})}
         got = self.wk(edits)
-        self.assertGreaterEqual(got[("WK-08", ERR, SRC)], 1)
         self.assertEqual(got, hit("WK-08", ERR, SRC, 3) + hit("WK-08", ERR, IDX))
 
     def test_two_current(self):

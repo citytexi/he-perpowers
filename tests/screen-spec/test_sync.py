@@ -13,7 +13,9 @@ from unittest import mock
 sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import lintcase  # noqa: E402
 from screen_spec import compat, fsutil, init_cmd, manifest, sync_cmd, wikigen  # noqa: E402
 
 CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
@@ -40,8 +42,10 @@ def snapshot(root):
 
 
 def git(root, *args):
+    # 사용자 git 설정과 훅이 끼어들지 않게 한다
     subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.com",
-                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+                    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                   check=True, capture_output=True, env=lintcase._ENV)
 
 
 def kinds(lines):
@@ -51,6 +55,7 @@ def kinds(lines):
 
 class SyncTest(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "repo"
         self.root.mkdir()
@@ -157,7 +162,8 @@ class SyncTest(unittest.TestCase):
                      encoding="utf-8")
 
     def cli(self, *args):
-        proc = subprocess.run(CLI + ["sync", "--root", str(self.root), *args], capture_output=True, text=True)
+        proc = subprocess.run(CLI + ["sync", "--root", str(self.root), *args], capture_output=True, text=True,
+                              encoding="utf-8")
         return proc.returncode, proc.stdout, proc.stderr
 
     # 행 1

@@ -36,12 +36,18 @@ def hit(rule, level, path, n=1):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
+        self.n = 0
 
     def repo(self, edits=None, **kw):
-        return lintcase.make_repo(self.dir, edits, **kw)
+        # 부를 때마다 새 폴더를 쓴다. 한 테스트에서 두 번 부르면 앞 저장소에 덮어쓰지 않는다
+        self.n += 1
+        d = self.dir / str(self.n)
+        d.mkdir()
+        return lintcase.make_repo(d, edits, **kw)
 
     def lint(self, edits=None, *, wiki_=True, notes=False):
         root, sha = self.repo(edits, wiki=wiki_)
@@ -126,6 +132,32 @@ class StateTest(Base):
         self.assertNotIn("someone", msgs[0])
         self.assertIn("이메일", msgs[0])
         self.assertIn(f"{line}행", msgs[0])
+
+    def test_uninitialized_gates_other_rules(self):
+        # 목록 파일이 없으면 WK-00과 WK-01만 돈다. 다른 WK 규칙의 위반을 하나씩 심어도 나오지 않는다
+        edits = dict([append(CON, "[[없는]]")])          # WK-03
+        edits.update({
+            MAN: None,
+            "wiki/synthesis/no-front.md": "# 프론트매터 없음\n",      # WK-02
+            "raw/메모.md": "# 메모\n",                               # WK-06(sources 페이지 없음)
+            "wiki/entities/A-001-스플래시.md": read(CON),            # WK-11(개념 페이지와 stem이 겹침)
+        })
+        self.assertEqual(self.lint(edits), (0, BASE_OUT + hit("WK-00", WARN, "wiki/")))
+        # 같은 위반이 목록 파일이 있을 때는 나온다(위 기대가 비어 있는 까닭이 위반 없음이 아니다)
+        del edits[MAN]
+        code, out = self.lint(edits)
+        self.assertEqual(code, 1)
+        for rule, path in (("WK-02", "wiki/synthesis/no-front.md"), ("WK-03", CON), ("WK-06", "raw/메모.md"),
+                           ("WK-11", "wiki/entities/A-001-스플래시.md")):
+            self.assertIn((rule, ERR, path), out, rule)
+
+    def test_uninitialized_message_names_install_section(self):
+        # WK-00 메시지가 가리키는 install.md 절이 실제로 있다
+        import re
+        msg = next(i.message for i in self.issues({MAN: None}) if i.rule == "WK-00")
+        section = re.search(r'install\.md "([^"]+)"', msg).group(1)
+        install = (lintcase.PLUGIN / "docs" / "install.md").read_text(encoding="utf-8")
+        self.assertIn(f"\n## {section}\n", install)
 
     def test_state_values(self):
         root, _ = self.repo()

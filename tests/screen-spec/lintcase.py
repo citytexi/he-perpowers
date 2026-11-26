@@ -5,8 +5,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EXAMPLE = PLUGIN / "docs" / "examples"
@@ -16,8 +18,22 @@ if str(PLUGIN / "scripts") not in sys.path:
 MODEL_DIR = "raw/sample/A-001_스플래시/"
 BASE_OUT = Counter({("SS-20", "경고", MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"): 2})
 
-# 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다
-_ENV = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+# 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다. 임시 폴더 위의 저장소도 찾지 않는다
+_TMP = tempfile.gettempdir()
+GIT_ISOLATION = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CEILING_DIRECTORIES": os.pathsep.join(dict.fromkeys([_TMP, os.path.realpath(_TMP)])),
+}
+_ENV = dict(os.environ, **GIT_ISOLATION)
+
+
+def isolate_git(case):
+    """case가 끝날 때까지 os.environ에 GIT_ISOLATION을 둔다. init·sync·lint를 같은 프로세스에서 부르는 테스트가 쓴다."""
+    patcher = mock.patch.dict(os.environ, GIT_ISOLATION)
+    patcher.start()
+    case.addCleanup(patcher.stop)
 
 
 def _git(root, *args):

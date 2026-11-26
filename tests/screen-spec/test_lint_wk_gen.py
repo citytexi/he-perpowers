@@ -43,6 +43,7 @@ def git(root, *args):
 
 class Base(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
