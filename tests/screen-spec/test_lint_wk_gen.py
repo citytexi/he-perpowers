@@ -123,6 +123,15 @@ class GeneratedTest(Base):
             man.files["wiki/future.md"] = {"plugin_version": "99.0.0", "sha256": "0" * 64}
         self.assertEqual(self.wk({MAN: man_with(future)}), Counter())
 
+    def test_unknown_entry_is_generated_page(self):
+        # 더 새 플러그인이 만든 생성 파일은 일반 페이지가 아니다. 프론트매터·링크 검사를 하지 않고 WK-01만 본다
+        def future(man):
+            man.files["wiki/README.md"] = {"plugin_version": "99.0.0", "sha256": "0" * 64}
+        edits = {MAN: man_with(future), "wiki/README.md": "# 안내\n\n[[nothere]] kim@example.com\n"}
+        _, got = self.lint(edits)
+        mine = Counter({k: v for k, v in got.items() if k[2] == "wiki/README.md"})
+        self.assertEqual(mine, hit("WK-01", ERR, "wiki/README.md"))
+
     def test_broken_manifest(self):
         self.assertEqual(self.wk({MAN: "files: [\n", SCREEN_T: None}), hit("WK-09", ERR, MAN))
 

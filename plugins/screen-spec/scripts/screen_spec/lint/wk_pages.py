@@ -49,7 +49,7 @@ def _sensitive(ctx, rel):
 
 
 def _frontmatter(ctx, rel):
-    k = wiki.kind(rel)
+    k = wiki.kind(rel, ctx)
     nrel = unicodedata.normalize("NFC", rel)
     if k in ("generated", "template") or nrel == wiki.LOG:
         return

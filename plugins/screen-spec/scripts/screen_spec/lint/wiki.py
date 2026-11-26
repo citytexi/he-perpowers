@@ -16,7 +16,8 @@ from . import specdoc
 STATE_ABSENT, STATE_UNINIT, STATE_READY = "absent", "uninit", "ready"
 KINDS = ("generated", "template", "content", "report", "other")
 
-GENERATED = ("wiki/CLAUDE.md", "wiki/conventions.md")
+# 이 플러그인이 만드는 생성 페이지(템플릿 폴더 밖). 생성 목록이 정본이라 손으로 적지 않는다
+GENERATED = tuple(sorted(k for k in wikigen.generate(wikigen.WikiSettings()) if not k.startswith("wiki/templates/")))
 LOG = "wiki/log.md"
 INDEX = "wiki/index.md"
 SOURCES_DIR = "wiki/sources/"
@@ -33,12 +34,26 @@ def nfc(s):
 _nfc = nfc
 
 
-def kind(rel):
-    """설계 5.3 "페이지 분류". wiki/ 아래 .md가 아니면 None. 비교는 NFC로 한다."""
+def manifest_paths(ctx):
+    """목록 파일 files의 경로(NFC). 읽지 못하면 빈 집합. 더 새 형식이어도 경로 키를 읽을 수 있으면 넣는다."""
+    def compute():
+        try:
+            man = manifest.load(ctx.root)
+        except manifest.ManifestError:
+            return frozenset()
+        return frozenset(man.files) if man is not None else frozenset()
+    return ctx.memo("wk.manifest", "paths", compute)
+
+
+def kind(rel, ctx=None):
+    """설계 5.3 "페이지 분류". wiki/ 아래 .md가 아니면 None. 비교는 NFC로 한다.
+
+    ctx를 주면 목록 파일에 적힌 경로도 생성 페이지로 본다. 더 새 플러그인이 만든 생성 파일을 일반 페이지로 검사하지 않기 위해서다.
+    """
     rel = _nfc(rel)
     if not rel.startswith("wiki/") or not rel.endswith(".md"):
         return None
-    if rel in GENERATED:
+    if rel in GENERATED or (ctx is not None and not rel.startswith(_TEMPLATE_DIRS) and rel in manifest_paths(ctx)):
         return "generated"
     if rel.startswith(_TEMPLATE_DIRS):
         return "template"
@@ -223,7 +238,7 @@ def _stem_tables(ctx):
     for rel in ctx.files:
         nrel = _nfc(rel)
         name = nrel.rsplit("/", 1)[-1]
-        if kind(rel) not in (None, "generated", "template"):
+        if kind(rel, ctx) not in (None, "generated", "template"):
             wiki_stems.setdefault(name[:-len(".md")], []).append(rel)
         if nrel.startswith("raw/") and name.endswith(".md"):
             raw_stems.setdefault(name[:-len(".md")], []).append(rel)

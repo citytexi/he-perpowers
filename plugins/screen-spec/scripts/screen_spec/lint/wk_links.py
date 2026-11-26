@@ -37,9 +37,9 @@ def _wiki_links(ctx, rel):
     return ctx.memo("wk.resolved", rel, compute)
 
 
-def _broken_level(rel):
+def _broken_level(ctx, rel):
     """WK-03 수준. log.md·보고서·생성 페이지·템플릿은 검사하지 않는다(None)."""
-    k = wiki.kind(rel)
+    k = wiki.kind(rel, ctx)
     if k == "content" or wiki.nfc(rel) == wiki.INDEX:
         return compat.ERROR
     if k == "other" and wiki.nfc(rel) != wiki.LOG:
@@ -48,7 +48,7 @@ def _broken_level(rel):
 
 
 def _broken(ctx, rel):
-    level = _broken_level(rel)
+    level = _broken_level(ctx, rel)
     if level is None:
         return
     resolved = _wiki_links(ctx, rel)
@@ -61,16 +61,16 @@ def _broken(ctx, rel):
                         f"{link.line}행 링크 [[{link.target}]]의 대상을 찾지 못했다. 이름을 고치거나 페이지를 만든다")
 
 
-def _direction_level(rel):
+def _direction_level(ctx, rel):
     """WK-04 수준. 콘텐츠 페이지는 오류, index.md는 허용(None), 그 밖의 위키 페이지는 참고. 생성 페이지·템플릿은 None."""
-    k = wiki.kind(rel)
+    k = wiki.kind(rel, ctx)
     if k in ("generated", "template") or wiki.nfc(rel) == wiki.INDEX:
         return None
     return compat.ERROR if k == "content" else compat.NOTE
 
 
 def _direction(ctx, rel, impl_paths):
-    level = _direction_level(rel)
+    level = _direction_level(ctx, rel)
     if level is None:
         return
     p = wiki.page(ctx, rel)
@@ -100,7 +100,7 @@ def _trace(ctx, rel):
         return  # WK-02가 읽기 오류와 프론트매터 오류를 낸다
     listed = {wiki.nfc(x) for x in p.frontmatter["sources"] if isinstance(x, str)}
     for link, found in _wiki_links(ctx, rel) or []:
-        if link.line < p.body_start or found is None or wiki.kind(found) != "content":
+        if link.line < p.body_start or found is None or wiki.kind(found, ctx) != "content":
             continue
         nfound = wiki.nfc(found)
         if not nfound.startswith(wiki.SOURCES_DIR):
@@ -111,28 +111,28 @@ def _trace(ctx, rel):
                         f"{link.line}행 링크 [[{link.target}]]의 원본 파일명 {name}이 프론트매터 sources에 없다")
 
 
-def _orphan_target(rel):
+def _orphan_target(ctx, rel):
     nrel = wiki.nfc(rel)
     if nrel.startswith(_ORPHAN_DIRS):
         return True
-    return nrel.startswith("wiki/synthesis/") and wiki.kind(rel) == "other" and nrel != _OQ
+    return nrel.startswith("wiki/synthesis/") and wiki.kind(rel, ctx) == "other" and nrel != _OQ
 
 
-def _counts_inbound(rel):
+def _counts_inbound(ctx, rel):
     """인바운드를 세는 출발 페이지: log.md, 보고서, 생성 페이지, 템플릿을 뺀 위키 페이지."""
-    return wiki.kind(rel) in ("content", "other") and wiki.nfc(rel) != wiki.LOG
+    return wiki.kind(rel, ctx) in ("content", "other") and wiki.nfc(rel) != wiki.LOG
 
 
 def _orphans(ctx):
     inbound = {}
     for src in wiki.pages(ctx):
-        if not _counts_inbound(src):
+        if not _counts_inbound(ctx, src):
             continue
         for _, found in _wiki_links(ctx, src) or []:
             if found is not None and found != src:
                 inbound.setdefault(found, set()).add(src)
     for rel in wiki.pages(ctx):
-        if not _orphan_target(rel):
+        if not _orphan_target(ctx, rel):
             continue
         n = len(inbound.get(rel, ()))
         if n == 0:
