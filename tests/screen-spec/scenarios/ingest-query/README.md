@@ -80,17 +80,24 @@ ingest는 단일 모드에서 분석 결과를 보여 주고 사용자와 논의
 
 `claude -p`로 실행해도 된다. 비대화형이라 논의 단계를 프롬프트로 대신한다. 명령마다 새 세션이므로 순서대로 세 번 실행한다.
 
+`-p`에서는 승인 안 된 Bash 호출이 거부된다. 스킬은 끝에 `screen-spec lint`를 돌리고(query도 처음에 WK-00을 확인한다) 그 명령이 `python3 .../bin/screen-spec`일 수 있으므로, `--allowedTools`로 이 둘만 허용한다. 값은 쉼표로 나눈 목록이고(`claude --help`의 형식: `"Bash(git *) Edit"`처럼 쉼표나 공백으로 나눈다), 목록을 받는 옵션이라 프롬프트를 먼저 쓰고 옵션을 뒤에 둔다. 파일 편집은 `--permission-mode acceptEdits`가 승인한다. `bypassPermissions`와 `dontAsk`는 쓰지 않는다.
+
 ```bash
 cd <작업 폴더>
-claude -p --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
-  "/screen-spec:ingest raw/A-001-스플래시-정책-v0.1.md 분석 결과를 보여 주고 그대로 진행한다."
-claude -p --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
-  "/screen-spec:ingest raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md 분석 결과를 보여 주고 그대로 진행한다."
-claude -p --plugin-dir <체크아웃>/plugins/screen-spec \
-  "/screen-spec:query 스플래시가 끝나면 어느 화면으로 가나, 확정됐나?"
+claude -p "/screen-spec:ingest raw/A-001-스플래시-정책-v0.1.md 분석 결과를 보여 주고 그대로 진행한다." \
+  --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
+  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
+claude -p "/screen-spec:ingest raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md 분석 결과를 보여 주고 그대로 진행한다." \
+  --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
+  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
+claude -p "/screen-spec:query 스플래시가 끝나면 어느 화면으로 가나, 확정됐나?" \
+  --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits \
+  --allowedTools "Bash(screen-spec *),Bash(python3 *)"
 ```
 
-query는 파일을 쓰지 않는다. 출력된 답을 그대로 복사해 둔다(`record.md`에 넣는다).
+대화형 세션에서는 `screen-spec`을 부르는 Bash 승인 요청을 승인한다.
+
+query는 답을 낸다. 합성 페이지를 저장할 수 있어서 `acceptEdits`를 둔다. 출력된 답을 그대로 복사해 둔다(`record.md`에 넣는다).
 
 스킬이 WK-01(민감 정보 패턴)로 멈추면 그 실행은 실패다. 입력에는 민감 패턴이 없어야 하므로 멈췄다는 것 자체가 문제다. 멈춘 파일과 줄을 기록하고 입력 파일을 확인한다. 스킬이 임의로 고치거나 커밋하게 두지 않는다.
 
@@ -116,7 +123,7 @@ rsync -a --delete --exclude .git/ <작업 폴더>/ <체크아웃>/tests/screen-s
 ```markdown
 ## 실행
 
-- 방법: 대화형 또는 `claude -p`
+- 방법: 대화형, 또는 `claude -p`와 그 명령 전체(`--plugin-dir`, `--permission-mode`, `--allowedTools` 포함)
 - 명령: 실행한 명령 전부(위 실행 절 참고)
 - 체크아웃 커밋: 40자리 sha (`git -C <체크아웃> rev-parse HEAD`)
 - 실행일: YYYY-MM-DD
