@@ -30,7 +30,7 @@
    - 모르는 표지, 짝이 없는 `if`나 `end`가 있으면 생성기가 `ValueError`를 낸다(플러그인 버그다).
 2. **`wiki/CLAUDE.md` 원본 위치**: `templates/wiki-claude.md`.
 3. **은퇴 목록 형식**: `templates/retired.yaml` = `retired: []`(대상 저장소 기준 경로 목록).
-4. **설정 지문**: `json.dumps({"impl_paths": [...], "mask_names": b, "private_pages": b}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))`의 UTF-8 sha256 hex.
+4. **설정 지문**: 정규화한 설정에서 값이 기본값과 다른 키만 모은 매핑(`impl_paths` 기본 `[]`, `mask_names`·`private_pages` 기본 `false`, 모두 기본값이면 `{}`)을 `json.dumps(..., sort_keys=True, ensure_ascii=False, separators=(",", ":"))`로 직렬화한 UTF-8 sha256 hex. 기본값인 키를 빼는 까닭: 나중에 `wiki.*` 키를 기본값으로 더해도 기존 저장소의 `config_sha256`이 그대로라서 플러그인 업데이트가 WK-09 오류를 만들지 않는다(설계 반목표 "플러그인 업데이트만으로 기존 대상 저장소의 lint 결과가 예고 없이 바뀐다"를 막는다). 새 키는 기본값 표에 기본값만 더한다. 지문 값은 테스트에 고정한다.
 5. **목록 파일 직렬화**: 머리 주석 한 줄, `manifest_version: 1`, `files:` 아래 경로마다 흐름 매핑 한 줄(키 정렬)을 둔다. 값은 `yamlio.dump_flow`(JSON 문법. JSON은 YAML 흐름 문법의 부분집합이다)로 쓴다. 경로는 NFC로 정렬한다. 모르는 최상위 키는 `files:` 뒤에 키 정렬로 쓴다.
 6. **행 3의 `plugin_version`**: 해시와 지문이 맞으면 목록 항목을 바꾸지 않는다. 버전만 옛것이어도 바꾸지 않는다. 설계의 "내용을 실제로 다시 쓸 때만 바뀐다"를 따른다. 항목이 없거나 해시·지문이 다르면 현재 버전으로 등록한다.
 7. **`--force` 거부 조건**: `git status --porcelain -- <경로>`가 비어 있지 않으면 거부한다(추적 전 파일 포함). git 저장소가 아니면 커밋 여부를 알 수 없으므로 거부한다. diff(`git diff -- <경로>`)는 stderr에 쓴다. stdout은 줄 형식을 지킨다.

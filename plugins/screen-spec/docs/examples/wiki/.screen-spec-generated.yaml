@@ -2,7 +2,7 @@
 manifest_version: 1
 files:
   wiki/CLAUDE.md: {"plugin_version": "0.1.0", "sha256": "7c86df65fa1cb092b8956101e4e428d94350ddb1164967b7afaf425118f0fc1e"}
-  wiki/conventions.md: {"config_sha256": "cf16c62828904c3dbe20e8c1ceb90cdfa8ab0b861d8483b0cd6f5489944a1b62", "plugin_version": "0.1.0", "sha256": "88b16c05efac9f5b90a2ac787199cb9876592e878520e88ce897f8c74388fdbe"}
+  wiki/conventions.md: {"config_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "plugin_version": "0.1.0", "sha256": "88b16c05efac9f5b90a2ac787199cb9876592e878520e88ce897f8c74388fdbe"}
   wiki/templates/concept.md: {"plugin_version": "0.1.0", "sha256": "d54b99ad1c455ec4c3450ec7c4e89821d402da5539ddcbb5dea17962eb06c1bd"}
   wiki/templates/entity.md: {"plugin_version": "0.1.0", "sha256": "d0f16e78041181133ed6d87e02fc93f6b04714544c8ff9c0090099657faa0473"}
   wiki/templates/screen.md: {"plugin_version": "0.1.0", "sha256": "6955d54118e6aca9089a1477d52325e2e708982ce5ff06d70bf4f8485efd6177"}

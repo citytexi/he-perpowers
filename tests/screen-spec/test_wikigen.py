@@ -1,5 +1,6 @@
 """위키 생성기 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
 import sys
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -49,6 +50,18 @@ class SettingsTest(unittest.TestCase):
         c = wikigen.settings_from_config({"wiki": {"impl_paths": ["a", "b"], "mask_names": True}})
         self.assertNotEqual(wikigen.fingerprint(a), wikigen.fingerprint(c))
 
+    def test_fingerprint_pinned(self):
+        # 공식이 바뀌면 대상 저장소의 config_sha256이 모두 어긋나 WK-09 오류가 난다. 값을 고정해 실수로 바꾸지 않게 한다
+        cases = [
+            (wikigen.WikiSettings(), "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
+            (wikigen.WikiSettings(mask_names=True),
+             "ba09c80101d2d7177a2de1392efb089cf1ac823748bfbe1ffc03393f87eb6504"),
+            (wikigen.WikiSettings(impl_paths=("app/", "src/"), private_pages=True),
+             "5f0f6970fca240bc97076f84b21c1289210eba60a5d1ed785b1abfdce0c5700f"),
+        ]
+        for s, want in cases:
+            self.assertEqual(wikigen.fingerprint(s), want, s)
+
     def test_needs_private_dir(self):
         self.assertFalse(wikigen.WikiSettings().needs_private_dir)
         self.assertTrue(wikigen.WikiSettings(mask_names=True).needs_private_dir)
@@ -75,6 +88,18 @@ class GenerateTest(unittest.TestCase):
 
     def test_retired(self):
         self.assertEqual(wikigen.retired(), [])
+
+    def test_shipped_retired_entries(self):
+        # 은퇴 목록은 sync가 지우는 경로다. wiki/ 밖이거나 지금 만드는 파일이면 사람 파일·생성 파일을 지운다
+        made = set()
+        for s in (wikigen.WikiSettings(), wikigen.WikiSettings(("x/",), True, True)):
+            made |= set(wikigen.generate(s))
+        for raw in wikigen.retired():
+            self.assertIsInstance(raw, str)
+            rel = unicodedata.normalize("NFC", raw)
+            self.assertTrue(rel.startswith("wiki/"), rel)
+            self.assertNotIn("..", rel.split("/"), rel)
+            self.assertNotIn(rel, made, rel)
 
     def test_template_has_no_sensitive_pattern(self):
         from screen_spec.lint import wiki

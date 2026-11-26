@@ -3,6 +3,7 @@
 내용은 (플러그인 원본, 정규화한 `wiki.*` 설정)만으로 정한다. 버전·날짜·경로를 넣지 않고 줄 끝은 LF다.
 그래서 같은 입력이면 바이트까지 같고, sync는 해시 비교만으로 갱신 여부를 안다.
 """
+import dataclasses
 import hashlib
 import json
 import re
@@ -70,10 +71,22 @@ def settings_from_config(cfg):
     return WikiSettings(impl_paths=tuple(normalize_impl_paths(paths)), **flags)
 
 
+# 지문에 들어가는 설정 키와 기본값(정규화한 모양, 튜플은 목록). WikiSettings에 키를 더하면 여기에 기본값만 더한다
+_FINGERPRINT_DEFAULTS = {"impl_paths": [], "mask_names": False, "private_pages": False}
+
+
 def fingerprint(s):
-    payload = json.dumps({"impl_paths": list(s.impl_paths), "mask_names": s.mask_names,
-                          "private_pages": s.private_pages},
-                         sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    """정규화한 설정의 지문. 값이 기본값과 다른 키만 넣는다(모두 기본값이면 `{}`).
+
+    그래서 새 키가 기본값으로 더해져도 기존 지문은 그대로이고, 플러그인 업데이트가 WK-09 오류를 만들지 않는다.
+    """
+    body = {}
+    for f in dataclasses.fields(s):
+        v = getattr(s, f.name)
+        v = list(v) if isinstance(v, tuple) else v
+        if v != _FINGERPRINT_DEFAULTS[f.name]:   # 표에 없는 필드는 KeyError: 기본값을 먼저 적는다
+            body[f.name] = v
+    payload = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
