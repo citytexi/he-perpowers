@@ -10,7 +10,7 @@ from .. import compat, fsutil, yamlio
 from ..gitenv import git_env  # noqa: F401 - 규칙 모듈과 옛 호출이 core.git_env로 부른다
 
 REGISTRY_FILE = "screen-ids.yaml"
-# lint가 읽는 텍스트 파일 크기 상한. 이보다 크면 읽기 오류로 본다
+# 위키 페이지·생성 파일을 읽을 때 크기 상한. 이보다 크면 읽기 오류로 본다
 MAX_TEXT_BYTES = 8 * 1024 * 1024
 GIT_TIMEOUT = 15
 # lint가 읽는 git 출력의 모양을 바꾸는 사용자 설정을 끈다. 모든 호출에 붙인다
@@ -106,7 +106,11 @@ class Context:
         return unicodedata.normalize("NFC", s)
 
     def read_text(self, rel):
-        """UTF-8 텍스트로 읽는다. 링크를 따라가지 않고, 일반 파일이 아니거나 너무 크면 fsutil.NotRegularFile(OSError)."""
+        """UTF-8 텍스트로 읽는다. SS 규칙이 쓴다. PR 1 결과를 바꾸지 않도록 링크를 따라가는 동작을 그대로 둔다."""
+        return (self.root / rel).read_bytes().decode("utf-8-sig")
+
+    def read_wiki_text(self, rel):
+        """위키 페이지용. 링크를 따라가지 않고, 일반 파일이 아니거나 너무 크면 fsutil.NotRegularFile(OSError)."""
         return fsutil.read_regular(self.root / rel, MAX_TEXT_BYTES).decode("utf-8-sig")
 
     def load_yaml(self, rel):

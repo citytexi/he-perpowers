@@ -81,6 +81,24 @@ class SpecialFileTest(Base):
         self.assertFalse(any("민감 정보로 보이는 값" in i.message for i in got), got)
         self.assertTrue(any("심볼릭 링크" in i.message for i in got), got)
 
+    def test_symlinked_raw_doc_ss_unchanged(self):
+        # SS 규칙은 develop(ed440fb)과 같이 raw/ 링크를 따라가 읽는다. 위키 쪽 링크 검사가 SS 결과를 바꾸지 않는다
+        import os
+        import shutil
+        with tempfile.TemporaryDirectory() as out:
+            root, sha = self.repo()
+            md = root / lintcase.MODEL_DIR / "A-001-스플래시-기획-v0.0.1.md"
+            copy = Path(out) / "doc.md"
+            shutil.copy(md, copy)
+            md.unlink()
+            os.symlink(copy, md)
+            lintcase._git(root, "add", "-A")
+            lintcase._git(root, "commit", "-q", "-m", "link")
+            code, got = lintcase.lint(root, sha)
+            rel = lintcase.MODEL_DIR + "A-001-스플래시-기획-v0.0.1.md"
+            # develop 출력: 타입 변경 SS-16 하나와 기본 SS-20 두 줄. 기획 문서를 읽지 못한다는 줄은 없다
+            self.assertEqual((code, got), (1, BASE_OUT + Counter({("SS-16", ERR, rel): 1})))
+
     @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "os.mkfifo 없음")
     def test_fifo_page_not_read(self):
         import os

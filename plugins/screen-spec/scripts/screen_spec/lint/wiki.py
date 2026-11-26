@@ -126,7 +126,7 @@ class Page:
 def page(ctx, rel):
     def read():
         try:
-            text = ctx.read_text(rel)
+            text = ctx.read_wiki_text(rel)
         except fsutil.NotRegularFile as exc:
             return Page(rel, None, str(exc), None, None, 1)
         except (UnicodeDecodeError, OSError) as exc:
