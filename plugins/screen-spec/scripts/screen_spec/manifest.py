@@ -29,6 +29,11 @@ class Manifest:
     files: dict = field(default_factory=dict)   # 경로(NFC) → 항목 매핑
     extra: dict = field(default_factory=dict)   # 모르는 최상위 키
 
+    @property
+    def newer(self):
+        """이 플러그인이 모르는 더 새 형식인가. 그러면 files는 읽을 수 있는 경로 키만 담고 값은 보지 않는다."""
+        return self.version > MANIFEST_VERSION
+
 
 def empty():
     return Manifest(version=MANIFEST_VERSION, files={}, extra={})
@@ -64,12 +69,15 @@ def load(root):
         raise ManifestError(yamlio.error_line(exc)) from None
     if not isinstance(data, dict):
         raise ManifestError("목록 파일의 최상위가 매핑이 아니다")
-    if not _string_keys(data):
-        # 다시 쓸 때 키 정렬이 str과 다른 형을 비교하지 못한다. 손으로 고친 파일로 보고 읽지 않는다
-        raise ManifestError("매핑 키가 문자열이 아닌 곳이 있다")
+    # 버전을 모양보다 먼저 본다. 더 새 형식은 files 모양이 달라도 읽기 오류가 아니라 "플러그인 업데이트 필요"다
     version = data.get("manifest_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ManifestError("manifest_version이 정수가 아니다")
+    if version > MANIFEST_VERSION:
+        return Manifest(version=version, files=_readable_paths(data.get("files")), extra={})
+    if not _string_keys(data):
+        # 다시 쓸 때 키 정렬이 str과 다른 형을 비교하지 못한다. 손으로 고친 파일로 보고 읽지 않는다
+        raise ManifestError("매핑 키가 문자열이 아닌 곳이 있다")
     files = data.get("files")
     if files is None:
         files = {}
@@ -85,6 +93,13 @@ def load(root):
         out[nfc] = entry
     extra = {k: v for k, v in data.items() if k not in ("manifest_version", "files")}
     return Manifest(version=version, files=out, extra=extra)
+
+
+def _readable_paths(files):
+    """더 새 형식의 files에서 경로로 읽히는 키만 NFC로 모은다(값은 빈 매핑). lint가 생성 파일 분류에 쓴다."""
+    if not isinstance(files, dict):
+        return {}
+    return {unicodedata.normalize("NFC", k): {} for k in files if isinstance(k, str)}
 
 
 def _string_keys(value):

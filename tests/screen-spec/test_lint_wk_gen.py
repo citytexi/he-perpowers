@@ -98,6 +98,11 @@ class GeneratedTest(Base):
         # 생성 파일 하나를 지워도 다른 WK-09 줄은 없다(목록을 이해할 수 없으므로 파일별 판정을 하지 않는다)
         self.assertEqual(self.wk({MAN: text, SCREEN_T: None}), hit("WK-09", WARN, MAN))
 
+    def test_newer_manifest_version_other_shape(self):
+        # 더 새 형식의 files 모양은 모른다. 모양을 보기 전에 버전을 보고 경고 하나만 낸다
+        text = f"{manifest.HEADER}\nmanifest_version: 2\nfiles: []\n"
+        self.assertEqual(self.wk({MAN: text}), hit("WK-09", WARN, MAN))
+
     def test_newer_entry_version(self):
         def newer(man):
             man.files[CONV]["plugin_version"] = "99.0.0"

@@ -171,7 +171,7 @@ def _plan_generated(root, p, settings):
         p.lines.append(f"알림\t{rel_man}\t목록 파일을 읽을 수 없어 위키 생성 파일을 만들지 않는다: {exc}. "
                        "git에서 되살리거나 지운 뒤 실행한다: screen-spec sync")
         return
-    if man is not None and man.version > manifest.MANIFEST_VERSION:
+    if man is not None and man.newer:
         p.lines.append(f"알림\t{rel_man}\tmanifest_version {man.version}은 이 플러그인이 모르는 형식이라 "
                        "위키 생성 파일과 목록 파일을 건드리지 않는다. 플러그인 업데이트 필요")
         return

@@ -246,15 +246,21 @@ class InitWikiTest(unittest.TestCase):
             self.assertTrue((self.root / rel).is_file(), rel)
 
     def test_newer_manifest_untouched(self):
-        man_text = f"{manifest.HEADER}\nmanifest_version: 2\nfiles: {{}}\n"
-        self.write(MAN, man_text)
-        lines = self.init()
-        self.assertEqual(self.read(MAN).decode("utf-8"), man_text)
-        for rel in wikigen.generate(wikigen.WikiSettings()):
-            self.assertFalse((self.root / rel).exists(), rel)
-        self.assertEqual(len([l for l in lines if l.startswith(f"알림\t{MAN}\t")]), 1, lines)
-        for rel in OWNED:
-            self.assertTrue((self.root / rel).is_file(), rel)
+        # 더 새 형식은 files 모양이 달라도(목록) 읽기 오류가 아니라 업데이트 필요다. 지우라고 안내하지 않는다
+        for files in ("{}", "[]"):
+            with self.subTest(files=files):
+                man_text = f"{manifest.HEADER}\nmanifest_version: 2\nfiles: {files}\n"
+                self.write(MAN, man_text)
+                lines = self.init()
+                self.assertEqual(self.read(MAN).decode("utf-8"), man_text)
+                for rel in wikigen.generate(wikigen.WikiSettings()):
+                    self.assertFalse((self.root / rel).exists(), rel)
+                notes = [l for l in lines if l.startswith(f"알림\t{MAN}\t")]
+                self.assertEqual(len(notes), 1, lines)
+                self.assertIn("플러그인 업데이트 필요", notes[0])
+                self.assertNotIn("지운", notes[0])
+                for rel in OWNED:
+                    self.assertTrue((self.root / rel).is_file(), rel)
 
     def test_broken_manifest_untouched(self):
         self.write(MAN, "files: [\n")

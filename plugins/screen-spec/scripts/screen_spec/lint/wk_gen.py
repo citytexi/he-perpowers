@@ -41,7 +41,7 @@ def _generated(ctx, s):
     if man is None:
         yield Issue("WK-09", compat.ERROR, manifest.MANIFEST, "목록 파일이 일반 파일이 아니다. 치운 뒤 `screen-spec sync`를 실행한다")
         return
-    if man.version > manifest.MANIFEST_VERSION:
+    if man.newer:
         yield Issue("WK-09", compat.WARNING, manifest.MANIFEST,
                     f"manifest_version {man.version}은 이 플러그인이 모르는 형식이다. {NEED_UPDATE}")
         return

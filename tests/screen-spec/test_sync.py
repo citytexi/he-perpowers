@@ -142,6 +142,15 @@ class SyncTest(unittest.TestCase):
         self.assertNoWrites(before)
         self.assertEqual(self.cli()[0], 1)
 
+    def test_row0_newer_manifest_other_shape(self):
+        self.sync()
+        self.write(MAN, f"{manifest.HEADER}\nmanifest_version: 2\nfiles: []\n")
+        before = snapshot(self.root)
+        out, _ = self.sync(force=True)
+        self.assertEqual(kinds(out), Counter({("오류", MAN): 1}))
+        self.assertIn("플러그인 업데이트 필요", out[0])
+        self.assertNoWrites(before)
+
     def config_man_version(self, n):
         p = self.root / MAN
         p.write_text(p.read_text(encoding="utf-8").replace("manifest_version: 1", f"manifest_version: {n}"),

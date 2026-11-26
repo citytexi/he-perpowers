@@ -101,7 +101,7 @@ def _prechecks(root, line):
             line(ERROR, manifest.MANIFEST, f"목록 파일을 읽을 수 없다: {exc}. git에서 되살리거나, 지운 뒤 다시 실행하면 "
                                             "내용이 맞는 생성 파일을 다시 등록한다")
         else:
-            if man is not None and man.version > manifest.MANIFEST_VERSION:
+            if man is not None and man.newer:
                 line(ERROR, manifest.MANIFEST, f"manifest_version {man.version}은 이 플러그인이 모르는 형식이다. "
                                                 "플러그인 업데이트 필요")
     return settings, man
