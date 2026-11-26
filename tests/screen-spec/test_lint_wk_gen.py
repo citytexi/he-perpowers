@@ -82,6 +82,17 @@ class GeneratedTest(Base):
         edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"]}
         self.assertEqual(self.wk(edits), hit("WK-09", ERR, CONV))
 
+    def test_hand_edited_and_config_changed(self):
+        # 설계 5.3 표 순서: 해시(손으로 고침) 행이 설정 지문 행보다 먼저다. sync는 손으로 고친 파일을 거부한다
+        cfg = with_settings(mask_names=True)
+        edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"], CONV: read(CONV) + "손으로 더한 줄\n"}
+        root, sha = lintcase.make_repo(self.new_dir(), edits)
+        from screen_spec import lint as lintpkg
+        got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
+        self.assertEqual(len(got), 1, got)
+        self.assertEqual(got[0][:2], (WARN, CONV))
+        self.assertIn("사람이 고친 생성 파일", got[0][2])
+
     def test_newer_manifest_version(self):
         text = read(MAN).replace("manifest_version: 1\n", "manifest_version: 2\n")
         # 생성 파일 하나를 지워도 다른 WK-09 줄은 없다(목록을 이해할 수 없으므로 파일별 판정을 하지 않는다)
