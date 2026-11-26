@@ -52,7 +52,7 @@ def main(argv=None):
     p_sync.add_argument("--root")
     p_sync.add_argument("--dry-run", action="store_true")
     p_sync.add_argument("--force", action="store_true",
-                        help="사람이 고친 생성 파일도 덮어쓴다. 커밋하지 않은 변경이 있으면 거부한다")
+                        help="사람이 고친 생성 파일도 덮어쓴다. HEAD에 커밋된 내용과 다르면 거부한다")
 
     p_check = sub.add_parser("check", help="플러그인과 대상 저장소의 버전 호환성을 검사한다")
     p_check.add_argument("--root")

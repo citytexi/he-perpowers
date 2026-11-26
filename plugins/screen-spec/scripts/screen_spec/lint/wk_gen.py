@@ -70,8 +70,7 @@ def _judge(ctx, rel, data, entry, version, fp):
     except OSError as exc:
         return compat.WARNING, f"생성 파일을 읽을 수 없다: {type(exc).__name__}. 치운 뒤 {NEED_SYNC}"
     if entry.get("sha256") != manifest.lf_sha256(current):
-        return compat.WARNING, ("사람이 고친 생성 파일이다. 고친 내용을 conventions.local.md·templates.local/로 옮기고 "
-                                f"{NEED_SYNC}")
+        return compat.WARNING, f"사람이 고친 생성 파일이다. {manifest.hand_edited_fix(rel)}"
     same = current.replace(b"\r\n", b"\n") == data
     if rel in wikigen.CONFIG_DEPENDENT and entry.get("config_sha256") != fp:
         if same:

@@ -58,6 +58,15 @@ UNREADABLE_VERSION = ("목록 항목의 plugin_version을 읽을 수 없다. 더
                       "플러그인을 업데이트하거나 목록 파일을 git에서 되살린다")
 
 
+def hand_edited_fix(rel):
+    """사람이 고친 생성 파일을 맞추는 방법. lint WK-09와 sync 행 5가 같은 문장을 쓴다.
+
+    sync --force는 HEAD에 커밋된 내용과 같은 파일만 덮어쓰므로, 커밋 전이면 git에서 되돌린 뒤 sync를 실행한다.
+    """
+    return (f"고친 내용을 conventions.local.md·templates.local/로 옮긴다. 그다음 커밋 전이면 `git checkout -- {rel}`로 "
+            "되돌리고 `screen-spec sync`를, 커밋했으면 `screen-spec sync --force`를 실행한다")
+
+
 def version_unreadable(entry):
     """항목의 plugin_version이 `X.Y.Z` 형식이 아닌가. 항목이 없으면 False."""
     return entry is not None and compat.version_key(entry.get("plugin_version")) is None

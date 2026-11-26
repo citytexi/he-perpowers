@@ -269,6 +269,9 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(kinds(out)[("오류", CONV)], 1)
         self.assertEqual(self.read(CONV), before)
         self.assertEqual(self.cli()[0], 1)
+        # lint WK-09와 같은 방법을 안내한다
+        msg = next(line.split("\t", 2)[2] for line in out if line.startswith(f"오류\t{CONV}\t"))
+        self.assertIn(manifest.hand_edited_fix(CONV), msg)
 
     def test_row5_force_committed(self):
         self.edit_conv_and_commit()

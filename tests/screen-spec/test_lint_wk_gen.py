@@ -120,6 +120,11 @@ class GeneratedTest(Base):
         self.assertEqual(len(got), 1, got)
         self.assertEqual(got[0][:2], (WARN, CONV))
         self.assertIn("사람이 고친 생성 파일", got[0][2])
+        # sync 행 5와 같은 방법을 안내한다: 커밋 전이면 git에서 되돌리고 sync, 커밋했으면 sync --force
+        from screen_spec import manifest
+        self.assertIn(manifest.hand_edited_fix(CONV), got[0][2])
+        self.assertIn(f"`git checkout -- {CONV}`", got[0][2])
+        self.assertIn("`screen-spec sync --force`", got[0][2])
 
     def test_newer_manifest_version(self):
         text = read(MAN).replace("manifest_version: 1\n", "manifest_version: 2\n")

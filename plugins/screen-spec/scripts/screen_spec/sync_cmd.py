@@ -168,8 +168,7 @@ def run(root, dry_run=False, force=False):
                 kind, msg = UPDATE, "현재 플러그인과 설정으로 다시 만든다"
             elif not force:
                 # 행 5
-                line(ERROR, rel, "사람이 고친 생성 파일이라 쓰지 않는다. 고친 내용을 conventions.local.md 등으로 옮긴 뒤 "
-                                 "커밋하고 --force로 다시 실행한다")
+                line(ERROR, rel, f"사람이 고친 생성 파일이라 쓰지 않는다. {manifest.hand_edited_fix(rel)}")
                 continue
             else:
                 dirty, diff = _uncommitted(root, rel, current)
