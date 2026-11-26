@@ -191,6 +191,18 @@ class ConfigTest(Base):
         self.assertIn(("SS-00", ERR, CFG), out)
         self.assertEqual(only(out, "WK-04", "WK-09", "WK-10", "WK-12", "WK-14"), Counter())
 
+    def test_config_version_unsupported(self):
+        # 읽을 수는 있지만 모르는 config_version이면 SS-00이다. 설정이 필요한 WK 규칙은 돌지 않는다
+        for version in ("2", '"1"'):
+            with self.subTest(version=version):
+                text = (EXAMPLE / CFG).read_text(encoding="utf-8").replace("config_version: 1", f"config_version: {version}")
+                text = text.replace("impl_paths: []", 'impl_paths: "docs"').replace(
+                    "  mask_names: false\n", "  mask_names: true\n  privacy_policy: true\n")
+                code, out = self.lint({CFG: text, "wiki/conventions.md": "바뀐 내용\n"})
+                self.assertEqual(code, 1)
+                self.assertIn(("SS-00", ERR, CFG), out)
+                self.assertEqual(only(out, "WK-04", "WK-09", "WK-10", "WK-12", "WK-14"), Counter())
+
 
 class WikiModuleTest(Base):
     def test_kind(self):

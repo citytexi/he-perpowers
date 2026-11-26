@@ -10,7 +10,7 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 
-from .. import manifest, wikigen
+from .. import compat, manifest, wikigen
 from . import specdoc
 
 STATE_ABSENT, STATE_UNINIT, STATE_READY = "absent", "uninit", "ready"
@@ -78,10 +78,23 @@ def state(ctx):
     return ctx.memo("wk.state", "state", compute)
 
 
-def _settings(ctx):
-    """(설정 또는 None, WikiSettingsError 메시지 또는 None). 설정 파일을 읽지 못했으면 (None, None)."""
+# wiki 설정 값이 있어야 도는 규칙. settings(ctx)가 None이면 건너뛴다. WK-14 메시지가 이 목록을 쓴다
+SETTINGS_RULES = ("WK-04", "WK-09", "WK-10")
+
+
+def config_usable(ctx):
+    """설정 파일을 읽었고 config_version을 이 플러그인이 읽을 수 있는가. 아니면 SS-00이 내고, 설정이 필요한 WK 규칙은 건너뛴다."""
     def compute():
         if ctx.config is None:
+            return False
+        return not any(f.code == compat.CODE_VERSION for f in compat.config_findings(ctx.root))
+    return ctx.memo("wk.settings", "usable", compute)
+
+
+def _settings(ctx):
+    """(설정 또는 None, WikiSettingsError 메시지 또는 None). 설정을 쓸 수 없으면(SS-00) (None, None)."""
+    def compute():
+        if not config_usable(ctx):
             return None, None
         try:
             return wikigen.settings_from_config(ctx.config), None

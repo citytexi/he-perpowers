@@ -2,7 +2,7 @@
 WK-12(없앤 설정 키), WK-14(wiki 설정 값 형식) (설계 5.3).
 
 위키 상태가 ABSENT면 아무것도 내지 않는다. UNINIT이면 WK-00과 WK-01만 낸다.
-설정이 필요한 WK-12·WK-14는 설정 파일을 읽지 못하면(SS-00) 건너뛴다.
+설정이 필요한 WK-12·WK-14는 설정 파일을 읽지 못하거나 config_version을 모르면(SS-00) 건너뛴다.
 """
 import datetime
 import re
@@ -33,7 +33,7 @@ def check(ctx):
     for rel in wiki.pages(ctx):
         out.extend(core.guarded(ctx, __name__, rel, lambda rel=rel: _frontmatter(ctx, rel)))
     out.extend(core.guarded(ctx, __name__, "wiki/", lambda: _stems(ctx)))
-    if ctx.config is not None:
+    if wiki.config_usable(ctx):
         out.extend(core.guarded(ctx, __name__, compat.CONFIG_FILE, lambda: _config(ctx)))
     return out
 
@@ -103,4 +103,5 @@ def _config(ctx):
     err = wiki.settings_error(ctx)
     if err is not None:
         yield Issue("WK-14", compat.ERROR, compat.CONFIG_FILE,
-                    f"wiki 설정 값의 형식이 틀렸다: {err}. 고칠 때까지 설정이 필요한 WK 규칙(04·09·10)은 돌지 않는다")
+                    f"wiki 설정 값의 형식이 틀렸다: {err}. "
+                    f"고칠 때까지 설정이 필요한 WK 규칙({'·'.join(r[len('WK-'):] for r in wiki.SETTINGS_RULES)})은 돌지 않는다")
