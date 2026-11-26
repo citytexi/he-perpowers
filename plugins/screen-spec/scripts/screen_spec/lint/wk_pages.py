@@ -25,7 +25,7 @@ def check(ctx):
         out.append(Issue("WK-00", compat.WARNING, "wiki/",
                          f"위키 목록 파일({manifest.MANIFEST})이 없어 WK-01 말고는 검사하지 않았다. "
                          "`screen-spec init`이나 `screen-spec sync`를 실행한다. 손으로 만든 conventions.md·CLAUDE.md·"
-                         "templates/가 있으면 install.md \"참고 위키에서 옮기기\"를 따른다"))
+                         "templates/가 있으면 install.md \"직접 운영하던 위키에서 옮기기\"를 따른다"))
     for rel in wiki.pages(ctx):
         out.extend(core.guarded(ctx, __name__, rel, lambda rel=rel: _sensitive(ctx, rel)))
     if st != wiki.STATE_READY:
