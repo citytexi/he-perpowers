@@ -1,0 +1,178 @@
+"""WK-09, 10 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k wk_gen"""
+import subprocess
+import sys
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
+
+import lintcase  # noqa: E402
+from lintcase import CFG, CONV, EXAMPLE, MAN, only, with_settings  # noqa: E402
+from screen_spec import compat, init_cmd, manifest, wikigen  # noqa: E402
+
+ERR, WARN = "오류", "경고"
+SOURCE_T = "wiki/templates/source.md"
+SCREEN_T = "wiki/templates/screen.md"
+PRIVATE = wikigen.PRIVATE_DIR
+SECRET = PRIVATE + "a.md"
+SECRET_TEXT = "---\ntags: [private]\nupdated: 2026-11-25\n---\n\n# 비공개\n\n연락처 kim@example.com\n"
+
+
+def read(rel):
+    return (EXAMPLE / rel).read_text(encoding="utf-8")
+
+
+def man_with(fn):
+    """예시 MAN을 읽어 fn(Manifest)로 고친 직렬화."""
+    man = manifest.load(EXAMPLE)
+    fn(man)
+    return manifest.dumps(man)
+
+
+def hit(rule, level, path, n=1):
+    return Counter({(rule, level, path): n})
+
+
+def git(root, *args):
+    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=lintcase._ENV)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+        self.n = 0
+
+    def new_dir(self):
+        self.n += 1
+        d = self.dir / str(self.n)
+        d.mkdir()
+        return d
+
+    def lint(self, edits=None, **kw):
+        root, sha = lintcase.make_repo(self.new_dir(), edits, **kw)
+        return lintcase.lint(root, sha, rules=None)
+
+    def wk(self, edits=None, **kw):
+        return only(self.lint(edits, **kw)[1], "WK-09", "WK-10")
+
+
+class GeneratedTest(Base):
+    def test_example_clean(self):
+        self.assertEqual(self.wk(), Counter())
+
+    def test_hand_edited(self):
+        self.assertEqual(self.wk({CONV: read(CONV) + "손으로 더한 줄\n"}), hit("WK-09", WARN, CONV))
+
+    def test_not_listed(self):
+        def drop(man):
+            del man.files[SOURCE_T]
+        self.assertEqual(self.wk({MAN: man_with(drop)}), hit("WK-09", WARN, SOURCE_T))
+
+    def test_missing(self):
+        self.assertEqual(self.wk({SCREEN_T: None}), hit("WK-09", WARN, SCREEN_T))
+
+    def test_config_changed(self):
+        cfg = with_settings(mask_names=True)
+        edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"]}
+        self.assertEqual(self.wk(edits), hit("WK-09", ERR, CONV))
+
+    def test_newer_manifest_version(self):
+        text = read(MAN).replace("manifest_version: 1\n", "manifest_version: 2\n")
+        # 생성 파일 하나를 지워도 다른 WK-09 줄은 없다(목록을 이해할 수 없으므로 파일별 판정을 하지 않는다)
+        self.assertEqual(self.wk({MAN: text, SCREEN_T: None}), hit("WK-09", WARN, MAN))
+
+    def test_newer_entry_version(self):
+        def newer(man):
+            man.files[CONV]["plugin_version"] = "99.0.0"
+        # 손으로 고쳐도 버전 줄 하나만 낸다(첫 행만)
+        edits = {MAN: man_with(newer), CONV: read(CONV) + "더 새 플러그인 내용\n"}
+        self.assertEqual(self.wk(edits), hit("WK-09", WARN, CONV))
+
+    def test_old_generated_content(self):
+        old = (read(CONV) + "옛 플러그인이 만든 내용\n").encode("utf-8")
+
+        def rehash(man):
+            man.files[CONV]["sha256"] = manifest.lf_sha256(old)
+        got = self.wk({CONV: old, MAN: man_with(rehash)})
+        self.assertEqual(got, hit("WK-09", WARN, CONV))
+
+    def test_unknown_entry(self):
+        def future(man):
+            man.files["wiki/future.md"] = {"plugin_version": "99.0.0", "sha256": "0" * 64}
+        self.assertEqual(self.wk({MAN: man_with(future)}), Counter())
+
+    def test_broken_manifest(self):
+        self.assertEqual(self.wk({MAN: "files: [\n", SCREEN_T: None}), hit("WK-09", ERR, MAN))
+
+    def test_crlf(self):
+        edits = {}
+        for rel in list(wikigen.generate(wikigen.WikiSettings())) + [MAN]:
+            edits[rel] = (EXAMPLE / rel).read_bytes().replace(b"\n", b"\r\n")
+        self.assertEqual(self.wk(edits), Counter())
+
+    def test_bad_wiki_settings_skip(self):
+        # WK-14가 설정 오류를 낸다. WK-09·10은 돌지 않는다
+        edits = {CFG: read(CFG).replace("  impl_paths: []\n", "  impl_paths: docs\n"), SCREEN_T: None}
+        self.assertNotEqual(edits[CFG], read(CFG))
+        _, got = self.lint(edits)
+        self.assertEqual(only(got, "WK-09", "WK-10"), Counter())
+        self.assertEqual(only(got, "WK-14"), hit("WK-14", ERR, CFG))
+
+
+class PrivateTest(Base):
+    def test_not_ignored(self):
+        edits = with_settings(private_pages=True)
+        edits[".gitignore"] = read(".gitignore")
+        self.assertEqual(self.wk(edits), hit("WK-10", ERR, PRIVATE))
+
+    def test_tracked(self):
+        root, sha = lintcase.make_repo(self.new_dir(), with_settings(mask_names=True))
+        (root / SECRET).parent.mkdir(parents=True, exist_ok=True)
+        (root / SECRET).write_text(SECRET_TEXT, encoding="utf-8")
+        git(root, "add", "-f", SECRET)
+        git(root, "commit", "-q", "-m", "secret")
+        _, got = lintcase.lint(root, sha, rules=None)
+        self.assertEqual(only(got, "WK-09", "WK-10"), hit("WK-10", ERR, SECRET))
+        # 추적되는 비공개 페이지는 일반 위키 페이지처럼 검사한다
+        self.assertEqual(only(got, "WK-01"), hit("WK-01", ERR, SECRET))
+
+    def test_off(self):
+        self.assertEqual(self.wk(), Counter())
+        self.assertNotIn(PRIVATE, read(".gitignore"))
+
+    def test_not_git(self):
+        _, got = self.lint(with_settings(private_pages=True), git=False)
+        self.assertEqual(only(got, "WK-09", "WK-10"), hit("WK-10", WARN, PRIVATE))
+        self.assertEqual(only(got, "SS-16"), hit("SS-16", WARN, "raw/"))
+
+
+class InitLintTest(Base):
+    def init_repo(self):
+        root = self.new_dir()
+        git(root, "init", "-q")
+        init_cmd.run(root, app="sample", prefixes=["A"], base_ref=None)
+        return root
+
+    def errors(self, root):
+        code, got = lintcase.lint(root, None, rules=None)
+        return code, Counter({k: v for k, v in got.items() if k[1] == ERR})
+
+    def test_init_lint_clean(self):
+        self.assertEqual(self.errors(self.init_repo()), (0, Counter()))
+
+    def test_init_with_report(self):
+        root = self.init_repo()
+        text = (compat.PLUGIN_ROOT / "templates" / "wiki" / "synthesis-lint.md").read_text(encoding="utf-8")
+        (root / "wiki/synthesis/lint-2026-11-25.md").write_text(text.replace("YYYY-MM-DD", "2026-11-25"),
+                                                                encoding="utf-8")
+        self.assertEqual(self.errors(root), (0, Counter()))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,7 +13,7 @@ sys.path.insert(0, str(PLUGIN / "scripts"))
 
 import os  # noqa: E402
 
-from screen_spec import compat, fsutil, init_cmd, manifest, sync_cmd, wikigen  # noqa: E402
+from screen_spec import compat, fsutil, init_cmd, lint, manifest, sync_cmd, wikigen  # noqa: E402
 
 CFG = compat.CONFIG_FILE
 MAN = manifest.MANIFEST
@@ -178,13 +178,14 @@ class InitWikiTest(unittest.TestCase):
                 self.assertEqual(after.files[rel], entry)
 
     def test_handwritten_conventions_kept(self):
-        # lint WK-09 단언은 Task 9에서 더한다
         self.write(CONV, "# 손으로 쓴 규약\n")
         lines = self.init()
         self.assertEqual(self.read(CONV), "# 손으로 쓴 규약\n".encode("utf-8"))
         self.assertNotIn(CONV, manifest.load(self.root).files)
         self.assertNotIn(f"생성\t{CONV}", lines)
         self.assertTrue([l for l in lines if l.startswith(f"알림\t{CONV}\t") and "screen-spec sync" in l], lines)
+        wk09 = [(i.level, i.path) for i in lint.run(self.root) if i.rule == "WK-09"]
+        self.assertEqual(wk09, [(compat.WARNING, CONV)])
 
     def test_interrupted_init_notifies_and_sync_registers(self):
         """생성 파일을 쓴 뒤 목록 파일·설정 파일 쓰기 전에 멈춘 init을 다시 실행하면 sync를 안내한다."""

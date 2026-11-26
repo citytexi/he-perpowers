@@ -1,0 +1,100 @@
+"""WK-09(생성 파일), WK-10(비공개 폴더) (설계 5.3).
+
+위키 상태가 READY일 때만 돈다. 설정이 필요하므로 설정 파일을 읽지 못하거나(SS-00) wiki 값 형식이 틀리면(WK-14) 건너뛴다.
+목록 파일은 이름이 `.`으로 시작해 ctx.files에 없으므로 경로로 직접 읽는다.
+
+WK-09는 현재 플러그인의 생성 파일마다 "WK-09 상세" 표에서 처음 맞는 한 줄만 낸다. 순서는 sync 동작 표와 같다:
+버전 새것, 없음·목록에 없음, 설정 지문(오류), 해시(손으로 고침), 내용. 목록에만 있는 모르는 항목은 더 새 플러그인의 것이라 보지 않는다.
+"""
+import os
+
+from .. import compat, fsutil, manifest, wikigen
+from . import core, wiki
+from .core import Issue
+
+NEED_UPDATE = "플러그인 업데이트 필요: 더 새 플러그인이 쓴 생성 파일이다. 플러그인을 업데이트한다"
+NEED_SYNC = "`screen-spec sync`를 실행한다"
+
+
+def check(ctx):
+    if wiki.state(ctx) != wiki.STATE_READY:
+        return []
+    s = wiki.settings(ctx)
+    if s is None:
+        return []
+    out = list(core.guarded(ctx, __name__, manifest.MANIFEST, lambda: _generated(ctx, s)))
+    if s.needs_private_dir:
+        out.extend(core.guarded(ctx, __name__, wikigen.PRIVATE_DIR, lambda: _private(ctx)))
+    return out
+
+
+# --- WK-09 ---
+
+def _generated(ctx, s):
+    try:
+        man = manifest.load(ctx.root)
+    except manifest.ManifestError as exc:
+        yield Issue("WK-09", compat.ERROR, manifest.MANIFEST,
+                    f"목록 파일을 읽을 수 없다: {exc}. git에서 되살리거나, 지운 뒤 `screen-spec sync`를 실행한다")
+        return
+    if man is None:
+        yield Issue("WK-09", compat.ERROR, manifest.MANIFEST, "목록 파일이 일반 파일이 아니다. 치운 뒤 `screen-spec sync`를 실행한다")
+        return
+    if man.version > manifest.MANIFEST_VERSION:
+        yield Issue("WK-09", compat.WARNING, manifest.MANIFEST,
+                    f"manifest_version {man.version}은 이 플러그인이 모르는 형식이다. {NEED_UPDATE}")
+        return
+    version = compat.plugin_version()
+    fp = wikigen.fingerprint(s)
+    for rel, data in wikigen.generate(s).items():
+        msg = _judge(ctx, rel, data, man.files.get(rel), version, fp)
+        if msg is not None:
+            yield Issue("WK-09", msg[0], rel, msg[1])
+
+
+def _judge(ctx, rel, data, entry, version, fp):
+    """(수준, 메시지) 또는 None. 설계 5.3 "WK-09 상세" 표의 첫 행."""
+    if entry is not None and compat.is_newer(entry.get("plugin_version"), version):
+        return compat.WARNING, NEED_UPDATE
+    path = ctx.root / rel
+    if not os.path.lexists(path):
+        return compat.WARNING, f"생성 파일이 없다. {NEED_SYNC}"
+    if entry is None:
+        return compat.WARNING, (f"목록에 없는 생성 파일이다. {NEED_SYNC}. 손으로 쓴 파일이면 프로젝트 규칙을 "
+                                "conventions.local.md·templates.local/로 옮기고 이 파일을 지운 뒤 실행한다")
+    try:
+        current = path.read_bytes()
+    except OSError as exc:
+        return compat.WARNING, f"생성 파일을 읽을 수 없다: {type(exc).__name__}. 치운 뒤 {NEED_SYNC}"
+    if rel in wikigen.CONFIG_DEPENDENT and entry.get("config_sha256") != fp:
+        return compat.ERROR, f"설정 wiki.*가 바뀌었는데 이 계약 파일은 옛 설정을 말한다. {NEED_SYNC}"
+    if entry.get("sha256") != manifest.lf_sha256(current):
+        return compat.WARNING, ("사람이 고친 생성 파일이다. 고친 내용을 conventions.local.md·templates.local/로 옮기고 "
+                                f"{NEED_SYNC}")
+    if current.replace(b"\r\n", b"\n") != data:
+        return compat.WARNING, f"현재 플러그인이 만드는 내용과 다르다. {NEED_SYNC}"
+    return None
+
+
+# --- WK-10 ---
+
+def _private(ctx):
+    rel = wikigen.PRIVATE_DIR
+    if not ctx.is_git:
+        yield Issue("WK-10", compat.WARNING, rel,
+                    "git 저장소가 아니라 비공개 폴더가 무시되는지 검사하지 않았다")
+        return
+    ignored = fsutil.is_ignored(ctx.root, rel + "x")
+    if ignored is None:
+        yield Issue("WK-10", compat.WARNING, rel, "git check-ignore를 실행하지 못해 비공개 폴더가 무시되는지 검사하지 않았다")
+    elif not ignored:
+        yield Issue("WK-10", compat.ERROR, rel,
+                    f"wiki.private_pages나 wiki.mask_names가 켜져 있는데 git이 이 폴더를 무시하지 않는다. "
+                    f".gitignore에 `{rel}` 줄을 더한다(`screen-spec sync`)")
+    res = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--", rel)
+    if res.returncode != 0:
+        yield Issue("WK-10", compat.WARNING, rel, f"추적되는 비공개 파일을 확인하지 못했다: {core.git_reason(res)}")
+        return
+    for name in sorted(n for n in res.stdout.split("\0") if n):
+        yield Issue("WK-10", compat.ERROR, name,
+                    "비공개 폴더의 파일이 git에 추적되고 있다. `git rm --cached`로 추적을 끊는다(기록에 남은 내용은 따로 지운다)")
