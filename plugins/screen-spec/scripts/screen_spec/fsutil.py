@@ -3,6 +3,7 @@
 두 명령 모두 대상 저장소 밖에 쓰지 않고, 이미 있는 파일을 링크를 따라가 덮지 않는다.
 """
 import os
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -25,6 +26,31 @@ def inside(root, path):
         return True
     except ValueError:
         return False
+
+
+class NotRegularFile(OSError):
+    """심볼릭 링크, 폴더, FIFO 같은 일반 파일이 아닌 것이거나 너무 커서 읽지 않는다. 메시지는 한 줄이다."""
+
+
+def read_regular(path, limit):
+    """링크를 따라가지 않고 일반 파일만 limit 바이트까지 읽는다. 아니면 NotRegularFile, 없으면 FileNotFoundError.
+
+    FIFO를 열면 멈추므로 열기 전에 lstat으로 본다. 연 뒤에도 fstat으로 다시 본다(그 사이에 바뀐 경우).
+    """
+    st = os.lstat(path)
+    if stat.S_ISLNK(st.st_mode):
+        raise NotRegularFile("심볼릭 링크라 읽지 않는다")
+    if not stat.S_ISREG(st.st_mode):
+        raise NotRegularFile("일반 파일이 아니라 읽지 않는다")
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags)
+    with os.fdopen(fd, "rb") as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            raise NotRegularFile("일반 파일이 아니라 읽지 않는다")
+        data = f.read(limit + 1)
+    if len(data) > limit:
+        raise NotRegularFile(f"{limit // (1024 * 1024)} MiB보다 커서 읽지 않는다")
+    return data
 
 
 def is_ignored(root, rel_probe):

@@ -6,10 +6,12 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import compat, yamlio
+from .. import compat, fsutil, yamlio
 from ..gitenv import git_env  # noqa: F401 - 규칙 모듈과 옛 호출이 core.git_env로 부른다
 
 REGISTRY_FILE = "screen-ids.yaml"
+# lint가 읽는 텍스트 파일 크기 상한. 이보다 크면 읽기 오류로 본다
+MAX_TEXT_BYTES = 8 * 1024 * 1024
 GIT_TIMEOUT = 15
 # lint가 읽는 git 출력의 모양을 바꾸는 사용자 설정을 끈다. 모든 호출에 붙인다
 _GIT_CONFIG = ("-c", "color.ui=never", "-c", "log.showSignature=false",
@@ -104,7 +106,8 @@ class Context:
         return unicodedata.normalize("NFC", s)
 
     def read_text(self, rel):
-        return (self.root / rel).read_bytes().decode("utf-8-sig")
+        """UTF-8 텍스트로 읽는다. 링크를 따라가지 않고, 일반 파일이 아니거나 너무 크면 fsutil.NotRegularFile(OSError)."""
+        return fsutil.read_regular(self.root / rel, MAX_TEXT_BYTES).decode("utf-8-sig")
 
     def load_yaml(self, rel):
         """(값, 오류 한 줄). 읽기에 실패하면(중복 키 포함) 값은 None이다."""

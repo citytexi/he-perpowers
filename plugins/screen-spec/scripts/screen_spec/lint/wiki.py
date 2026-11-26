@@ -10,7 +10,7 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass
 
-from .. import compat, manifest, wikigen
+from .. import compat, fsutil, manifest, wikigen
 from . import specdoc
 
 STATE_ABSENT, STATE_UNINIT, STATE_READY = "absent", "uninit", "ready"
@@ -127,6 +127,8 @@ def page(ctx, rel):
     def read():
         try:
             text = ctx.read_text(rel)
+        except fsutil.NotRegularFile as exc:
+            return Page(rel, None, str(exc), None, None, 1)
         except (UnicodeDecodeError, OSError) as exc:
             return Page(rel, None, f"UTF-8로 읽을 수 없다: {type(exc).__name__}", None, None, 1)
         lines = specdoc.lines_of(text)

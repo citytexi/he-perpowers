@@ -64,7 +64,9 @@ def _judge(ctx, rel, data, entry, version, fp):
         return compat.WARNING, (f"목록에 없는 생성 파일이다. {NEED_SYNC}. 손으로 쓴 파일이면 프로젝트 규칙을 "
                                 "conventions.local.md·templates.local/로 옮기고 이 파일을 지운 뒤 실행한다")
     try:
-        current = path.read_bytes()
+        current = fsutil.read_regular(path, core.MAX_TEXT_BYTES)
+    except fsutil.NotRegularFile as exc:
+        return compat.WARNING, f"생성 파일이 {exc}. 일반 파일로 바꾼 뒤 {NEED_SYNC}"
     except OSError as exc:
         return compat.WARNING, f"생성 파일을 읽을 수 없다: {type(exc).__name__}. 치운 뒤 {NEED_SYNC}"
     if entry.get("sha256") != manifest.lf_sha256(current):

@@ -54,6 +54,32 @@ class Base(unittest.TestCase):
             return lintpkg.run(root, sha)
 
 
+class SpecialFileTest(Base):
+    def test_symlinked_page_not_followed(self):
+        # 저장소 밖 파일을 가리키는 링크 페이지는 읽지 않는다. 링크 대상의 내용으로 판정하지 않는다
+        import os
+        with tempfile.TemporaryDirectory() as out:
+            secret = Path(out) / "secret.md"
+            secret.write_text("---\ntags: [x]\nupdated: 2026-11-25\n---\n\nkim@example.com\n", encoding="utf-8")
+            root, sha = self.repo()
+            link = root / "wiki/synthesis/link.md"
+            os.symlink(secret, link)
+            lintcase._git(root, "add", "-A")
+            lintcase._git(root, "commit", "-q", "-m", "link")
+            got = [i for i in lintpkg.run(root, sha) if i.path == "wiki/synthesis/link.md"]
+        self.assertTrue(got)
+        self.assertFalse(any("민감 정보로 보이는 값" in i.message for i in got), got)
+        self.assertTrue(any("심볼릭 링크" in i.message for i in got), got)
+
+    @unittest.skipUnless(hasattr(__import__("os"), "mkfifo"), "os.mkfifo 없음")
+    def test_fifo_page_not_read(self):
+        import os
+        root, sha = self.repo(git=False)
+        os.mkfifo(root / "wiki/synthesis/pipe.md")
+        got = [i for i in lintpkg.run(root, None) if i.path == "wiki/synthesis/pipe.md"]
+        self.assertTrue(any("일반 파일이 아니" in i.message for i in got), got)
+
+
 class StateTest(Base):
     def test_no_wiki(self):
         self.assertEqual(self.lint(wiki_=False), (0, BASE_OUT))

@@ -9,11 +9,13 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import compat, yamlio
+from . import compat, fsutil, yamlio
 
 MANIFEST = "wiki/.screen-spec-generated.yaml"
 MANIFEST_VERSION = 1
 HEADER = "# screen-spec sync가 관리한다. 고치지 않는다"
+# 목록 파일 크기 상한. 생성 파일 수십 개의 항목은 수 KiB다
+MAX_BYTES = 1024 * 1024
 
 # 따옴표 없이 쓸 수 있는 경로 키. 슬래시가 있어야 `null`·`true` 같은 예약어와 겹치지 않는다
 _PLAIN_KEY = re.compile(r"[^\W\d_][\w./-]*")
@@ -59,12 +61,18 @@ def written_entry(entry, data, version, config_sha256=None):
 
 
 def load(root):
-    """목록 파일을 읽는다. 없으면 None."""
+    """목록 파일을 읽는다. 없으면 None. 심볼릭 링크·일반 파일이 아닌 것·너무 큰 파일·앵커와 별칭은 ManifestError."""
     path = Path(root) / MANIFEST
-    if not path.is_file():
-        return None
     try:
-        data = yamlio.load_text_strict(path.read_text(encoding="utf-8"))
+        raw = fsutil.read_regular(path, MAX_BYTES)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except fsutil.NotRegularFile as exc:
+        raise ManifestError(str(exc)) from None
+    except OSError as exc:
+        raise ManifestError(yamlio.error_line(exc)) from None
+    try:
+        data = yamlio.load_text_no_alias(raw.decode("utf-8"))
     except yamlio.READ_ERRORS as exc:
         raise ManifestError(yamlio.error_line(exc)) from None
     if not isinstance(data, dict):

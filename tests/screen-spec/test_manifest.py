@@ -69,6 +69,44 @@ class ManifestTest(unittest.TestCase):
                     manifest.load(d)
                 self.assertNotIn("\n", str(cm.exception))
 
+    def test_aliases_rejected(self):
+        # 목록 파일은 기계가 쓰고 앵커·별칭을 쓰지 않는다. 별칭 폭탄도 빨리 거부한다
+        import time
+        bomb = "manifest_version: 1\nfiles: {}\na: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
+            f"{chr(98 + i)}: &{chr(98 + i)} [" + ", ".join([f"*{chr(97 + i)}"] * 9) + "]\n" for i in range(9))
+        for text in (bomb, "manifest_version: 1\nfiles: {}\nx: &a [*a]\n",
+                     "manifest_version: 1\nfiles: {}\nx: &a 1\n", "manifest_version: &v 1\nfiles: {}\ny: *v\n",
+                     "manifest_version: 1\nfiles: {}\nx: " + "[" * 5000 + "]" * 5000 + "\n"):
+            with self.subTest(text=text[:60]), tempfile.TemporaryDirectory() as d:
+                write(d, text)
+                start = time.monotonic()
+                with self.assertRaises(manifest.ManifestError) as cm:
+                    manifest.load(d)
+                self.assertLess(time.monotonic() - start, 5)
+                self.assertNotIn("\n", str(cm.exception))
+
+    def test_size_cap(self):
+        with tempfile.TemporaryDirectory() as d:
+            write(d, "manifest_version: 1\nfiles: {}\n# " + "x" * manifest.MAX_BYTES + "\n")
+            with self.assertRaises(manifest.ManifestError):
+                manifest.load(d)
+
+    def test_symlink_or_special_rejected(self):
+        import os
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as out:
+            target = Path(out) / "m.yaml"
+            target.write_text(manifest.dumps(manifest.empty()), encoding="utf-8")
+            (Path(d) / "wiki").mkdir()
+            os.symlink(target, Path(d) / manifest.MANIFEST)
+            with self.assertRaises(manifest.ManifestError):
+                manifest.load(d)
+        if hasattr(os, "mkfifo"):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "wiki").mkdir()
+                os.mkfifo(Path(d) / manifest.MANIFEST)
+                with self.assertRaises(manifest.ManifestError):
+                    manifest.load(d)
+
     def test_nfc_keys(self):
         import unicodedata
         nfd = unicodedata.normalize("NFD", "wiki/한글.md")
