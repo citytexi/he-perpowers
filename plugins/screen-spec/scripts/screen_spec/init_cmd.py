@@ -37,13 +37,32 @@ def _git(root, *args, timeout=15):
                           check=False, timeout=timeout, env=git_env())
 
 
+_SSH_BATCH = "ssh -o BatchMode=yes"
+
+
+def _ssh_args(root):
+    """ls-remote에 붙일 `-c core.sshCommand=…`. 사용자가 ssh를 정했으면(GIT_SSH, GIT_SSH_COMMAND, core.sshCommand) 빈 목록.
+
+    ssh가 암호·호스트 키 확인을 묻다 멈추지 않게 한다. 사용자 설정은 덮지 않는다.
+    """
+    if os.environ.get("GIT_SSH") or os.environ.get("GIT_SSH_COMMAND"):
+        return []
+    try:
+        out = _git(root, "config", "--get", "core.sshCommand")
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if out.returncode == 0 and out.stdout.strip():
+        return []
+    return ["-c", f"core.sshCommand={_SSH_BATCH}"]
+
+
 def detect_base_ref(root):
     """원격 기본 브랜치를 찾는다. (ref, 출처)를 돌려준다."""
     try:
         out = _git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
         if out.returncode == 0 and out.stdout.strip():
             return out.stdout.strip(), "origin/HEAD"
-        out = _git(root, "ls-remote", "--symref", "origin", "HEAD")
+        out = _git(root, *_ssh_args(root), "ls-remote", "--symref", "origin", "HEAD")
         for line in out.stdout.splitlines():
             if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
                 return "origin/" + line[len("ref: refs/heads/"):-len("\tHEAD")], "원격 HEAD"

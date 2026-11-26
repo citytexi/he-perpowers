@@ -149,16 +149,39 @@ class GitEnvTest(unittest.TestCase):
         import os
         from unittest import mock
         from screen_spec import gitenv
-        drop = {k: "/x" for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-                                  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH")}
-        with mock.patch.dict(os.environ, drop, clear=False):
+        # develop과 같은 넷만 뺀다. GIT_INDEX_FILE 등은 pre-commit 훅의 임시 인덱스를 읽으려고 남긴다
+        drop = {k: "/x" for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_COMMON_DIR")}
+        keep = {k: "/y" for k in ("GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                                  "GIT_QUARANTINE_PATH")}
+        with mock.patch.dict(os.environ, dict(drop, **keep), clear=False):
             os.environ.pop("GIT_SSH_COMMAND", None)
             env = gitenv.git_env()
         for k in drop:
             self.assertNotIn(k, env)
-        self.assertEqual(env["GIT_SSH_COMMAND"], "ssh -o BatchMode=yes")
-        with mock.patch.dict(os.environ, {"GIT_SSH_COMMAND": "my-ssh"}):
-            self.assertEqual(gitenv.git_env()["GIT_SSH_COMMAND"], "my-ssh")
+        for k, v in keep.items():
+            self.assertEqual(env[k], v)
+        # ssh 설정은 git_env가 바꾸지 않는다(init의 ls-remote만 따로 정한다)
+        self.assertNotIn("GIT_SSH_COMMAND", env)
+
+
+class SshBatchTest(unittest.TestCase):
+    def test_batch_only_when_unconfigured(self):
+        import os
+        import subprocess
+        from unittest import mock
+        from screen_spec import init_cmd
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["git", "init", "-q", d], check=True)
+            clean = {k: v for k, v in os.environ.items() if k not in ("GIT_SSH", "GIT_SSH_COMMAND")}
+            with mock.patch.dict(os.environ, clean, clear=True):
+                os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
+                os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+                self.assertEqual(init_cmd._ssh_args(d), ["-c", "core.sshCommand=ssh -o BatchMode=yes"])
+                for var in ("GIT_SSH", "GIT_SSH_COMMAND"):
+                    with mock.patch.dict(os.environ, {var: "my-ssh"}):
+                        self.assertEqual(init_cmd._ssh_args(d), [], var)
+                subprocess.run(["git", "-C", d, "config", "core.sshCommand", "my-ssh"], check=True)
+                self.assertEqual(init_cmd._ssh_args(d), [])
 
 
 class FsutilTest(unittest.TestCase):

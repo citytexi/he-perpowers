@@ -222,12 +222,17 @@ class SensitiveTest(Base):
     def test_secret_identifiers(self):
         key = "키·비밀번호·토큰"
         for text in ("token: access_token_value", "api_key = MY_SERVICE_API_KEY", "secret: some-config-key-name",
-                     "token: Bearer_access_token_x", "password = reset-password-screen"):
+                     "token: Bearer_access_token_x", "password = reset-password-screen",
+                     "password: password_reset_screen_v2", "secret: API_SECRET_NAME"):
             with self.subTest(text=text):
                 self.assertEqual(wiki.sensitive_hits(text + "\n"), [])
         for text in ("token: abcd_EFGH_1234_ijkl", "비밀번호: Abcdefgh12345678", "암호=zxcvbnmasdfghjkl1",
                      "토큰: 0123456789abcdef0123", "pw: Qwertyuiop123456", "pwd=Qwertyuiop123456",
-                     "api_key = abcdefghijklmnop1234"):
+                     "api_key = abcdefghijklmnop1234",
+                     # 낱말 같지 않은 조각(숫자·글자가 섞인 긴 조각, 16진 묶음)은 식별자로 보지 않는다
+                     "api_key: key-3ax6xnjp29jd6fds4gc373sgvjxteol0", "secret: deadbeef-cafe-4bad-9abc-0123456789ab",
+                     "secret: sk_live_abcdefghijklmnop1234",
+                     "token: xoxb-123456789012-123456789012-abcdefghijklmnopqrstuvwx"):
             with self.subTest(text=text):
                 self.assertEqual(wiki.sensitive_hits(text + "\n"), [(key, 1)])
         # pw는 낱말 앞부분이 아니면 키 이름이 아니다
