@@ -235,6 +235,17 @@ class SyncTest(unittest.TestCase):
         out, _ = self.sync()
         self.assertEqual(kinds(out), Counter({("갱신", CONV): 1}))
 
+    def test_gitignore_added_when_only_partly_ignored(self):
+        # 확장자 없는 이름만 무시하는 화이트리스트는 notes.md를 무시하지 않는다. 줄을 더한다
+        self.config("mask_names: false", "mask_names: true")
+        for ignore in ("wiki/personal-private/*\n!wiki/personal-private/*.*\n",
+                       "wiki/personal-private/**/*.md\n"):
+            with self.subTest(ignore=ignore):
+                self.fresh()
+                self.write(".gitignore", ignore)
+                out, _ = self.sync()
+                self.assertEqual(kinds(out)[("추가", ".gitignore")], 1)
+
     # 행 5
     def edit_conv_and_commit(self):
         self.sync()

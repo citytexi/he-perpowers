@@ -85,14 +85,19 @@ def _private(ctx):
         yield Issue("WK-10", compat.WARNING, rel,
                     "git 저장소가 아니라 비공개 폴더가 무시되는지 검사하지 않았다")
         return
-    ignored = fsutil.is_ignored(ctx.root, rel + "x")
+    ignored, probe = fsutil.dir_ignored(ctx.root, rel)
     if ignored is None:
         # 무시 여부만 모른다. 추적되는 파일은 ls-files로 따로 알 수 있으므로 아래 검사는 계속한다
         yield Issue("WK-10", compat.WARNING, rel, "git check-ignore를 실행하지 못해 비공개 폴더가 무시되는지 검사하지 않았다")
     elif not ignored:
         yield Issue("WK-10", compat.ERROR, rel,
-                    f"wiki.private_pages나 wiki.mask_names가 켜져 있는데 git이 이 폴더를 무시하지 않는다. "
+                    f"wiki.private_pages나 wiki.mask_names가 켜져 있는데 git이 이 폴더의 파일(예: {probe})을 무시하지 않는다. "
                     f".gitignore에 `{rel}` 줄을 더한다(`screen-spec sync`)")
+    others = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--others", "--exclude-standard", "--", rel)
+    if others.returncode == 0:
+        for name in sorted(n for n in others.stdout.split("\0") if n):
+            yield Issue("WK-10", compat.ERROR, name,
+                        f"비공개 폴더의 파일이 git에 무시되지 않아 커밋될 수 있다. .gitignore에 `{rel}` 줄을 더한다")
     res = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--", rel)
     if res.returncode != 0:
         yield Issue("WK-10", compat.WARNING, rel, f"추적되는 비공개 파일을 확인하지 못했다: {core.git_reason(res)}")

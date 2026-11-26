@@ -52,9 +52,28 @@ def listed(root, rel_dir):
     return bool(wanted & normalized)
 
 
+# 폴더가 무시되는지 볼 때 물어볼 대표 이름. 확장자 없는 이름만 보면 `!*.*` 같은 화이트리스트에서 notes.md가 새어 나간다.
+# 이름을 더하기만 하면 판정이 더 엄격해질 뿐 뜻은 바뀌지 않는다
+DIR_PROBES = ("x", "x.md", "x.yaml", "d/x.md")
+
+
+def dir_ignored(root, rel_dir):
+    """(rel_dir 폴더가 무시되는가 또는 None, 무시되지 않는 첫 대표 경로 또는 None).
+
+    DIR_PROBES가 모두 무시될 때만 무시되는 것으로 본다. git이 없거나 판정에 실패하면 (None, None).
+    """
+    for name in DIR_PROBES:
+        result = is_ignored(root, rel_dir + name)
+        if result is None:
+            return None, None
+        if not result:
+            return False, rel_dir + name
+    return True, None
+
+
 def ignored(root, rel_dir):
     """rel_dir 폴더가 이미 무시되는가. git으로 판정하고, git이 없거나 실패하면 .gitignore 줄 비교로 판정한다."""
-    result = is_ignored(root, rel_dir + "x")
+    result, _ = dir_ignored(root, rel_dir)
     return listed(root, rel_dir) if result is None else result
 
 

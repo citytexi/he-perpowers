@@ -142,6 +142,25 @@ class PrivateTest(Base):
         edits[".gitignore"] = read(".gitignore")
         self.assertEqual(self.wk(edits), hit("WK-10", ERR, PRIVATE))
 
+    def test_partly_ignored(self):
+        # 폴더 안의 어떤 이름이라도 무시되지 않으면 오류다. 확장자 없는 이름만 보면 notes.md가 새어 나간다
+        for ignore in ("wiki/personal-private/*\n!wiki/personal-private/*.*\n",
+                       "wiki/personal-private/**/*.md\n"):
+            with self.subTest(ignore=ignore):
+                edits = with_settings(private_pages=True)
+                edits[".gitignore"] = read(".gitignore") + ignore
+                self.assertEqual(self.wk(edits), hit("WK-10", ERR, PRIVATE))
+
+    def test_untracked_not_ignored_file(self):
+        # 폴더 규칙과 별개로, 무시되지 않은 채 추적되지 않는 파일이 있으면 그 파일에 오류
+        edits = with_settings(private_pages=True)
+        edits[".gitignore"] = read(".gitignore") + "wiki/personal-private/*\n!wiki/personal-private/*.*\n"
+        root, sha = lintcase.make_repo(self.new_dir(), edits)
+        (root / PRIVATE / "notes.txt").parent.mkdir(parents=True, exist_ok=True)
+        (root / PRIVATE / "notes.txt").write_text("비공개\n", encoding="utf-8")
+        _, got = lintcase.lint(root, sha, rules=None)
+        self.assertEqual(only(got, "WK-10"), hit("WK-10", ERR, PRIVATE) + hit("WK-10", ERR, PRIVATE + "notes.txt"))
+
     def test_tracked(self):
         root, sha = lintcase.make_repo(self.new_dir(), with_settings(mask_names=True))
         (root / SECRET).parent.mkdir(parents=True, exist_ok=True)
