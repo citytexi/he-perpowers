@@ -4,6 +4,7 @@ import re
 from collections import Counter
 
 from ..compat import ERROR
+from ..model.compare import same
 from ..model.normal import all_element_ids, flow
 from . import screens
 from .core import Issue, guarded, non_nfc
@@ -90,7 +91,7 @@ def _front(ctx, sf, v, rel, doc, model, bad):
             # 0.2 모델은 흐름 투영(when·from/to)과 비교한다. 프론트매터에는 transition을 적지 않는다(설계 5.3)
             if _v02(model) and isinstance(want, list):
                 want = flow(want, end)
-            if key in fm and fm[key] != want:
+            if key in fm and not same(fm[key], want):
                 bad(f"{key}가 화면 모델과 다르다(순서까지 같아야 한다)")
 
 
