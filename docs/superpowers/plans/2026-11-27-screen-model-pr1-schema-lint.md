@@ -119,7 +119,7 @@ Task 5에서 설계 9절과 #21 본문에 이 내용을 반영한다.
 | `custom-no-reason.yaml` | `elements[0].props: 필수 필드 reason이 없다` |
 | `props-wrong-key.yaml`(image에 `label`) | `elements[0].props: 모르는 필드 label` |
 | `zero-chars.yaml` | `elements[0].props.max_length.chars: 1 이상이어야 한다` |
-| `legacy-type.yaml`(`type: legacy`) | `elements[0].type: 'legacy'은 허용 값이 아니다(container, text, button, link, input, image, list, loading, icon, custom)` |
+| `legacy-type.yaml`(`type: legacy`) | `elements[0].type: 'legacy'는 허용 값이 아니다(container, text, button, link, input, image, list, loading, icon, custom)` |
 
   - `test_depth_limit`: 컨테이너를 70단계 중첩한 dict를 코드로 만들어 검증한다. 오류가 정확히 하나이고, 이유가 `너무 깊게 중첩됐다(64단계 초과)`다.
   - `test_unsupported_keyword`: `validate(1, {"type": "integer", "multipleOf": 2})`가 `UnsupportedKeyword`를 낸다.

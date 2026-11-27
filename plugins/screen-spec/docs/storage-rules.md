@@ -88,7 +88,7 @@ H-001: {name: 홈, app: sample}
 | 기획 문서 | `raw/<앱>/<화면ID>_<화면이름>/<화면ID>-<화면이름>-기획-vX.Y.Z.md` | 불변 원본 |
 | 화면 모델 | `raw/<앱>/<화면ID>_<화면이름>/<화면ID>-<화면이름>-기획-vX.Y.Z.screen.yaml` | 불변 원본 |
 | 승인 전 초안 | `drafts/<앱>/<화면ID>_<화면이름>/` | 작업 중, 덮어써도 된다 |
-| 와이어프레임 HTML, 비교 결과 | `build/screens/` (세부 구조는 #7, #9가 정한다) | 재생성 가능 |
+| 와이어프레임 HTML, 비교 결과 | `build/screens/` (세부 구조는 렌더러와 버전 비교(#9) 문서가 정한다) | 재생성 가능 |
 | 화면 지도 | `wiki/화면-지도.md` (내용은 #10이 정한다) | 재생성 가능, 항상 커밋 |
 
 예: `raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md`
@@ -162,7 +162,7 @@ H-001: {name: 홈, app: sample}
 
 문서 버전과 따로 관리한다.
 
-- `schema_version`: 화면 모델 파일 안에 따옴표 친 문자열로 적는다(`"0.1"`). 따옴표가 없으면 YAML이 숫자로 읽어 `0.10`과 `0.1`이 같아진다. 화면 모델 형식(#7)이 바뀔 때 올린다.
+- `schema_version`: 화면 모델 파일 안에 따옴표 친 문자열로 적는다(`"0.2"`). 따옴표가 없으면 YAML이 숫자로 읽어 `0.10`과 `0.1`이 같아진다. 화면 모델 형식([screen-model.md](screen-model.md))이 바뀔 때 올린다. 새로 저장하는 모델은 `"0.2"`이고, 플러그인은 `"0.1"`도 읽는다.
 - `renderer_version`: 렌더러가 갖고, 렌더링 결과(`build/screens/`)에 적는다. 어떤 렌더러가 만든 결과인지 기록한다.
 
 ## 6. 정본
@@ -178,13 +178,13 @@ H-001: {name: 홈, app: sample}
 화면 모델의 전체 형식은 [screen-model.md](screen-model.md)가 정한다. 이 문서는 저장 규칙을 지키는 데 필요한 필드만 정한다. screen-model.md는 이 필드를 지우거나 뜻을 바꾸지 않고 확장한다.
 
 ```yaml
-schema_version: "0.1"
+schema_version: "0.2"   # 새로 저장하는 모델은 0.2다. 0.1도 읽는다
 screen:
   id: A-001            # 파일명의 화면 ID와 같다
   name: 스플래시        # 파일명의 화면 이름과 같다
   title: 스플래시       # 화면에 보이는 이름. 바뀔 수 있다
   app: sample          # raw/<앱>/ 과 같다
-version: v0.0.1        # 파일명의 버전과 같다
+version: v0.1.0        # 파일명의 버전과 같다
 entry:                 # 조건 → 출발 화면 목록
   - when: 앱 아이콘으로 실행
     from: [external]
@@ -203,6 +203,8 @@ states:
 
 `description`만 선택이고 나머지는 필수다. 목록이 비면 `[]`로 쓴다.
 
+위 예시는 필수 필드만 보인 발췌다. 요소 중첩, `visible_in`, 상태 전이 같은 0.2 선택 필드와 전체 예시는 [screen-model.md](screen-model.md)에 있다.
+
 ### 진입과 다음 화면
 
 - `from`, `to`에는 등록부의 화면 ID나 아래 예약값을 쓴다.
@@ -216,7 +218,7 @@ states:
 
 - 요소 ID와 상태 ID는 `^[a-z][a-z0-9-]*$`이다.
 - 예약어는 ID로 쓰지 않는다: `entry`, `next`, `screen`, `external`, `back`, `y`, `n`, `yes`, `no`, `on`, `off`, `true`, `false`, `null`. 앞 다섯 개는 이 규칙이 쓰고, 나머지는 YAML이 참·거짓이나 빈 값으로 읽는다.
-- 요소 ID와 상태 ID를 합친 집합 안에서 고유하다. #7이 요소를 중첩하면 중첩된 요소를 모두 포함한다.
+- 요소 ID와 상태 ID를 합친 집합 안에서 고유하다. 0.2 모델에서는 `children`, `item` 안에 중첩된 요소를 모두 포함한다([screen-model.md](screen-model.md)).
 - ID는 버전이 바뀌어도 같은 대상에 같은 ID를 쓴다. 비교(#9)가 ID로 대상을 맞추기 때문이다. 요소를 지웠다가 다른 뜻으로 다시 만들면 새 ID를 쓴다.
 - 화면 밖에서 가리킬 때는 `<화면ID>#<ID>`로 쓴다(`A-001#retry-button`).
 
@@ -388,7 +390,7 @@ next:
 | SS-06 | 같은 버전의 `.md`와 `.screen.yaml`이 한 쌍으로 있다. | §3 |
 | SS-07 | `raw/` 안 파일명이 고유하다. 화면 ID 하나는 한 폴더에만 있다. | §3 |
 | SS-08 | 등록부 `screen-ids.yaml`이 파싱되고, 키가 §2 정규식에 맞고 중복이 없다. `raw/`의 모든 화면 폴더가 같은 ID·이름·앱으로 등록돼 있다. | §2 |
-| SS-09 | 화면 모델: 필수 필드가 모두 있다. `schema_version`이 문자열이다. `screen.id`·`name`·`app`·`version`이 경로·파일명과 같다. 목록 필드가 `[]` 이상이다. `schema_version: "0.2"` 모델은 구조(필수 필드, 형식, 종류별 `props` 키)를 동봉 스키마로 검증하고 오류마다 `<경로>: <이유>` 한 줄을 낸다. 경로·파일명 일치와 `schema_version` 값 검사는 0.1과 같다. | §0, §7 |
+| SS-09 | 화면 모델: 필수 필드가 모두 있다. `schema_version`이 문자열이다. `screen.id`·`name`·`app`·`version`이 경로·파일명과 같다. 목록 필드가 `[]` 이상이다. `schema_version: "0.2"` 모델은 구조(필수 필드, 형식, 종류별 `props` 키)를 동봉 스키마로 검증하고 오류마다 `<경로>: <이유>` 한 줄을 낸다. 경로·파일명 일치와 `schema_version` 값 검사는 0.1과 같다. 0.2 모델이 YAML 앵커·별칭으로 같은 매핑·목록을 두 번 이상 쓰면 두 번째 자리에 `<경로>: 앵커·별칭으로 같은 노드를 여러 번 쓰지 않는다` 한 줄만 내고 스키마 검증은 하지 않는다(SS-10은 최상위 요소만 보고 SS-22는 검사하지 않는다). | §0, §7 |
 | SS-10 | 화면 모델: 요소·상태 ID가 형식에 맞고 예약어가 아니며, 합친 집합 안에서 고유하다. 0.2 모델은 `children`·`item` 안의 요소까지 포함한다. `kind`가 §7 표의 값이다. `kind: default`가 정확히 하나다. | §7 |
 | SS-11 | 기획 문서 프론트매터: 9개 키가 모두 있고 다른 키는 없다. 값이 §8 프론트매터 규칙에 맞는다. `entry`·`next`는 YAML로 읽은 뒤 화면 모델과 순서까지 같아야 한다. 0.2 모델은 흐름 투영(`entry`는 `when`·`from`, `next`는 `when`·`to`)과 비교한다. 프론트매터에는 `transition`을 적지 않는다. | §6, §8 |
 | SS-12 | 기획 문서 섹션이 §8 순서대로 모두 있고, 다른 `##` 섹션이 없다. 빈 섹션이 없다. "이동과 중단"이 "없음"이 아니다. | §8 |
@@ -401,7 +403,7 @@ next:
 | SS-19 | 진입·다음 화면의 `from`·`to`가 예약값이거나 §2 정규식에 맞는 화면 ID다. 화면 ID는 등록부에 있다. | §2, §7 |
 | SS-20 | (경고) 진입·다음 화면이 가리키는 화면이 등록만 되고 `raw/`에 아직 없다. 또는 `retired: true`인 화면을 가리킨다. | §2 |
 | SS-21 | (경고) `raw/`에 저장된 버전의 초안 파일이 `drafts/`에 남아 있다. | §4 |
-| SS-22 | 화면 모델 0.2 참조: `visible_in`·`props.disabled_in`·`props.empty_state`가 그 모델의 상태 ID다. 자식의 `visible_in`이 부모의 `visible_in` 안이다(부모에 있을 때). 문구(`text`·`label`·`placeholder`) 매핑 키가 그 요소가 보이는 상태다(`visible_in`이 없으면 모든 상태). `transitions[].by`가 그 모델의 요소 ID다. `transitions[].to`가 상태 ID, `next`, `back`, `external`, `next[].to`의 화면 ID 중 하나다. 스키마 검증(SS-09) 오류가 있는 모델은 검사하지 않는다. | §7 |
+| SS-22 | 화면 모델 0.2 참조: `visible_in`·`props.disabled_in`·`props.empty_state`가 그 모델의 상태 ID다. 요소의 `visible_in`이 `visible_in`이 있는 가장 가까운 조상의 `visible_in` 안이다(그런 조상이 있을 때). 문구(`text`·`label`·`placeholder`) 매핑 키가 그 요소가 보이는 상태다(`visible_in`이 없으면 조상 `visible_in`의 교집합, 조상에도 없으면 모든 상태). `transitions[].by`가 그 모델의 요소 ID다. `transitions[].to`가 상태 ID, `next`, `back`, `external`, `next[].to`의 화면 ID 중 하나다. 스키마 검증(SS-09) 오류나 앵커·별칭으로 겹친 노드가 있는 모델은 검사하지 않는다. | §7 |
 
 #### SS-16 상세
 
