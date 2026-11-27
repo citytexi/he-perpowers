@@ -55,7 +55,7 @@ class ValidateTest(unittest.TestCase):
 
     def test_invalid_cases(self):
         files = sorted((FX / "invalid").glob("*.yaml"))
-        self.assertEqual(len(files), 11)
+        self.assertEqual(len(files), 12)
         schema = model_schema.load_schema()
         for path in files:
             with self.subTest(path.name):

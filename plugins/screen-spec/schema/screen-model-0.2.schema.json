@@ -109,63 +109,63 @@
       },
       "allOf": [
         {
-          "if": {"properties": {"type": {"const": "container"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "container"}}},
           "then": {
             "required": ["children"],
             "properties": {"props": {"$ref": "#/$defs/props-container"}, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "text"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "text"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-text"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "button"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "button"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-button"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "link"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "link"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-link"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "input"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "input"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-input"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "image"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "image"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-image"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "list"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "list"}}},
           "then": {
             "required": ["item"],
             "properties": {"props": {"$ref": "#/$defs/props-list"}, "layout": false, "scroll": false, "children": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "loading"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "loading"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-loading"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "icon"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "icon"}}},
           "then": {
             "properties": {"props": {"$ref": "#/$defs/props-icon"}, "layout": false, "scroll": false, "children": false, "item": false}
           }
         },
         {
-          "if": {"properties": {"type": {"const": "custom"}}},
+          "if": {"required": ["type"], "properties": {"type": {"const": "custom"}}},
           "then": {
             "required": ["props"],
             "properties": {"props": {"$ref": "#/$defs/props-custom"}, "layout": false, "scroll": false, "children": false, "item": false}
