@@ -286,7 +286,7 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 2. 같은 모듈 끝에서 `render.BACKENDS["<이름>"] = Backend("<이름>", "<확장자>", screen, index)`로 등록한다. 확장자는 점을 포함한다(`.html`). `Backend`는 `render/__init__.py`에 있다.
 3. `render/__init__.py` 끝의 import 줄에 그 모듈을 더한다. 등록은 import 때 일어난다.
 4. 사용자는 `screen-spec render --format <이름>`으로 고른다. `--format`의 선택지는 `BACKENDS`의 키에서 오고 기본값은 `html-viewer`다.
-5. 출력 경로는 확장자만 다르다: `build/screens/<앱>/<화면ID>_<화면이름>/<stem><확장자>`. 삭제 대상 판정은 그 확장자 파일 중 `screen-spec-renderer` meta가 있는 것이다. 백엔드의 출력 머리에 이 meta를 둔다.
+5. 출력 경로는 확장자만 다르다: `build/screens/<앱>/<화면ID>_<화면이름>/<stem><확장자>`. 삭제 대상 판정은 그 확장자 파일 중 `screen-spec-renderer` meta가 있는 것이다. 백엔드의 출력 머리에 이 meta를 둔다. render는 파일의 처음 1 KB(1024바이트)에서만 이 meta를 찾는다. 그보다 뒤에 두면 그 백엔드의 옛 출력은 끝내 지워지지 않는다.
 6. 렌더러 원본이 바뀌므로 `RENDERER_VERSION`을 올린다.
 
 ## 패널 더하기
@@ -295,6 +295,13 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 
 - 자리(`slot`)는 네 가지다: `mode`(모드 탭), `left`(왼쪽), `center-bottom`(가운데 아래), `right-tab`(오른쪽 탭). `center-bottom`은 지금 비어 있다.
 - 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `props`, `history`, `inspect`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
+- 패널이 아닌 최상위 키도 같은 규칙이다(더하기만 하고 뜻을 바꾸지 않는다).
+  - `screen`: 화면 정보(ID, 이름, 제목, 앱, 버전, 바로 아래 버전, `schema_version`, 원본 경로, `entry`, `next`, `counts`).
+  - `default_state`: `kind: default` 상태 ID. 없으면 `null`.
+  - `visibility`: 상태 ID → 요소 ID → 노출 계산 결과.
+  - `checks`: 검사 결과 자리. 지금은 빈 매핑 `{}`이고 PR 3가 채운다.
+- `history.error`는 개정 이력을 읽지 못했을 때만 그 이유 문장이고, 아니면 `null`이다. 미확정 사항만 못 읽었으면 `null`이고 이력 행은 그대로 나온다. 개정 이력을 못 읽으면 `rows`는 빈 목록이다. 뷰어는 `error`가 있으면 안내 문구를 보이고 행도 함께 그린다.
+- `screen.counts.open`은 미확정 사항 수다. 미확정 사항 섹션을 읽지 못해 수를 모르면 `null`이고(0이 아니다), 뷰어는 "알 수 없음"으로 보인다.
 - 마크업이 필요하면 `render/html_viewer.py`의 `PANEL_BODIES`에 패널 `id`로 본문 함수를 더한다. 없으면 빈 몸통(`data-panel-body`)만 나온다.
 - 동작이 필요하면 `renderer/assets/viewer.js`가 그 몸통을 채운다. 와이어프레임 마크업은 Python이 만들고 JS는 만들지 않는다.
 - 패널을 더하면 출력 바이트가 바뀌므로 `RENDERER_VERSION`을 올린다.
