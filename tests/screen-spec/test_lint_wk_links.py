@@ -199,7 +199,7 @@ class OrphanTest(Base):
     def test_two_pages(self):
         edits = dict([append(IDX, "- [[고아]]"), append(LOCAL, "[[고아]]")])
         edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits, notes=True), ((0, BASE_OUT + lintcase.DS_EXAMPLE)))
+        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE))
 
     def test_synthesis(self):
         self.assertEqual(self.lint({ANALYSIS: FM + "# 분석\n"}), (1, BASE_OUT + hit("WK-05", ERR, ANALYSIS)))

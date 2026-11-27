@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, CFG, DS_EXAMPLE, DOC2, M2, V001, only, with_v010  # noqa: E402
+from lintcase import BASE_OUT, CFG, DS_EXAMPLE, M2, V001, only, with_v010  # noqa: E402
 
 BASE_REF = "  base_ref: origin/develop\n"
 DS_IDS = tuple(f"DS-0{n}" for n in range(1, 10))
@@ -91,7 +91,7 @@ class LintDsTest(unittest.TestCase):
         return with_v010(dict([lintcase.fixture02(old, new, count)]))
 
     def m2_custom(self, extra=None):
-        """retry-button 앞이 아니라 elements 끝에 custom 요소 2개를 더한 모델 edits."""
+        """M2의 elements 끝에 custom 요소 2개를 더한 edits. extra가 있으면 그것을 설정 파일 내용으로 쓴다."""
         rel, text = lintcase.fixture02("\nstates:\n", "\n" + CUSTOM2 + "states:\n")
         edits = {CFG: extra} if extra else {}
         edits[rel] = text
@@ -110,15 +110,15 @@ class LintDsTest(unittest.TestCase):
         self.assertIn("DS-06\t참고\t" + V001 + "\tA-001: next[0], next[1]에 이동 방식(transition)이 없다", text)
 
     def test_only_largest_version(self):
-        code, got = self.run_edits(with_v010(), notes=True)
+        _, got = self.run_edits(with_v010(), notes=True)
         self.assertEqual(only(got, *DS_IDS), Counter())
 
     def test_largest_version_failure(self):
-        code, got = self.run_edits(self.m2("          max_length: {chars: 10, lines: 1}\n", ""), notes=True)
+        _, got = self.run_edits(self.m2("          max_length: {chars: 10, lines: 1}\n", ""), notes=True)
         self.assertEqual(only(got, *DS_IDS), Counter({("DS-03", "참고", M2): 1}))
 
     def test_ds08_warning_without_notes(self):
-        code, got = self.run_edits(self.m2_custom())
+        _, got = self.run_edits(self.m2_custom())
         self.assertEqual(only(got, "DS-08"), Counter({("DS-08", "경고", M2): 1}))
         self.assertEqual(only(got, "SS-09", "SS-10", "SS-22", "LINT-ERR"), Counter())
 
@@ -126,7 +126,7 @@ class LintDsTest(unittest.TestCase):
         rel, text = lintcase.replace(CFG, BASE_REF, BASE_REF + "  custom_element_max_percent: 50\n")
         edits = self.m2_custom()
         edits[rel] = text
-        code, got = self.run_edits(edits)
+        _, got = self.run_edits(edits)
         self.assertEqual(only(got, "DS-08"), Counter())
 
     def test_invalid_config_uses_default(self):
@@ -140,18 +140,25 @@ class LintDsTest(unittest.TestCase):
     def test_broken_model_skipped(self):
         for old, new in (("  - id: brand-area\n    type: container\n", "  - id: brand-area\n    type: 3\n"),
                          ("\nstates:\n", "\n" + ANCHOR + "states:\n")):
-            code, got = self.run_edits(self.m2(old, new), notes=True)
+            _, got = self.run_edits(self.m2(old, new), notes=True)
             self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter(), new)
             self.assertEqual(only(got, "SS-09")["SS-09", "오류", M2] >= 1, True, new)
 
     def test_top_version_without_model(self):
         edits = with_v010()
         del edits[M2]   # v0.1.0에 문서만 둔다(모델은 v0.0.1에만 있다)
-        code, got = self.run_edits(edits, notes=True)
+        _, got = self.run_edits(edits, notes=True)
         self.assertEqual(only(got, *DS_IDS), Counter())
 
+    def test_legacy_broken_structure_skipped(self):
+        text = (lintcase.EXAMPLE / V001).read_text(encoding="utf-8")
+        self.assertEqual(text.count("\nstates:\n"), 1)
+        _, got = self.run_edits({V001: text.replace("\nstates:\n", "\nstatez:\n")}, notes=True)
+        self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
+        self.assertGreaterEqual(only(got, "SS-09")["SS-09", "오류", V001], 1)
+
     def test_unknown_schema_version_skipped(self):
-        code, got = self.run_edits(self.m2('schema_version: "0.2"', 'schema_version: "0.9"'), notes=True)
+        _, got = self.run_edits(self.m2('schema_version: "0.2"', 'schema_version: "0.9"'), notes=True)
         self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
 
 
