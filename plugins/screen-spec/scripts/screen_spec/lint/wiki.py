@@ -50,7 +50,9 @@ def manifest_paths(ctx):
         if man.newer:
             return frozenset(man.files)
         version = compat.plugin_version()
-        return frozenset(k for k, e in man.files.items() if manifest.written_by_newer(e, version))
+        # 묘비 항목은 더 새 플러그인이 그 파일을 은퇴시킨 기록이다. 그 경로의 파일은 일반 페이지로 검사한다
+        return frozenset(k for k, e in man.files.items()
+                         if manifest.written_by_newer(e, version) and not manifest.is_tombstone(e))
     return ctx.memo("wk.manifest", "paths", compute)
 
 

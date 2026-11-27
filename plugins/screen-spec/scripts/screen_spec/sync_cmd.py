@@ -140,6 +140,7 @@ def run(root, dry_run=False, force=False):
             line(ERROR, rel, manifest.UNREADABLE_VERSION if manifest.version_unreadable(entry) else NEED_UPDATE)
             continue
         want = manifest.written_entry(entry, data, version, wikigen.config_sha256_for(rel, fp))
+        entry = manifest.live(entry)
         # 행 2
         if not fsutil.exists(path):
             kind, msg = CREATE, "생성 파일을 만든다"
@@ -191,7 +192,7 @@ def run(root, dry_run=False, force=False):
     for raw in wikigen.retired():
         rel = unicodedata.normalize("NFC", raw)
         entry = files.get(rel)
-        if entry is None or rel in generated:
+        if entry is None or rel in generated or manifest.is_tombstone(entry):
             continue
         path = root / rel
         if manifest.written_by_newer(entry, version):
@@ -199,9 +200,9 @@ def run(root, dry_run=False, force=False):
                  if manifest.version_unreadable(entry) else "은퇴한 생성 파일이지만 더 새 플러그인이 쓴 것이라 지우지 않는다")
             continue
         if not fsutil.exists(path):
-            del files[rel]
+            files[rel] = manifest.tombstone(version)
             changed = True
-            line(DELETE, rel, "은퇴한 생성 파일이 이미 없어 목록에서만 뺀다")
+            line(DELETE, rel, "은퇴한 생성 파일이 이미 없어 목록 항목만 묘비로 바꾼다")
             continue
         reason = _unsafe(root, path)
         try:
@@ -210,7 +211,7 @@ def run(root, dry_run=False, force=False):
             same = False
         if not same:
             line(NOTICE, rel, reason or "은퇴한 생성 파일이지만 사람이 고쳐서 남긴다. 필요 없으면 지운다. "
-                                        "다음 sync가 목록에서 뺀다")
+                                        "다음 sync가 목록 항목을 묘비로 바꾼다")
             continue
         if not dry_run:
             try:
@@ -218,9 +219,10 @@ def run(root, dry_run=False, force=False):
             except OSError as exc:
                 line(ERROR, rel, f"지울 수 없다: {type(exc).__name__}")
                 continue
-        del files[rel]
+        # 항목을 지우지 않고 묘비로 남긴다. 지우면 그 파일을 아직 만드는 옛 플러그인의 sync가 파일을 되살린다
+        files[rel] = manifest.tombstone(version)
         changed = True
-        line(DELETE, rel, "은퇴한 생성 파일을 지운다")
+        line(DELETE, rel, "은퇴한 생성 파일을 지운다(목록에는 묘비 항목을 남긴다)")
 
     if changed:
         new = manifest.Manifest(manifest.MANIFEST_VERSION, files, dict(man.extra) if man else {})

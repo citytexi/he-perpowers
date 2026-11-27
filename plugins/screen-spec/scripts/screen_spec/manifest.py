@@ -72,9 +72,32 @@ def version_unreadable(entry):
     return entry is not None and compat.version_key(entry.get("plugin_version")) is None
 
 
+# 묘비 항목의 표시 키. 은퇴한 생성 파일을 지운 뒤에도 항목을 {plugin_version, retired: true}로 남긴다.
+# 그 파일을 아직 만드는 옛 플러그인은 항목이 더 새 버전이라 행 1에 걸려 파일을 되살리지 않는다(설계 5.2)
+RETIRED = "retired"
+
+
+def tombstone(version):
+    """version이 은퇴시킨 생성 파일의 묘비 항목."""
+    return {"plugin_version": version, RETIRED: True}
+
+
+def is_tombstone(entry):
+    return isinstance(entry, dict) and entry.get(RETIRED) is True
+
+
+def live(entry):
+    """묘비 항목이면 None, 아니면 entry. 묘비는 파일을 쓴 기록이 아니므로 행 2~6에서는 항목이 없는 것으로 본다."""
+    return None if is_tombstone(entry) else entry
+
+
 def written_entry(entry, data, version, config_sha256=None):
-    """data를 version으로 쓰거나 등록한 뒤의 항목. 모르는 항목 키는 남긴다. config_sha256은 설정 의존 파일만 준다."""
+    """data를 version으로 쓰거나 등록한 뒤의 항목. 모르는 항목 키는 남긴다. config_sha256은 설정 의존 파일만 준다.
+
+    묘비 항목이던 경로(은퇴했다가 다시 생성 파일이 된 경로)는 묘비 표시를 뗀다.
+    """
     want = dict(entry or {})
+    want.pop(RETIRED, None)
     want.update(plugin_version=version, sha256=lf_sha256(data))
     if config_sha256 is not None:
         want["config_sha256"] = config_sha256

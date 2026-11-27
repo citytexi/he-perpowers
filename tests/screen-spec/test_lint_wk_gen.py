@@ -175,6 +175,30 @@ class GeneratedTest(Base):
         mine = Counter({k: v for k, v in got.items() if k[2] == "wiki/README.md"})
         self.assertEqual(mine, hit("WK-01", ERR, "wiki/README.md"))
 
+    def test_tombstone_entry(self):
+        # 묘비 항목은 은퇴 기록이다. 모르는 항목으로 경고하지 않고, 그 경로의 파일은 일반 페이지로 검사한다(#16)
+        page = "wiki/concepts/bad.md"
+        for version in (compat.plugin_version(), "99.0.0"):
+            with self.subTest(version=version):
+                def add(man):
+                    man.files[page] = {"plugin_version": version, "retired": True}
+                self.assertEqual(self.wk({MAN: man_with(add)}), Counter())
+                _, got = self.lint({MAN: man_with(add), page: "# 나쁨\n\n[[nothere]]\n"})
+                mine = Counter({k: v for k, v in got.items() if k[2] == page})
+                self.assertEqual(only(mine, "WK-09"), Counter())
+                self.assertIn(("WK-02", ERR, page), mine)
+
+    def test_tombstone_on_generated_path(self):
+        # 생성 파일 경로의 묘비: 더 새 플러그인이 은퇴시켰으면 업데이트 안내, 아니면 목록에 없는 생성 파일과 같다
+        def newer(man):
+            man.files[CONV] = {"plugin_version": "99.0.0", "retired": True}
+        self.assertEqual(self.wk({MAN: man_with(newer)}), hit("WK-09", WARN, CONV))
+
+        def current(man):
+            man.files[CONV] = {"plugin_version": compat.plugin_version(), "retired": True}
+        _, got = self.lint({MAN: man_with(current)})
+        self.assertEqual(only(got, "WK-09"), hit("WK-09", WARN, CONV))
+
     def test_current_version_unknown_entry_not_generated(self):
         # 현재 버전으로 적힌 모르는 항목은 더 새 플러그인의 것이 아니다. 일반 페이지로 검사하고 WK-09 경고를 더한다
         bad = "wiki/concepts/bad.md"
