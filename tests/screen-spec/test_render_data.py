@@ -2,6 +2,7 @@
 
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_render_data.py' -v
 """
+import json
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ from lintcase import DOC2, FIXTURE02, M2, MODEL_DIR, STEM02, fixture02, with_v01
 from screen_spec import render  # noqa: E402
 from screen_spec.lint.core import build_context  # noqa: E402
 from screen_spec.model.normal import normalize  # noqa: E402
-from screen_spec.render import source, visibility  # noqa: E402
+from screen_spec.render import data, panels, source, visibility  # noqa: E402
 from screen_spec.yamlio import load_text  # noqa: E402
 
 V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
@@ -63,6 +64,7 @@ class CollectTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in second.states], ["default", "loading", "check-failed", "offline"])
         self.assertEqual(second.doc_rel, DOC2)
         self.assertIsInstance(second.doc.open_items, list)
+        self.assertEqual((col.inputs[0].parent_version, second.parent_version), (None, "v0.0.1"))
 
     def test_only_model_rules_block(self):
         self.assertEqual(collect(with_v010()).issues, [])   # 예시의 SS-20 경고는 모으지 않는다
@@ -164,6 +166,90 @@ class VisibilityTest(unittest.TestCase):
             {"id": "a", "type": "text"}, {"id": "b", "type": "container", "children": [{"id": "c", "type": "text"}]}]})
         vis = visibility.compute(n, ["s1", "s2"])
         self.assertTrue(all(v == "unspecified" for per in vis.values() for v in per.values()))
+
+
+def fixture_input(edits=None, remove=None):
+    return collect(edits if edits is not None else with_v010(), remove=remove).inputs[1]
+
+
+class PanelDataTest(unittest.TestCase):
+    def setUp(self):
+        self.d = data.panel_data(fixture_input())
+
+    def test_top_keys(self):
+        self.assertEqual(sorted(self.d), ["checks", "default_state", "history", "inspect", "layers",
+                                          "props", "screen", "states", "visibility"])
+        self.assertEqual(self.d["checks"], {})
+        self.assertEqual(self.d["default_state"], "default")
+
+    def test_layers_order(self):
+        self.assertEqual([(l["id"], l["depth"], l["parent"], l["has_children"]) for l in self.d["layers"]],
+                         [("brand-area", 0, None, True), ("logo", 1, "brand-area", False),
+                          ("feedback-area", 0, None, True), ("status-message", 1, "feedback-area", False),
+                          ("retry-button", 1, "feedback-area", False)])
+
+    def test_states(self):
+        self.assertEqual([s["id"] for s in self.d["states"]], ["default", "loading", "check-failed", "offline"])
+        self.assertEqual(self.d["states"][2]["transitions"], [{"when": "탭", "to": "loading", "by": "retry-button"}])
+        self.assertEqual(self.d["states"][0]["transitions"][0], {"when": "애니메이션과 확인이 모두 끝남", "to": "next", "by": None})
+
+    def test_actions_and_history(self):
+        retry = self.d["props"]["retry-button"]
+        self.assertEqual(retry["actions"], [{"state": "check-failed", "when": "탭", "to": "loading"},
+                                            {"state": "offline", "when": "탭", "to": "loading"}])
+        self.assertEqual(retry["history"], ["v0.1.0"])
+        self.assertEqual([r["version"] for r in self.d["history"]["rows"]], ["v0.1.0", "v0.0.1"])
+        self.assertEqual([r["bump"] for r in self.d["history"]["rows"]], ["minor", None])
+        self.assertEqual([r["kind"] for r in self.d["history"]["rows"]], ["수정", "생성"])
+        self.assertIsNone(self.d["history"]["error"])
+
+    def test_props_fields(self):
+        logo = self.d["props"]["logo"]
+        self.assertEqual((logo["name"], logo["type"], logo["parent"], logo["legacy_type"]), (None, "image", "brand-area", None))
+        self.assertEqual(logo["visible_in"], ["default", "loading", "check-failed", "offline"])
+        self.assertEqual(logo["props"]["asset"], "splash_logo.json")
+        self.assertEqual(self.d["props"]["brand-area"]["layout"], {"direction": "vertical", "align": "center"})
+        self.assertEqual(self.d["props"]["status-message"]["a11y"], {"role": "status", "live": "polite"})
+        self.assertEqual(sorted(logo), ["a11y", "actions", "description", "history", "layout", "legacy_type", "name",
+                                        "open", "parent", "props", "scroll", "type", "visible_in"])
+
+    def test_element_open_items(self):
+        self.assertEqual(self.d["props"]["logo"]["open"], [])
+        text = "강제 업데이트가 필요한 버전일 때 `retry-button`을 숨길지"
+        inp = fixture_input()
+        inp.doc.open_items = ["무관한 항목", text]
+        d = data.panel_data(inp)
+        self.assertEqual(d["props"]["retry-button"]["open"], [text])
+        self.assertEqual(d["props"]["logo"]["open"], [])
+
+    def test_screen_props(self):
+        s = self.d["screen"]
+        self.assertEqual((s["id"], s["name"], s["app"], s["version"], s["schema_version"]),
+                         ("A-001", "스플래시", "sample", "v0.1.0", "0.2"))
+        self.assertEqual(s["parent_version"], "v0.0.1")
+        self.assertEqual(s["source"], M2)
+        self.assertEqual(s["next"][0], {"when": "앱 버전이 지원 범위이고 로그인 토큰이 유효함", "to": ["H-001"], "transition": "replace"})
+        self.assertEqual(s["entry"][0], {"when": "앱 아이콘으로 실행", "from": ["external"]})
+        self.assertEqual(s["counts"], {"elements": 5, "states": 4, "open": 5})
+
+    def test_visibility(self):
+        self.assertEqual(self.d["visibility"]["offline"]["retry-button"], "shown")
+
+    def test_no_doc(self):
+        d = data.panel_data(fixture_input(remove=DOC2))
+        self.assertEqual(d["history"], {"rows": [], "error": "파일이 없다"})
+        self.assertEqual(d["screen"]["counts"]["open"], 0)
+        self.assertEqual(d["props"]["retry-button"]["history"], [])
+
+    def test_panel_registry(self):
+        self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],
+                         [("inspect", "mode", "검사"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"),
+                          ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
+
+    def test_json_stable(self):
+        a = json.dumps(data.panel_data(fixture_input()), sort_keys=True, ensure_ascii=False)
+        b = json.dumps(data.panel_data(fixture_input()), sort_keys=True, ensure_ascii=False)
+        self.assertEqual(a, b)
 
 
 if __name__ == "__main__":

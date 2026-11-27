@@ -39,6 +39,7 @@ class ScreenInput:
     norm: Normalized
     states: list                      # 모델 순서의 상태 dict
     doc: DocInfo = field(default_factory=DocInfo)
+    parent_version: str | None = None   # 같은 폴더에서 바로 아래 버전의 라벨("v0.0.1")
 
 
 @dataclass
@@ -89,7 +90,11 @@ def _one(ctx, sf, v, rel, issues, out):
     out.inputs.append(ScreenInput(
         app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, version=v, model_rel=rel,
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
-        states=list(norm.states.values()), doc=doc))
+        states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v))))
+
+
+def _label(v):
+    return None if v is None else screens.version_label(v)
 
 
 def _doc_info(ctx, rel):
