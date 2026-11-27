@@ -269,7 +269,7 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 
 4. 렌더러에 그리기 함수를 더한다. `scripts/screen_spec/render/elements.py`에 `@drawer("<종류>")` 함수를 하나 둔다. 정규화 요소와 `Draw`(상태, 노출 계산 결과)를 받아 HTML 조각을 돌려준다. 모델의 문자열은 모두 `esc`를 거쳐 넣는다. 종류를 더하고 그리기 함수를 빠뜨리면 `test_drawers_cover_types`가 실패한다.
 5. 새 `props` 키가 있으면 속성 라벨(한국어)을 `render/html_viewer.py`의 `PROP_LABELS`에 더한다. 기존 키의 라벨은 바꾸지 않는다.
-6. 디자인 준비 검사(DS) 규칙이 있으면 더한다. `model/readiness.py`에 규칙 함수를 하나 두고 `RULES`에 `ID: (수준, 제목)` 줄을 더한다. 기존 규칙의 ID와 뜻은 바꾸지 않는다. 뷰어와 lint는 `RULES`와 `evaluate`를 읽으므로 따로 고치지 않는다. 규칙 ID는 [storage-rules.md](storage-rules.md) "디자인 준비 검사" 표에도 더한다. 표에 빠진 ID는 `test_docs_model.py`가 잡는다.
+6. 디자인 준비 검사(DS) 규칙이 있으면 더한다. `model/readiness.py`에 `@_rule("<새 ID>", <수준>, "<제목>", "<대상 종류>")`를 붙인 규칙 함수 하나만 더한다. 대상 종류는 `screen`·`element`·`state`다. 함수는 `(입력, 대상)`을 받아 통과면 `None`, 실패면 메시지, 그 대상에 적용되지 않으면 `SKIP`을 돌려준다(요소 종류 거르기도 함수 안에서 한다). 등록 목록 `REGISTRY`와 `RULES`는 이 등록에서 만들어지고, `evaluate`가 대상 종류마다 규칙 ID 순으로 돈다. 기존 규칙의 ID와 뜻은 바꾸지 않는다. 뷰어와 lint는 `RULES`와 `evaluate`를 읽으므로 따로 고치지 않는다. 규칙 ID는 [storage-rules.md](storage-rules.md) "디자인 준비 검사" 표에도 더한다. 표에 빠진 ID는 `test_docs_model.py`가 잡는다.
 7. 스냅샷을 더한다. `tests/screen-spec/snapshots/elements/<종류>.html`이다. `test_render_elements.py`의 `PROPS`에 그 종류의 예시 `props`를 더하고, 아래 명령으로 스냅샷을 만든다. 만들어진 파일을 읽고 의도한 마크업인지 확인한 뒤 커밋한다.
 
    ```bash
@@ -282,9 +282,11 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 
 디자이너가 작업하기 전에 빠진 것을 알리는 검사다. 규칙 목록과 수준은 [storage-rules.md](storage-rules.md) "디자인 준비 검사"(DS-01~DS-09)에 있다.
 
-- 계산은 `model/readiness.py`의 `evaluate(norm, screen_id, max_percent)` 하나가 한다. 적용되는 (규칙, 대상)마다 통과나 실패 항목 하나(`Check`)를 돌려준다. 순서는 화면 대상, 요소(모델 순서, 요소마다 규칙 ID 순), 상태다.
+- 계산은 `model/readiness.py`의 `evaluate(norm, screen_id, max_percent, *, legacy=False)` 하나가 한다. 적용되는 (규칙, 대상)마다 통과나 실패 항목 하나(`Check`)를 돌려준다. 순서는 화면 대상, 요소(모델 순서, 요소마다 규칙 ID 순), 상태다.
+- 규칙은 `@_rule`로 한 곳(`REGISTRY`)에 한 번씩 등록한다. `evaluate`는 등록 목록을 대상 종류마다 규칙 ID 순으로 돌 뿐 규칙별 분기가 없다.
+- `legacy`는 0.1 모델이면 참이다. lint와 뷰어 모두 `ss_model.schema_checked`로 정해 넘긴다. 참이면 DS-08 항목을 만들지 않는다(0.1의 `type: custom`은 예외 요소라는 뜻이 아니다).
 - lint(`lint/ds_ready.py`)와 뷰어 `checks` 패널이 같은 함수를 쓴다. lint는 실패 항목만 줄로 내고, 뷰어는 통과 항목도 `✓`로 보인다.
-- lint는 화면 폴더의 가장 큰 버전에만 DS를 낸다. 뷰어는 버전마다 그 버전의 검사를 수준과 관계없이 보인다.
+- lint는 화면 폴더의 가장 큰 버전에만 DS를 낸다. SS-09·SS-10·SS-22 오류가 있는 모델은 건너뛴다 (render와 같다). 뷰어는 버전마다 그 버전의 검사를 수준과 관계없이 보인다.
 - 뷰어에서는 레이어 행에 실패 수 `⚠n` 배지가, 속성 패널에 그 요소의 "검사" 행(통과 `✓`, 실패 `⚠`)이, 왼쪽 `checks` 패널에 실패 목록과 통과·실패 요약이 나온다.
 - DS-08 기준은 설정 키 `lint.custom_element_max_percent`(기본 20)다. 뷰어는 같은 값으로 계산해 `custom.max_percent`에 담는다. 키가 틀리면 `render`가 `경고` 한 줄(`<SS-00 메시지>. 기본값 20으로 검사했다`)을 내고 기본값으로 계속 그린다.
 - 규칙은 더하기만 한다. 한번 정한 ID의 뜻은 바꾸지 않는다. 더하는 방법은 위 "요소 종류 더하기" 6단계다.
