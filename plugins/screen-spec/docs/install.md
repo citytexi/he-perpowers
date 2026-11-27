@@ -423,3 +423,5 @@ claude --plugin-dir plugins/screen-spec   # 설치 없이 작업 중인 플러�
 ```
 
 `plugins/screen-spec/scripts/_vendor/`의 PyYAML을 바꾸면 `SHA256SUMS`도 고친다(`VENDOR.md`).
+
+생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").
