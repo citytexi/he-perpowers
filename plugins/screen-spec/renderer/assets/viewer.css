@@ -91,3 +91,4 @@ body.dark .ss-layer.is-selected { background: #234; }
 body.ss-index { display: block; height: auto; padding: 16px; }
 .ss-layer[hidden] { display: none; }
 .ss-fold { border: 0; background: none; padding: 0 4px 0 0; cursor: pointer; font-size: 11px; color: inherit; }
+.ss-flow { display: block; width: 100%; height: auto; max-width: 100%; }

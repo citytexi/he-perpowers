@@ -225,7 +225,8 @@
   }
   bindToggle("ss-pin", "show-ids");
   bindToggle("ss-show-hidden", "show-hidden");
-  document.getElementById("ss-show-hidden").addEventListener("change", function () { setZoom(zoom); });
+  var hiddenBox = document.getElementById("ss-show-hidden");
+  if (hiddenBox) { hiddenBox.addEventListener("change", function () { setZoom(zoom); }); }
 
   /* 오른쪽 탭 */
   function openTab(name) {

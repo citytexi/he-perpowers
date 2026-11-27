@@ -140,6 +140,12 @@ class ViewerAssetTest(unittest.TestCase):
             line_start = js.rfind("\n", 0, at) + 1
             self.assertIn("try {", js[line_start:at])
 
+    def test_state_svg_scales_to_panel(self):
+        svg = re.search(r'<svg class="ss-flow"[^>]*>', render_screen(second_input())).group(0)
+        self.assertIn("viewBox=", svg)
+        self.assertNotRegex(svg, r'\swidth=')
+        self.assertNotRegex(svg, r'\sheight=')
+
     def test_node_width_grows_with_label(self):
         out = render_screen(second_input())
         widths = {int(w) for w in re.findall(r'<g class="ss-node" data-state="[^"]*"><rect [^>]*width="(\d+)"', out)}

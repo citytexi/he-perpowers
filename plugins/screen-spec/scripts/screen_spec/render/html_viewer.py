@@ -193,7 +193,7 @@ def _states_body(panel, inp, d):
     def mid(n):
         return 16 + n * ROW + NODE_H // 2
 
-    out = [f'<svg class="ss-flow" data-panel-body="states" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="상태 전이도">',
+    out = [f'<svg class="ss-flow" data-panel-body="states" viewBox="0 0 {width} {height}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="상태 전이도">',
            '<defs><marker id="ss-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">'
            '<path d="M0 0L10 5L0 10z" fill="#555"/></marker></defs>']
     lane = 0
