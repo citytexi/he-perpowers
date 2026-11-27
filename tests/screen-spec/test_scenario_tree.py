@@ -27,8 +27,7 @@ _COMMENT = re.compile(r"<!--.*?-->", re.S)
 _LINK = re.compile(r"\[\[([^\]|#]+)")
 _CONFLICT_TITLE = re.compile(r"^### \[\d{4}-\d{2}-\d{2}\] A-001 ")
 _UNCONFIRMED_TITLE = re.compile(r"^### \[2026-11-25\] A-001 ")
-_MARKER = re.compile(r"(?m)^> ⚠️ \[\d{4}-\d{2}-\d{2}\] .*\[\[(" + re.escape(POL) + "|" + re.escape(PLAN)
-                     + r")\]\].*\[\[open-questions\]\]")
+_MARKER_PREFIXES = ("> ⚠️ ", "- ⚠️ ")  # conventions §4: 인용형과 목록형은 같은 마커다
 
 
 class InputTest(unittest.TestCase):
@@ -139,7 +138,10 @@ class ResultTest(unittest.TestCase):
             targets = set(_LINK.findall(" ".join(a + b)))
             return {POL, PLAN} <= targets and not status[0].startswith("해소됨")
         self.assertTrue(any(is_conflict(i) for i in _items(_read(OQ))), "상충 미해결 항목이 없다")
-        self.assertRegex(_read(CON), _MARKER)
+        # 다음 화면 상충(G-001/H-001)의 마커가 개념 페이지에 있다
+        self.assertTrue(any(line.startswith(_MARKER_PREFIXES) and ("G-001" in line or "H-001" in line)
+                            and "[[open-questions]]" in line for line in _read(CON).split("\n")),
+                        "다음 화면 상충 ⚠️ 마커가 없다")
 
     def test_unconfirmed_items(self):
         def is_unconfirmed(item):
