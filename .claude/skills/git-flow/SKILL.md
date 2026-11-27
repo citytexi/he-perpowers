@@ -1,6 +1,6 @@
 ---
 name: git-flow
-description: Use when starting any work in this repo that will be committed (feature, bug fix, docs, typo), preparing a release, fixing a production bug on main, opening or merging a PR, tagging a version, or when asked to commit or push directly to main or develop. Keywords - git flow, 브랜치, 작업 브랜치, 릴리스, 핫픽스, 배포, PR, 머지, 태그.
+description: Use when starting any work in this repo that will be committed (feature, bug fix, docs, typo), preparing a release, fixing a production bug on main, opening a PR, tagging a version, or when asked to commit or push directly to main or develop. Keywords - git flow, 브랜치, 작업 브랜치, 릴리스, 핫픽스, 배포, PR, 태그.
 ---
 
 # Git Flow
@@ -35,15 +35,7 @@ description: Use when starting any work in this repo that will be committed (fea
 - "PR 올려줘"는 푸시와 PR 생성까지다. 머지는 하지 않는다.
 - 머지는 사용자가 요청할 때만 한다. "머지해줘", "배포해줘", "릴리스 끝까지 해줘"가 요청이다.
 - release·hotfix의 머지 요청은 `main` 머지, 태그 푸시, 백머지 PR 생성과 머지까지 포함한다.
-- 머지 전에 CI를 확인한다. 실패한 코드가 `develop`이나 `main`에 들어가면 그 위에서 일하는 모두가 깨진 상태를 받기 때문이다. 실패하거나 리뷰가 막혀 있으면 사용자에게 상황을 알리고 기다린다.
-
-```bash
-gh pr checks <PR번호> --watch
-gh pr merge <PR번호> --squash   # feature, bugfix
-gh pr merge <PR번호> --merge    # release, hotfix, back-merge
-```
-
-`--delete-branch`는 붙이지 않는다. 원격 브랜치는 저장소 설정이 지운다.
+- 머지는 `merge-pr` 스킬(`.claude/skills/merge-pr/SKILL.md`)을 따른다. 머지 전 CI 확인, 머지 명령, 로컬 정리, 이슈 현행화가 거기 있다. 머지 방식은 위 브랜치 표를 따른다.
 
 ## 작업 시작 (feature, bugfix)
 
@@ -64,7 +56,7 @@ gh pr create --base develop --title "feat: 로그인 추가" --body "..."
 1. 최신 `develop`에서 `release/X.Y.Z`를 만든다.
 2. 이 브랜치에는 버전 번호 올리기, 변경 기록, 릴리스용 버그 수정만 커밋한다. 새 기능은 넣지 않는다. 버전이 적힌 파일이 저장소에 없으면 커밋 없이 진행하고, 버전은 태그로만 표시한다.
 3. `main`으로 PR **하나만** 연다. 같은 브랜치로 `develop` PR을 동시에 열지 않는다. 첫 PR이 머지되면 브랜치가 자동 삭제되어 두 번째 PR이 깨진다.
-4. 머지된 뒤 `main`에 태그를 단다.
+4. PR을 `merge-pr` 스킬로 머지한 뒤 `main`에 태그를 단다.
 5. 백머지를 한다(아래).
 
 ```bash
@@ -110,18 +102,6 @@ gh pr create --base develop --title "chore: back-merge 1.3.0 into develop" --bod
 - 충돌이 나면 이 백머지 브랜치에서 해결한다: `git merge origin/develop`, 충돌 해결, 커밋, 푸시.
 - `gh pr create`가 커밋 차이가 없다고 하면 `develop`이 이미 최신이다. 백머지 브랜치를 지우고 끝낸다.
 - 핫픽스 때 `release/*` 브랜치가 열려 있으면 `develop` 대신 그 release 브랜치로 백머지한다. `develop`에는 그 릴리스의 백머지로 들어간다.
-
-## 머지 후 로컬 정리
-
-원격 브랜치는 자동으로 지워지지만 로컬 브랜치는 남는다.
-
-```bash
-git switch develop && git pull --ff-only origin develop
-git fetch --prune
-git branch -D feature/login   # squash 머지라 -d는 거부한다
-```
-
-release·hotfix·백머지 브랜치도 PR 머지와 태그 푸시를 확인한 뒤 같은 방법으로 지운다.
 
 ## 요청별 처리
 
