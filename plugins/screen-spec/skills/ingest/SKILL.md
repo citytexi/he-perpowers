@@ -40,13 +40,11 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 2. **이미 정리된 원본인지 본다.** 같은 stem의 `wiki/sources/<stem>.md`가 있으면 이미 정리된 원본이다. 새 페이지와 새 미결 항목을 만들지 않는다. 기존 sources 페이지, 개념 페이지, `open-questions.md` 항목을 갱신한다. 원본이 그대로면 바꿀 것이 없다고 보고한다.
 3. **분석한다.** 파일을 쓰기 전에 `wiki-rules.md` "ingest"의 2단계 항목을 글로 정리한다. 엔티티와 개념 후보는 `wiki-rules.md` "페이지 생성 기준"으로 거르고, 페이지 이름은 `wiki-rules.md` "파일명"으로 정한다. 단일 모드면 정리한 것을 사용자와 논의한 뒤 생성한다.
 4. **생성한다.** `wiki-rules.md` "ingest"의 3~8단계를 따른다. 판본 상태는 `wiki-rules.md` "판본 상태 작업"을 따른다. 이미지가 있으면 `wiki-rules.md` "이미지"를 따른다.
-5. **끝낸다.** `screen-spec lint`를 실행해 오류가 0이 될 때까지 고친다. WK-01은 예외다(아래 "지키는 것"). `wiki/index.md`와 `wiki/log.md`가 갱신됐는지 확인한다.
+5. **끝낸다.** `screen-spec lint`를 실행해 오류가 0이 될 때까지 고친다. WK-01은 예외다(아래 "지키는 것"). 이번 대상이 아닌 원본의 WK-06은 `wiki-rules.md` "ingest" 9단계를 따른다. `wiki/index.md`와 `wiki/log.md`가 갱신됐는지 확인한다.
 
 ## 화면 기획 문서
 
 원본의 프론트매터가 `type: screen-spec`이면 `wiki-rules.md` "화면 기획 문서"가 더하는 일을 한다. 기획 문서의 "미확정 사항"은 `wiki-rules.md` "미확정 항목"의 형식과 갱신 규칙으로 `open-questions.md`에 반영한다.
-
-새로 등록하는 미결 항목(미확정 항목과 상충 항목)의 `- **상태**:` 값은 `미해결` 한 단어다. 원문의 부연 설명은 제목 요약에 담고 상태 칸에 괄호로 붙이지 않는다. 상태 칸의 괄호는 일부가 해소된 뒤 남은 것을 적는 자리다(`wiki/conventions.md` §3).
 
 - 분석 단계에서 정책 원본 같은 다른 계열과의 대체 관계를 검토한다. 명시 필드가 근거다. 관계가 없으면 없다고 분석에 적는다.
 - 다른 페이지와 상충하는 서술을 찾으면 미확정 항목이 아니라 상충 항목으로 등록하고, 해당 절에 ⚠️ 마커를 단다(`wiki-rules.md` "open-questions", `wiki-rules.md` "페이지 템플릿 공통 규약").
@@ -61,7 +59,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 ## 끝내는 조건
 
 - 대상 원본마다 `wiki/sources/<stem>.md`가 있다.
-- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01뿐이며, 보고하고 확인을 받은 상태다.
+- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01과 이번 대상이 아닌 원본의 WK-06뿐이며, 둘 다 보고한 상태다(WK-01은 확인도 받는다. `wiki-rules.md` "ingest" 9단계).
 - `wiki/index.md`와 `wiki/log.md`에 이번 작업이 반영됐다.
 - 배치 모드면 끝에 한 번에 보고한다: "소스 N개 처리, 페이지 M개 생성·갱신, 모순 K건". 모순 건은 등록한 `open-questions.md` 항목을 함께 든다.
 
