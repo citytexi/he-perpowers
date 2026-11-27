@@ -1,0 +1,106 @@
+"""렌더 입력 수집: 화면 폴더마다 검증을 통과한 모델과 기획 문서의 이력·미확정 사항을 모은다."""
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
+from .. import compat
+from ..lint import screens, specdoc, ss_model, ss_refs
+from ..lint.core import sort_key
+from ..model.normal import Normalized, normalize
+
+MODEL_RULES = ("SS-09", "SS-10", "SS-22")
+MODEL_SUFFIX = ".screen.yaml"
+DOC_WARNING = "기획 문서를 읽을 수 없어 이력과 미확정 사항을 비우고 그렸다: "
+MISSING_DOC = "파일이 없다"
+
+
+class HistoryRow(NamedTuple):
+    version: str
+    date: str
+    items: list          # list[specdoc.HistoryItem]
+    changed: tuple       # `바뀐 ID` 칸의 부호 붙은 토큰
+
+
+@dataclass
+class DocInfo:
+    history: list | None = None       # list[HistoryRow]. 문서를 못 읽었거나 섹션이 없으면 None
+    open_items: list | None = None    # list[str]
+    error: str | None = None          # 문서를 못 읽은 이유
+
+
+@dataclass
+class ScreenInput:
+    app: str
+    screen_id: str
+    screen_name: str
+    version: tuple
+    model_rel: str
+    doc_rel: str | None
+    schema_version: str
+    norm: Normalized
+    states: list                      # 모델 순서의 상태 dict
+    doc: DocInfo = field(default_factory=DocInfo)
+
+
+@dataclass
+class Collected:
+    inputs: list = field(default_factory=list)
+    issues: list = field(default_factory=list)     # 모델 규칙(SS-09·SS-10·SS-22)의 Issue
+    failed: list = field(default_factory=list)     # 검증 오류로 그리지 않은 모델 rel
+    warnings: list = field(default_factory=list)   # (경로, 메시지)
+
+
+def collect(ctx, screen_ids):
+    """화면 폴더의 모델을 (앱, 화면ID, 버전) 순으로 모은다. screen_ids가 None이 아니면 그 화면만."""
+    by_path = {}
+    for issue in [*ss_model.check(ctx), *ss_refs.check(ctx)]:
+        if issue.rule in MODEL_RULES:
+            by_path.setdefault(issue.path, []).append(issue)
+    out = Collected()
+    folders = sorted(screens.scan(ctx), key=lambda sf: (sf.app, sf.screen_id))
+    for sf in folders:
+        if screen_ids is not None and sf.screen_id not in screen_ids:
+            continue
+        for v in sf.sorted_versions():
+            rel = sf.versions[v].get("model")
+            if rel is not None:
+                _one(ctx, sf, v, rel, by_path.get(rel, []), out)
+    out.issues.sort(key=sort_key)
+    return out
+
+
+def _one(ctx, sf, v, rel, issues, out):
+    out.issues.extend(issues)
+    model, err = ss_model.load_model(ctx, rel)
+    if model is None or err is not None or any(i.level == compat.ERROR for i in issues):
+        out.failed.append(rel)
+        return
+    norm = normalize(model)
+    doc_rel = sf.versions[v].get("md")
+    doc = DocInfo()
+    if doc_rel is None:
+        reason = MISSING_DOC
+        doc_path = rel[:-len(MODEL_SUFFIX)] + ".md" if rel.endswith(MODEL_SUFFIX) else rel
+    else:
+        doc_path = doc_rel
+        doc, reason = _doc_info(ctx, doc_rel)
+    if reason is not None:
+        out.warnings.append((doc_path, DOC_WARNING + reason))
+        doc = DocInfo(error=reason)
+    out.inputs.append(ScreenInput(
+        app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, version=v, model_rel=rel,
+        doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
+        states=list(norm.states.values()), doc=doc))
+
+
+def _doc_info(ctx, rel):
+    """(DocInfo, 이유 | None). 이유가 있으면 DocInfo는 쓰지 않는다."""
+    doc, err = specdoc.load_doc(ctx, rel)
+    if doc is None:
+        return DocInfo(), err
+    rows, err = specdoc.history_table(doc)
+    if err is not None:
+        return DocInfo(), err
+    history = None if rows is None else [
+        HistoryRow(version, date, specdoc.history_items(content, changed), specdoc._tokens(changed))
+        for version, date, content, changed in rows]
+    return DocInfo(history=history, open_items=specdoc.open_items(doc)), None
