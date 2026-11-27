@@ -55,7 +55,8 @@ def _generated(ctx, s):
             yield Issue("WK-09", msg[0], rel, msg[1])
     retired = {unicodedata.normalize("NFC", r) for r in wikigen.retired()}
     for rel in sorted(man.files):
-        if rel in generated or rel in retired or manifest.written_by_newer(man.files[rel], version):
+        entry = man.files[rel]
+        if rel in generated or rel in retired or manifest.is_tombstone(entry) or manifest.written_by_newer(entry, version):
             continue
         # 더 새 플러그인의 것이 아닌데 현재 플러그인이 모르는 항목이다. 판정은 바꾸지 않고 알리기만 한다
         yield Issue("WK-09", compat.WARNING, rel,
@@ -67,6 +68,7 @@ def _judge(ctx, rel, data, entry, version, fp):
     """(수준, 메시지) 또는 None. 설계 5.3 "WK-09 상세" 표의 첫 행."""
     if manifest.written_by_newer(entry, version):
         return compat.WARNING, manifest.UNREADABLE_VERSION if manifest.version_unreadable(entry) else NEED_UPDATE
+    entry = manifest.live(entry)
     path = ctx.root / rel
     if not os.path.lexists(path):
         return compat.WARNING, f"생성 파일이 없다. {NEED_SYNC}"
@@ -109,7 +111,9 @@ def _private(ctx):
         yield Issue("WK-10", compat.ERROR, rel,
                     f"wiki.private_pages나 wiki.mask_names가 켜져 있는데 git이 이 폴더의 파일(예: {probe})을 무시하지 않는다. "
                     f".gitignore에 `{rel}` 줄을 더한다(`screen-spec sync`)")
-    others = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--others", "--exclude-standard", "--", rel)
+    # --exclude-standard는 전역 excludesFile과 .git/info/exclude도 읽는다. 저장소 .gitignore만 본다(is_ignored와 같은 기준)
+    others = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--others",
+                     "--exclude-per-directory=.gitignore", "--", rel)
     if others.returncode == 0:
         for name in sorted(n for n in others.stdout.split("\0") if n):
             yield Issue("WK-10", compat.ERROR, name,

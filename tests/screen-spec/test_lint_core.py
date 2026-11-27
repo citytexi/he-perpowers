@@ -24,6 +24,19 @@ class LintCoreTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_in_process_matches_cli(self):
+        # 사례 대부분은 속도 때문에 같은 프로세스에서 lint를 돌린다(#16). 출력과 종료 코드가 CLI와 같아야 한다
+        edits = lintcase.with_settings(private_pages=True)
+        edits[".gitignore"] = (lintcase.EXAMPLE / ".gitignore").read_text(encoding="utf-8")
+        edits["wiki/concepts/깨짐.md"] = "# 깨짐\n\n[[없는-페이지]] kim@example.com\n"
+        for case_edits in ({}, edits):
+            with self.subTest(edits=sorted(case_edits)):
+                root, sha = lintcase.make_repo(tempfile.mkdtemp(dir=self.dir), case_edits)
+                for notes in (False, True):
+                    cli = lintcase._lint_cli(root, sha, lintcase._ENV, notes)
+                    self.assertEqual(lintcase._lint_in_process(root, sha, notes), cli)
+                    self.assertTrue(cli[1])
+
     def test_issue_format_and_sort(self):
         issues = [Issue("SS-03", compat.ERROR, "b", "m"), Issue("SS-01", compat.WARNING, "b", "m"),
                   Issue("SS-09", compat.ERROR, "a", "m")]

@@ -390,7 +390,64 @@ class SyncTest(unittest.TestCase):
             out, _ = self.sync()
         self.assertEqual(kinds(out), Counter({("삭제", OLD): 1}))
         self.assertFalse((self.root / OLD).exists())
-        self.assertNotIn(OLD, self.man().files)
+        # 항목은 지우지 않고 묘비로 남긴다(#16)
+        self.assertEqual(self.man().files[OLD], {"plugin_version": compat.plugin_version(), "retired": True})
+        # 두 번째 실행은 아무것도 바꾸지 않는다
+        before = snapshot(self.root)
+        with mock.patch.object(wikigen, "retired", return_value=[OLD]):
+            self.assertEqual(self.sync(), ([], []))
+        self.assertNoWrites(before)
+
+    def test_retired_missing_becomes_tombstone(self):
+        self.retire_setup("old\n")
+        (self.root / OLD).unlink()
+        with mock.patch.object(wikigen, "retired", return_value=[OLD]):
+            out, _ = self.sync()
+        self.assertEqual(kinds(out), Counter({("삭제", OLD): 1}))
+        self.assertEqual(self.man().files[OLD], {"plugin_version": compat.plugin_version(), "retired": True})
+
+    def test_tombstone_blocks_older_plugin(self):
+        # 더 새 플러그인이 은퇴시킨 파일을 그 파일을 아직 만드는 옛 플러그인이 되살리지 않는다
+        self.sync()
+        (self.root / SOURCE).unlink()
+        m = self.man()
+        m.files[SOURCE] = {"plugin_version": "0.9.0", "retired": True}
+        self.save_man(m)
+        out, _ = self.sync()
+        self.assertEqual(kinds(out), Counter({("오류", SOURCE): 1}))
+        self.assertFalse((self.root / SOURCE).exists())
+        self.assertEqual(self.man().files[SOURCE], {"plugin_version": "0.9.0", "retired": True})
+
+    def test_tombstone_revived(self):
+        # 은퇴했던 경로를 플러그인이 다시 만들면 묘비 표시를 뗀 보통 항목이 된다
+        self.sync()
+        want = self.man().files[SOURCE]
+        (self.root / SOURCE).unlink()
+        m = self.man()
+        m.files[SOURCE] = {"plugin_version": compat.plugin_version(), "retired": True}
+        self.save_man(m)
+        out, _ = self.sync()
+        self.assertEqual(kinds(out), Counter({("생성", SOURCE): 1}))
+        self.assertEqual(self.man().files[SOURCE], want)
+
+    def test_tombstone_path_with_user_file(self):
+        # 묘비 경로에 있는 파일은 플러그인이 쓴 기록이 없으므로 행 3(내용이 같으면 등록)과 행 6(다르면 사용자 파일)을 따른다
+        self.sync()
+        want = self.man().files[SOURCE]
+        generated = self.read(SOURCE)
+        m = self.man()
+        m.files[SOURCE] = {"plugin_version": compat.plugin_version(), "retired": True}
+        self.save_man(m)
+        self.write(SOURCE, "사용자 파일\n")
+        for force in (False, True):
+            with self.subTest(force=force):
+                out, _ = self.sync(force=force)
+                self.assertEqual(kinds(out), Counter({("오류", SOURCE): 1}))
+                self.assertEqual(self.read(SOURCE), "사용자 파일\n".encode())
+        (self.root / SOURCE).write_bytes(generated)
+        out, _ = self.sync()
+        self.assertEqual(kinds(out), Counter({("등록", SOURCE): 1}))
+        self.assertEqual(self.man().files[SOURCE], want)
 
     def test_retired_edited_kept(self):
         self.retire_setup("old 고침\n")

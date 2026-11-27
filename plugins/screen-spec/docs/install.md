@@ -93,7 +93,7 @@ WK 규칙은 `wiki/` 아래 검사 대상 `.md`(위키 페이지)를 다섯 가�
 
 | 분류 | 페이지 | 받는 검사 |
 |---|---|---|
-| 생성 페이지 | `wiki/CLAUDE.md`, `wiki/conventions.md`, 그리고 더 새 플러그인이 목록 파일에 적은 `wiki/templates/` 밖 경로(목록의 `manifest_version`이 더 새것이거나, 항목의 `plugin_version`이 더 새것이거나 읽을 수 없음) | WK-01, WK-09 |
+| 생성 페이지 | `wiki/CLAUDE.md`, `wiki/conventions.md`, 그리고 더 새 플러그인이 목록 파일에 적은 `wiki/templates/` 밖 경로(목록의 `manifest_version`이 더 새것이거나, 항목의 `plugin_version`이 더 새것이거나 읽을 수 없음. 묘비 항목은 빼고 일반 페이지로 검사한다) | WK-01, WK-09 |
 | 템플릿 | `wiki/templates/`, `wiki/templates.local/` 아래 | WK-01 |
 | 콘텐츠 페이지 | `wiki/sources/`, `wiki/concepts/`, `wiki/entities/` 아래, `wiki/overview.md`, `wiki/synthesis/open-questions.md` | WK-03·WK-04가 오류다 |
 | 보고서 | `wiki/synthesis/lint-*.md` | WK-01, WK-02, WK-11, WK-04 `참고`. 링크(WK-03)와 고아(WK-05)는 보지 않고, 인바운드로 세지 않는다 |
@@ -109,9 +109,9 @@ WK 규칙은 `wiki/` 아래 검사 대상 `.md`(위키 페이지)를 다섯 가�
 | WK-05 | 고아: 인바운드 링크가 없는 `sources/`·`concepts/`·`entities/`·`synthesis/` 페이지(open-questions, 보고서 제외). 인바운드가 하나면 `참고`(약연결) | 오류/참고 |
 | WK-06 | raw↔sources: `raw/`(하위 폴더 포함, `raw/assets/` 제외)의 `.md`마다 같은 stem의 `wiki/sources/` 페이지가 있고, 그 반대도 있다. sources 페이지는 `wiki/sources/` 바로 아래에 둔다. 하위 폴더 안 페이지는 짝짓지 않고 오류로 알린다. sources 페이지의 `sources:`는 `raw/` 안 파일명(경로 없이, `.md`나 `.screen.yaml`) 목록이고 자기 원본 파일명을 포함한다 | 오류 |
 | WK-07 | 출처 추적: `concepts/`·`entities/` 본문이 링크한 sources 페이지가 프론트매터 `sources:`에 있다 | 오류 |
-| WK-08 | 판본 상태: `status`·`superseded_by`·`supersedes`·`scope`, 체인이 `current`에서 끝남, 짝 맞춤, `wiki/index.md` 표기. 화면 기획 판본은 `current`·`superseded`만, `current`가 가장 큰 버전. index 줄은 코드 펜스·HTML 주석·인라인 코드 밖의 줄만 센다. sources 페이지가 있는데 `wiki/index.md`를 읽지 못하면 오류 한 줄 | 오류/경고 |
+| WK-08 | 판본 상태: `status`·`superseded_by`·`supersedes`·`scope`, 체인이 `current`에서 끝남, 짝 맞춤, `wiki/index.md` 표기. 화면 기획 판본은 `current`·`superseded`만, `current`가 가장 큰 버전. index 줄은 코드 펜스(인용 안 펜스 포함)·들여쓴 코드 블록·HTML 주석·인라인 코드 밖의 줄만 센다. sources 페이지가 있는데 `wiki/index.md`를 읽지 못하면 오류 한 줄 | 오류/경고 |
 | WK-09 | 생성 파일 상태. 아래 [WK-09](#wk-09) | 경고/오류 |
-| WK-10 | `wiki.private_pages`나 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 git에서 무시되지 않는다. 폴더 안 대표 이름(`x`, `x.md`, `x.yaml`, `d/x.md`)이 모두 무시되어야 무시되는 것으로 보고, 아니면 무시되지 않는 이름을 메시지에 적는다. 그 폴더 안에 추적되는 파일이나 무시되지 않는 추적 전 파일이 있으면 파일마다 오류. git 저장소가 아니면 경고 하나로 생략한다 | 오류 |
+| WK-10 | `wiki.private_pages`나 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 저장소 `.gitignore`(하위 폴더의 `.gitignore` 포함)로 무시되지 않는다. 사용자 전역 `core.excludesFile`과 `.git/info/exclude`는 사람마다 달라 세지 않는다. 폴더 안 대표 이름(`x`, `x.md`, `x.yaml`, `d/x.md`)이 모두 무시되어야 무시되는 것으로 보고, 아니면 무시되지 않는 이름을 메시지에 적는다. 그 폴더 안에 추적되는 파일이나 무시되지 않는 추적 전 파일이 있으면 파일마다 오류. git 저장소가 아니면 경고 하나로 생략한다 | 오류 |
 | WK-11 | stem 고유성: `raw/` 안 `.md` stem이 겹치거나, 위키 페이지 stem이 겹친다(템플릿 제외) | 오류 |
 | WK-12 | 설정에 없앤 키 `wiki.privacy_policy`가 남아 있다 | 경고 |
 | WK-14 | 설정 `wiki.*` 값의 형식이 틀렸다(`impl_paths`가 문자열 목록이 아님, `impl_paths` 값이 저장소 안 폴더 경로로 정규화되지 않음(빈 값, 앞뒤 공백, `.`·`..` 조각, 제어 문자·서로게이트·줄 구분 문자(U+2028·U+2029)·U+FFFE·U+FFFF), `private_pages`·`mask_names`가 불리언이 아님) | 오류 |
@@ -149,7 +149,7 @@ WK 규칙은 `wiki/` 아래 검사 대상 `.md`(위키 페이지)를 다섯 가�
 | 7 | 내용이 현재 플러그인으로 만든 내용과 다르다(그 밖. `config_sha256`이 없는 옛 항목 포함) | 경고 | `screen-spec sync` |
 | 따로 | 목록 항목인데 현재 플러그인의 생성 파일도 은퇴 파일도 아니고, 더 새 플러그인이 쓴 것도 아니다(그 경로에 낸다) | 경고 | 손으로 더한 항목이면 목록 파일을 git에서 되살리거나 지운 뒤 `screen-spec sync`. 그 경로는 일반 페이지로 검사한다 |
 
-목록 파일을 읽을 수 없거나(YAML·형식 오류, 앵커·별칭, 1 MiB 초과) 일반 파일이 아니면(심볼릭 링크 포함) 파일마다 판정하지 않고 목록 파일에 WK-09 오류 한 줄만 낸다. 목록의 `manifest_version`이 실행 중인 플러그인보다 새것이면 형식을 보기 전에 경고 한 줄만 낸다. 더 새 형식은 이 플러그인이 모르기 때문이다. 목록에만 있고 현재 플러그인이 모르는 항목은 더 새 플러그인이 쓴 것(`plugin_version`이 더 새것이거나 읽을 수 없음)이면 판정하지 않고, 아니면 위 "따로" 경고만 낸다.
+목록 파일을 읽을 수 없거나(YAML·형식 오류, 앵커·별칭, 1 MiB 초과) 일반 파일이 아니면(심볼릭 링크 포함) 파일마다 판정하지 않고 목록 파일에 WK-09 오류 한 줄만 낸다. 목록의 `manifest_version`이 실행 중인 플러그인보다 새것이면 형식을 보기 전에 경고 한 줄만 낸다. 더 새 형식은 이 플러그인이 모르기 때문이다. 목록에만 있고 현재 플러그인이 모르는 항목은 더 새 플러그인이 쓴 것(`plugin_version`이 더 새것이거나 읽을 수 없음)이면 판정하지 않고, 아니면 위 "따로" 경고만 낸다. 묘비 항목(`retired: true`)은 은퇴 기록이므로 경고하지 않고, 생성 파일 경로의 묘비는 목록에 없는 것으로 판정한다.
 
 설정 변경은 그 저장소 스스로의 변경이라 오류다. 플러그인 업데이트로 생기는 차이는 경고다. 업데이트만으로 대상 저장소의 lint가 실패하지 않게 하기 위해서다.
 
@@ -283,7 +283,7 @@ screen-spec sync [--root <경로>] [--dry-run] [--force]
 - 판정은 `git status`가 아니라 HEAD의 내용과 직접 비교한다. `assume-unchanged`·`skip-worktree` 표시나 낡은 fsmonitor 때문에 status에 변경이 보이지 않아도 거부된다.
 - 목록 파일의 해시는 CRLF를 LF로 바꾼 뒤 계산한다. Windows `core.autocrlf` 체크아웃은 사람이 고친 것으로 보지 않는다.
 - 목록 항목의 `plugin_version`은 그 파일 내용을 실제로 다시 쓰거나 목록에 새로 등록할 때만 바뀐다.
-- 은퇴: 플러그인이 생성 파일을 없애거나 이름을 바꾸면 `templates/retired.yaml`에 적는다. sync는 목록에 있고 해시가 맞는 은퇴 파일만 지우고 목록에서 뺀다(`삭제`). 사람이 고친 은퇴 파일은 남기고 `알림`을 낸다.
+- 은퇴: 플러그인이 생성 파일을 없애거나 이름을 바꾸면 `templates/retired.yaml`에 적는다. sync는 목록에 있고 해시가 맞는 은퇴 파일만 지운다(`삭제`). 목록 항목은 지우지 않고 묘비 항목 `{"plugin_version": …, "retired": true}`로 남긴다. 그래야 그 파일을 아직 만드는 옛 플러그인을 쓰는 팀원의 sync가 파일을 되살리지 않고 "플러그인 업데이트 필요"로 멈춘다. 사람이 고친 은퇴 파일은 남기고 `알림`을 낸다.
 - 현재 플러그인이 모르는 목록 항목은 더 새 플러그인이 만든 것으로 보고 그대로 둔다.
 - 대상 저장소 밖을 가리키는 심볼릭 링크로는 쓰지 않는다. 생성 파일 경로 자체가 심볼릭 링크이거나 상위 폴더가 심볼릭 링크이면(저장소 안을 가리켜도) 그 파일을 쓰지 않고 `오류`를 낸다. 목록 파일이면 아무것도 쓰지 않는다.
 - 생성 파일은 손으로 고치지 않는다. 프로젝트 전용 계약은 `wiki/conventions.local.md`에, 프로젝트 전용 템플릿은 `wiki/templates.local/<같은 이름>`에 둔다. 스킬은 `templates.local/`에 같은 이름이 있으면 그것을 쓴다.
@@ -333,6 +333,7 @@ screen-spec sync
 - 이런 저장소는 이 업데이트 뒤 `screen-spec init`을 한 번 실행한다. 기존 설정은 바꾸지 않고(`--app`·`--prefixes`는 기존 설정을 따른다), 없는 소유 파일(`wiki/index.md`, `wiki/overview.md`, `wiki/log.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격)과 생성 파일, 목록 파일을 만든다. sync는 소유 파일을 만들지 않는다.
 - 새 버전이 소유 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
 - 플러그인 버전은 `plugins/screen-spec/.claude-plugin/plugin.json`의 `version` 한 곳에만 둔다(마켓플레이스 항목에는 두지 않는다). 이 값이 바뀌어야 설치된 사람에게 업데이트가 간다. 플러그인을 바꾼 릴리스에서는 반드시 올린다.
+- 마켓플레이스는 `develop`을 배포한다. 그래서 생성 원본(`docs/wiki-conventions.md`, `templates/wiki-claude.md`, `templates/wiki/*.md`, `templates/retired.yaml`, `scripts/screen_spec/wikigen.py`)을 바꾸는 `develop` 머지마다 패치 버전 이상을 올린다. 같은 버전 표기로 다른 내용을 받은 팀원끼리는 sync가 서로의 생성 파일을 되돌리고, 목록 항목의 `plugin_version` 비교(sync 행 1)가 막지 못하기 때문이다. `tests/screen-spec/test_generated_version.py`가 생성 원본 해시를 `tests/screen-spec/generated-versions.txt`의 마지막 줄과 비교해 강제한다.
 - 설정 키를 바꾸는 릴리스는 플러그인 마이너 버전(`plugin.json`의 `version`)을 올린다. `claude plugin update`는 같은 버전 문자열이면 캐시를 새로 받지 않기 때문이다.
 
 ### 릴리스 노트
@@ -425,4 +426,4 @@ claude --plugin-dir plugins/screen-spec   # 설치 없이 작업 중인 플러�
 
 `plugins/screen-spec/scripts/_vendor/`의 PyYAML을 바꾸면 `SHA256SUMS`도 고친다(`VENDOR.md`).
 
-생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").
+생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 그리고 `plugin.json`의 `version`을 올리고 `tests/screen-spec/generated-versions.txt` 끝에 `<새 버전> <해시>` 줄을 더한다(해시는 테스트 실패 메시지에 나온다). 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").

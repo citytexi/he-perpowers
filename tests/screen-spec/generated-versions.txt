@@ -1,0 +1,5 @@
+# 플러그인 버전과 그 버전의 생성 원본 해시. test_generated_version.py가 읽는다.
+# 생성 원본(위키 생성 파일 템플릿, wiki-conventions.md, retired.yaml, wikigen.py)을 바꾸면
+# plugins/screen-spec/.claude-plugin/plugin.json의 version을 올리고 끝에 한 줄을 더한다. 지난 줄은 고치지 않는다.
+# 0.1.0은 develop에서 생성 원본이 여러 번 바뀐 채로 쓰여 하나의 해시로 적을 수 없어 적지 않는다.
+0.1.1 52ba80a383719758b1795079844b24d528813e9f022445accbb7674687ff56e3

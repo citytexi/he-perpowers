@@ -50,7 +50,9 @@ def manifest_paths(ctx):
         if man.newer:
             return frozenset(man.files)
         version = compat.plugin_version()
-        return frozenset(k for k, e in man.files.items() if manifest.written_by_newer(e, version))
+        # 묘비 항목은 더 새 플러그인이 그 파일을 은퇴시킨 기록이다. 그 경로의 파일은 일반 페이지로 검사한다
+        return frozenset(k for k, e in man.files.items()
+                         if manifest.written_by_newer(e, version) and not manifest.is_tombstone(e))
     return ctx.memo("wk.manifest", "paths", compute)
 
 
@@ -193,18 +195,113 @@ def _strip_line(line, in_comment):
     return "".join(chars), in_comment
 
 
+_QUOTE = re.compile(r" {0,3}>[ \t]?")
+_LIST_ITEM = re.compile(r" {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)")
+_HEADING_LINE = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
+
+
+def _indent(line):
+    """앞 공백 칸 수. 탭은 다음 4의 배수 칸까지로 센다."""
+    n = 0
+    for ch in line:
+        if ch == " ":
+            n += 1
+        elif ch == "\t":
+            n += 4 - n % 4
+        else:
+            break
+    return n
+
+
+def _unquote(line):
+    """인용 표시(`>`)를 모두 뗀 나머지. 인용 줄이 아니면 None."""
+    m = _QUOTE.match(line)
+    if not m:
+        return None
+    while m:
+        line = line[m.end():]
+        m = _QUOTE.match(line)
+    return line
+
+
+class _IndentedCode:
+    """들여쓴 코드 블록 상태(CommonMark). 빈 줄 뒤에 4칸 이상 들여쓴 줄부터 시작한다.
+
+    목록 안에서는 4칸 들여쓰기가 하위 항목이나 이어지는 내용이라 코드로 보지 않는다. 목록인지 모르면 코드가 아닌 쪽으로
+    본다. 코드로 잘못 보면 실제 링크를 놓치고, 코드가 아닌 쪽으로 잘못 보면 이전 동작(링크로 셈)과 같기 때문이다.
+    """
+
+    def __init__(self):
+        self.prev_blank = True   # 문서 시작은 빈 줄 뒤와 같다
+        self.in_code = False
+        self.in_list = False
+
+    def step(self, line):
+        """이 줄이 들여쓴 코드 블록 안이면 True."""
+        if not line.strip():
+            self.prev_blank = True
+            return False
+        indented = _indent(line) >= 4
+        if indented and not self.in_list and (self.in_code or self.prev_blank):
+            self.in_code, self.prev_blank = True, False
+            return True
+        self.in_code = False
+        if not indented:
+            if _LIST_ITEM.match(line):
+                self.in_list = True
+            elif self.prev_blank or _HEADING_LINE.match(line):
+                self.in_list = False
+        self.prev_blank = False
+        return False
+
+    def other_block(self):
+        """펜스·주석처럼 이 상태가 보지 않는 줄. 그 뒤 줄은 빈 줄 뒤가 아니다."""
+        self.in_code, self.prev_blank = False, False
+
+
+def _front_end(lines):
+    """프론트매터가 있으면 닫는 `---` 줄의 위치, 없으면 -1. 프론트매터 안에는 들여쓴 코드와 인용 펜스가 없다."""
+    if not lines or lines[0].rstrip("\r") != "---":
+        return -1
+    for i in range(1, len(lines)):
+        if lines[i].rstrip("\r") in ("---", "..."):
+            return i
+    return -1
+
+
 def visible_lines(text):
-    """HTML 주석, 코드 펜스, 인라인 코드를 지운 줄들. 줄 수와 순서는 원문과 같다.
+    """HTML 주석, 코드 펜스, 들여쓴 코드 블록, 인라인 코드를 지운 줄들. 줄 수와 순서는 원문과 같다.
 
     한 줄씩 본다. 주석 밖에서는 코드 펜스를 먼저 본다(펜스 안의 `<!--`는 주석이 아니다). 주석 안에서는 펜스를 보지 않는다.
+    인용(`> `) 안의 펜스는 인용 표시를 뗀 나머지로 따로 본다. 인용이 끝나면 그 펜스도 닫힌다.
     """
-    out, fence, in_comment = [], specdoc._Fence(), False
-    for line in text.split("\n"):
+    out, fence, quote_fence, indented, in_comment = [], specdoc._Fence(), specdoc._Fence(), _IndentedCode(), False
+    lines = text.split("\n")
+    front_end = _front_end(lines)
+    for i, line in enumerate(lines):
         if line.endswith("\r"):
             line = line[:-1]
-        if not in_comment and fence.step(line):
-            out.append("")
+        if i <= front_end:
+            line, in_comment = _strip_line(line, in_comment)
+            out.append(line)
             continue
+        if not in_comment:
+            if fence.step(line):
+                indented.other_block()
+                out.append("")
+                continue
+            inner = _unquote(line)
+            if inner is None:
+                quote_fence = specdoc._Fence()
+            elif quote_fence.step(inner):
+                indented.other_block()
+                out.append("")
+                continue
+            if indented.step(line):
+                out.append("")
+                continue
+        else:
+            indented.other_block()
         line, in_comment = _strip_line(line, in_comment)
         out.append(line)
     return out
@@ -343,7 +440,7 @@ _IDENTIFIER = (r"(?:[A-Za-z][a-z]*(?:[_-](?:[a-z]+[0-9]{0,3}|[0-9]{1,3}))+"
                r"|[A-Z]+(?:_(?:[A-Z]+[0-9]{0,3}|[0-9]{1,3}))+)(?![A-Za-z0-9_\-])")
 SENSITIVE = {
     "이메일": re.compile(
-        r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
+        r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
         r"\.(?!(?i:png|jpe?g|gif|svg|webp|pdf|md|ya?ml)(?![A-Za-z0-9-]))[A-Za-z]{2,}"
         r"(?![A-Za-z0-9-]|\.[A-Za-z0-9-])"),
     "휴대전화 번호": re.compile(

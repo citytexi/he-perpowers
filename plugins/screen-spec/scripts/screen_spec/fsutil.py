@@ -6,7 +6,7 @@ import os
 import stat
 import subprocess
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .gitenv import git_env
 
@@ -74,16 +74,39 @@ def read_regular(path, limit):
     return data
 
 
+def repo_gitignore(source):
+    """check-ignore -v가 알려 준 규칙 출처가 저장소에 커밋되는 .gitignore인가.
+
+    저장소 안 .gitignore는 저장소 기준 상대경로로 나온다. 사용자 전역 core.excludesFile은 절대경로,
+    .git/info/exclude는 `.git/` 아래 경로로 나온다. 이 둘은 사람마다 달라 팀원 컴퓨터에서는 무시되지 않을 수 있다.
+    """
+    path = PurePosixPath(source)
+    return (bool(source) and not path.is_absolute() and path.name == GITIGNORE
+            and path.parts[0] != ".git")
+
+
 def is_ignored(root, rel_probe):
-    """rel_probe가 .gitignore 규칙으로 무시되는가. git이 없거나 판정에 실패하면 None."""
+    """rel_probe가 저장소 .gitignore 규칙으로 무시되는가. git이 없거나 판정에 실패하면 None.
+
+    전역 excludesFile이나 .git/info/exclude로만 무시되는 경로는 무시되지 않는 것으로 본다.
+    그래야 같은 저장소의 판정이 모든 팀원 컴퓨터에서 같다.
+    """
     try:
-        out = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", "--no-index", rel_probe],
-                             capture_output=True, text=True, check=False, timeout=15, env=git_env())
+        out = subprocess.run(["git", "-C", str(root), "check-ignore", "-v", "-z", "--stdin", "--no-index"],
+                             input=rel_probe + "\0", capture_output=True, text=True, check=False,
+                             timeout=15, env=git_env())
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if out.returncode in (0, 1):
-        return out.returncode == 0
-    return None
+    if out.returncode == 1:
+        return False
+    if out.returncode != 0:
+        return None
+    fields = out.stdout.split("\0")
+    if len(fields) < 4:
+        return None
+    source, _, pattern = fields[0], fields[1], fields[2]
+    # -v는 마지막에 맞은 규칙을 보여 준다. 부정 규칙(!)이 이겼으면 무시되지 않는다
+    return repo_gitignore(source) and not pattern.startswith("!")
 
 
 def _read(root):

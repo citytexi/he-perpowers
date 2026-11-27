@@ -1,7 +1,7 @@
 """SS-00~SS-08: 설정, 폴더·파일 배치, 화면 ID 등록부 (storage-rules §1~§3, §5)."""
 from collections import defaultdict
 
-from .. import compat
+from .. import compat, fsutil
 from ..compat import ERROR, WARNING
 from . import screens
 from .core import REGISTRY_FILE, Issue, guarded, non_nfc
@@ -67,8 +67,8 @@ def _config(ctx):
     build = ctx.config.get("build")
     commit = build.get("commit") if isinstance(build, dict) else None
     if commit is not True and ctx.is_git:
-        res = ctx.git("check-ignore", "-q", "--no-index", "build/screens/x")
-        if res.returncode == 1:
+        # 저장소 .gitignore만 본다. 전역 설정으로만 무시되면 팀원 컴퓨터에서는 커밋된다
+        if fsutil.is_ignored(ctx.root, "build/screens/x") is False:
             yield _issue("SS-00", WARNING, CFG, "build.commit이 true가 아닌데(없으면 false) build/screens/가 .gitignore에 없다")
 
 

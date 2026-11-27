@@ -212,7 +212,7 @@ def _plan_generated(root, p, settings):
                 # sync도 링크를 따라가 쓰지 않으므로 sync만 안내하면 다시 거부된다
                 p.lines.append(f"알림\t{rel}\t심볼릭 링크라 init과 sync가 쓰지 않는다. 링크를 지우거나 일반 파일로 바꾼 뒤 "
                                "실행한다: screen-spec sync")
-            elif entry is None:
+            elif manifest.live(entry) is None:
                 p.lines.append(f"알림\t{rel}\t이미 있지만 목록 파일에 없다. screen-spec sync를 실행한다"
                                "(내용이 생성 결과와 같으면 등록하고, 다르면 옮길 방법을 알린다)")
             continue
