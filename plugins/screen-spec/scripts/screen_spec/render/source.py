@@ -9,7 +9,7 @@ from ..lint.core import sort_key
 from ..model import readiness
 from ..model.normal import Normalized, normalize
 
-MODEL_RULES = ("SS-09", "SS-10", "SS-22")
+MODEL_RULES = ss_model.MODEL_RULES   # 이 규칙의 오류가 있는 모델은 그리지 않는다(DS도 같은 목록으로 건너뛴다)
 MODEL_SUFFIX = ".screen.yaml"
 DOC_WARNING = "기획 문서를 읽을 수 없어 이력과 미확정 사항을 비우고 그렸다: "
 MISSING_DOC = "파일이 없다"

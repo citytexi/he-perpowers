@@ -21,6 +21,8 @@ LISTS = ("entry", "next", "elements", "states")
 # 새 형식 버전을 더할 때는 스키마 문서를 동봉하고 여기에 더한다.
 SCHEMA_CHECKED = ("0.2",)
 SHARED = "앵커·별칭으로 같은 노드를 여러 번 쓰지 않는다"
+# 이 규칙에 `오류`가 있는 모델은 구조나 참조가 깨진 것으로 본다. render는 그리지 않고 DS는 검사하지 않는다(같은 목록을 쓴다).
+MODEL_RULES = ("SS-09", "SS-10", "SS-22")
 
 
 def load_model(ctx, rel):
@@ -49,11 +51,6 @@ def shared_node(ctx, rel, model):
 def structure_ok(ctx, rel, model):
     """스키마로 구조를 검사하는 모델이고, 겹친 노드도 스키마 오류도 없는가. SS-22는 이때만 참조를 따진다."""
     return schema_checked(model) and shared_node(ctx, rel, model) is None and not schema_errors(ctx, rel, model)
-
-
-def legacy_structure_ok(rel, model):
-    """0.1 모델의 필수 목록과 항목 필드가 모두 맞는가(_structure가 한 줄도 내지 않는가)."""
-    return not any(_structure(rel, model))
 
 
 def schema_errors(ctx, rel, model):

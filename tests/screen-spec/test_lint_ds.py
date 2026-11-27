@@ -175,6 +175,21 @@ class LintDsTest(unittest.TestCase):
         edits = dict([lintcase.replace(V001, LOGO_IMAGE, LOGO_CUSTOM)])
         self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
 
+    def test_ref_error_model_skipped(self):
+        # 가장 큰 버전의 0.2 모델에 SS-22 오류(없는 요소를 가리키는 by)가 있으면 render처럼 DS를 내지 않는다
+        _, got = self.run_edits(self.m2("        by: retry-button\n", "        by: ghost-button\n", 2), notes=True)
+        self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
+        self.assertGreaterEqual(only(got, "SS-22")["SS-22", "오류", M2], 1)
+        self.assertEqual(only(got, "SS-09"), Counter())
+
+    def test_duplicate_id_model_skipped(self):
+        # 가장 큰 버전의 0.2 모델에 SS-10 오류(같은 ID)가 있으면 render처럼 DS를 내지 않는다
+        dup = "  - id: extra\n    type: text\n  - id: extra\n    type: text\n"
+        _, got = self.run_edits(self.m2("\nstates:\n", "\n" + dup + "states:\n"), notes=True)
+        self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
+        self.assertGreaterEqual(only(got, "SS-10")["SS-10", "오류", M2], 1)
+        self.assertEqual(only(got, "SS-09"), Counter())
+
     def test_unknown_schema_version_skipped(self):
         _, got = self.run_edits(self.m2('schema_version: "0.2"', 'schema_version: "0.9"'), notes=True)
         self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
