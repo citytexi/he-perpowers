@@ -1,0 +1,14 @@
+/* screen-spec 뷰어 스타일 뼈대. 외부 참조 없이 인라인된다. 상호작용 스타일은 다음 작업에서 채운다. */
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.ss-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #ccc; }
+.ss-main { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
+.ss-main > * { overflow: auto; }
+.ss-wire[hidden], .ss-tabpanel[hidden] { display: none; }
+.ss-el.is-hidden { display: none; }
+.ss-el.is-unspecified { outline: 1px dashed #888; }
+.ss-box { display: flex; flex-direction: column; gap: 4px; }
+.ss-box.direction-horizontal { flex-direction: row; }
+.ss-placeholder, .ss-field, .ss-btn { display: inline-block; background: #e6e6e6; padding: 4px 8px; }
+.ss-frame { width: 360px; margin: 12px auto; border: 1px solid #999; min-height: 640px; }
+body.device-small .ss-frame { width: 320px; }
+body.device-tablet .ss-frame { width: 768px; }

@@ -1,0 +1,244 @@
+"""html-viewer 백엔드: 화면 모델 버전 하나를 단일 HTML 파일로, 화면 목록을 index.html로 그린다.
+
+와이어프레임·상태 탭·레이어·상태 전이도는 여기서(Python이) 그린다. JS는 패널 데이터(#ss-data)를 읽어 상호작용만 맡는다.
+패널 자리는 panels.PANELS를 자리별로 돌며 만든다. 마크업이 필요한 패널은 PANEL_BODIES에 이름으로 더하고,
+없는 패널은 빈 몸통(data-panel-body)만 둔다.
+"""
+import json
+from typing import NamedTuple
+from urllib.parse import quote
+
+from ..model.schema import PLUGIN_ROOT
+from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, panels
+from .elements import esc
+
+ASSET_DIR = PLUGIN_ROOT / "renderer" / "assets"
+
+# 속성 패널이 보여 줄 기획 속성 키의 한국어 라벨(설계 5.4). 속성 패널 몸통의 data-labels로 JS에 넘긴다.
+PROP_LABELS = {
+    "text": "문구", "label": "라벨", "placeholder": "안내 문구", "max_length": "길이 제한", "i18n_key": "다국어 키",
+    "disabled_in": "비활성 상태", "input_kind": "입력 종류", "validation": "검증", "asset": "에셋", "alt": "대체 텍스트",
+    "dark_asset": "다크 에셋", "animation": "애니메이션", "count_hint": "항목 수 힌트", "empty_state": "빈 상태",
+    "indicator": "표시 방식", "name": "아이콘 이름", "html": "HTML", "reason": "예외 사유",
+}
+DEVICES = (("phone", "폰"), ("small", "작은 폰"), ("tablet", "태블릿"), ("font200", "폰트 200%"), ("dark", "다크"))
+
+
+class IndexEntry(NamedTuple):
+    app: str
+    screen_id: str
+    screen_name: str
+    version: str
+    href: str | None     # 목록 파일 기준 상대 경로. None이면 그리지 못한 버전이다
+    current: bool
+
+
+def json_script(value):
+    """패널 데이터를 담는 <script>. 스크립트·HTML을 깨는 문자는 \\uXXXX로 바꾼다."""
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    for ch, code in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), (" ", "\\u2028"), (" ", "\\u2029")):
+        text = text.replace(ch, code)
+    return f'<script type="application/json" id="ss-data">{text}</script>'
+
+
+def _asset(name):
+    text = (ASSET_DIR / name).read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    return text if text.endswith("\n") else text + "\n"
+
+
+def _version_label(version):
+    return "v%d.%d.%d" % version
+
+
+def render_screen(inp):
+    d = data.panel_data(inp)
+    label = _version_label(inp.version)
+    title = f"{inp.screen_id} {inp.screen_name} {label}"
+    parts = [
+        "<!DOCTYPE html>",
+        '<html lang="ko">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
+        f'<meta name="screen-spec-schema" content="{esc(inp.schema_version)}">',
+        f'<meta name="screen-spec-source" content="{esc(inp.model_rel)}">',
+        f"<title>{esc(title)}</title>",
+        "<style>",
+        _asset("viewer.css") + "</style>",
+        "</head>",
+        '<body class="device-phone">',
+        _top(inp, label),
+        '<div class="ss-main">',
+        _left(inp, d),
+        _center(inp, d),
+        _right(inp, d),
+        "</div>",
+        json_script(d),
+        "<script>",
+        _asset("viewer.js") + "</script>",
+        "</body>",
+        "</html>",
+    ]
+    return "\n".join(parts) + "\n"
+
+
+def _top(inp, label):
+    modes = [p for p in panels.PANELS if p.slot == "mode"]
+    tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}">{esc(p.title)}</button>'
+            for n, p in enumerate(modes)]
+    tabs.append('<button type="button" class="ss-mode" data-mode="compare" disabled>비교</button>')
+    devices = "".join(f'<option value="{k}">{esc(v)}</option>' for k, v in DEVICES)
+    return "\n".join([
+        '<header class="ss-top">',
+        f'<h1 class="ss-title"><span class="ss-id">{esc(inp.screen_id)}</span> {esc(inp.screen_name)}</h1>',
+        f'<span class="ss-app">{esc(inp.app)}</span>',
+        f'<nav class="ss-modes" data-slot="mode">{"".join(tabs)}</nav>',
+        f'<span class="ss-version">{esc(label)}</span>',
+        '<label><input type="checkbox" id="ss-pin"> ID 핀</label>',
+        '<label><input type="checkbox" id="ss-show-hidden"> 숨은 요소 보기</label>',
+        f'<select id="ss-device" aria-label="기기 보기">{devices}</select>',
+        f'<span class="ss-versions">renderer {esc(RENDERER_VERSION)} · schema {esc(inp.schema_version)}</span>',
+        "</header>",
+    ])
+
+
+def _slot_panels(slot, d, inp):
+    return [(p, PANEL_BODIES.get(p.id, _empty_body)(p, inp, d)) for p in panels.PANELS if p.slot == slot]
+
+
+def _left(inp, d):
+    body = "".join(f'<section class="ss-panel" data-panel="{esc(p.id)}"><h2>{esc(p.title)}</h2>{html}</section>'
+                   for p, html in _slot_panels("left", d, inp))
+    return f'<aside class="ss-left" data-slot="left">{body}</aside>'
+
+
+def _center(inp, d):
+    tabs = "".join(f'<button type="button" class="ss-tab" data-state="{esc(st["id"])}">{esc(st["id"])}'
+                   f' <small>{esc(st.get("kind") or "")}</small></button>' for st in inp.states)
+    wires = "\n".join(
+        f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
+        f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states)
+    zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
+            '<button type="button" data-zoom="in">+</button>'
+            '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button></div>')
+    bottom = "".join(f'<div class="ss-panel" data-panel="{esc(p.id)}">{html}</div>'
+                     for p, html in _slot_panels("center-bottom", d, inp))
+    return "\n".join([
+        '<main class="ss-center">',
+        f'<div class="ss-tabs" role="tablist">{tabs}</div>',
+        f'<div class="ss-frame">\n{wires}\n</div>',
+        zoom,
+        f'<div data-slot="center-bottom">{bottom}</div>',
+        "</main>",
+    ])
+
+
+def _right(inp, d):
+    items = _slot_panels("right-tab", d, inp)
+    tabs = "".join(f'<button type="button" class="ss-tab{" is-active" if n == 0 else ""}" data-tab="{esc(p.id)}">{esc(p.title)}</button>'
+                   for n, (p, _) in enumerate(items))
+    bodies = "".join(f'<div class="ss-tabpanel" data-panel="{esc(p.id)}"{"" if n == 0 else " hidden"}>{html}</div>'
+                     for n, (p, html) in enumerate(items))
+    return f'<aside class="ss-right" data-slot="right-tab"><div class="ss-tabs" role="tablist">{tabs}</div>{bodies}</aside>'
+
+
+def _empty_body(panel, inp, d):
+    return f'<div data-panel-body="{esc(panel.id)}"></div>'
+
+
+def _props_body(panel, inp, d):
+    labels = json.dumps(PROP_LABELS, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return f'<div data-panel-body="props" data-labels="{esc(labels)}"></div>'
+
+
+def _layers_body(panel, inp, d):
+    rows = ['<li class="ss-layer is-screen" data-depth="0">화면</li>']
+    for layer in d["layers"]:
+        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
+        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}" data-depth="{layer["depth"] + 1}">'
+                    f'{esc(name)} <small>{esc(layer["type"] or "")}</small></li>')
+    return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}</ul>'
+
+
+NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6
+
+
+def _states_body(panel, inp, d):
+    """상태 전이도 SVG. 상태를 모델 순서로 위에서 아래로 한 칸씩, 전이마다 화살표 하나.
+    `by`가 있으면 실선, 없으면 점선. 화면 밖 대상은 맨 아래 한 줄."""
+    states = d["states"]
+    index = {st["id"]: n for n, st in enumerate(states)}
+    outside = []
+    for st in states:
+        for t in st["transitions"]:
+            if t["to"] not in index and isinstance(t["to"], str) and t["to"] not in outside:
+                outside.append(t["to"])
+    rows = len(states) + (1 if outside else 0)
+    x0, edge = 24, 24 + NODE_W
+    width, height = edge + 24 + 10 * LANES + 16, 16 + rows * ROW
+
+    def mid(n):
+        return 16 + n * ROW + NODE_H // 2
+
+    out = [f'<svg class="ss-flow" data-panel-body="states" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-label="상태 전이도">',
+           '<defs><marker id="ss-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">'
+           '<path d="M0 0L10 5L0 10z" fill="#555"/></marker></defs>']
+    lane = 0
+    for n, st in enumerate(states):
+        for t in st["transitions"]:
+            target = index.get(t["to"], len(states)) if isinstance(t["to"], str) else len(states)
+            ys, ye = mid(n), mid(target)
+            cx = edge + 24 + 10 * (lane % LANES)
+            lane += 1
+            if target == n:
+                path = f"M{edge} {ys - 8} C{cx} {ys - 24} {cx} {ys + 24} {edge} {ys + 8}"
+            else:
+                path = f"M{edge} {ys} C{cx} {ys} {cx} {ye} {edge} {ye}"
+            dash = "" if t["by"] else ' stroke-dasharray="4 3"'
+            tip = esc(t["when"] or "") + (f" ({esc(t['by'])})" if t["by"] else "")
+            out.append(f'<path class="ss-tr{"" if t["by"] else " is-auto"}" data-from="{esc(st["id"])}" data-to="{esc(t["to"])}" '
+                       f'd="{path}" fill="none" stroke="#555"{dash} marker-end="url(#ss-arrow)"><title>{tip}</title></path>')
+    for n, st in enumerate(states):
+        out.append(f'<g class="ss-node" data-state="{esc(st["id"])}"><rect x="{x0}" y="{16 + n * ROW}" width="{NODE_W}" height="{NODE_H}" '
+                   f'rx="6" fill="#f2f2f2" stroke="#555"/><text x="{x0 + 8}" y="{mid(n) + 4}" font-size="12">{esc(st["id"])}'
+                   f' · {esc(st["kind"] or "")}</text></g>')
+    if outside:
+        out.append(f'<g class="ss-node is-outside"><rect x="{x0}" y="{16 + len(states) * ROW}" width="{NODE_W}" height="{NODE_H}" '
+                   f'rx="6" fill="none" stroke="#555" stroke-dasharray="2 2"/><text x="{x0 + 8}" y="{mid(len(states)) + 4}" font-size="11">'
+                   f'{esc(", ".join(outside))}</text></g>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "props": _props_body}
+
+
+def render_index(entries):
+    """앱 -> 화면 -> 버전 목록. 입력 순서대로 묶는다. href가 None인 버전은 링크 없이 "그리지 못함"."""
+    parts = ["<!DOCTYPE html>", '<html lang="ko">', "<head>", '<meta charset="utf-8">',
+             '<meta name="viewport" content="width=device-width, initial-scale=1">',
+             f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
+             "<title>화면 목록</title>", "<style>", _asset("viewer.css") + "</style>", "</head>", '<body class="ss-index">',
+             "<h1>화면 목록</h1>"]
+    app = screen = None
+    for e in entries:
+        if e.app != app:
+            parts += ["</ul>"] * (screen is not None) + ["</section>"] * (app is not None)
+            parts += [f'<section class="ss-app-group"><h2>{esc(e.app)}</h2>']
+            app, screen = e.app, None
+        if (e.screen_id, e.screen_name) != screen:
+            parts += ["</ul>"] * (screen is not None)
+            parts += [f'<h3>{esc(e.screen_id)} {esc(e.screen_name)}</h3>', "<ul>"]
+            screen = (e.screen_id, e.screen_name)
+        mark = ' <span class="ss-current">현행</span>' if e.current else ""
+        if e.href is None:
+            parts.append(f'<li>{esc(e.version)} <span class="ss-failed">그리지 못함</span>{mark}</li>')
+        else:
+            parts.append(f'<li><a href="{esc(quote(e.href, safe="/"))}">{esc(e.version)}</a>{mark}</li>')
+    parts += ["</ul>"] * (screen is not None) + ["</section>"] * (app is not None)
+    parts += ["</body>", "</html>"]
+    return "\n".join(parts) + "\n"
+
+
+BACKENDS["html-viewer"] = Backend(name="html-viewer", suffix=".html", screen=render_screen, index=render_index)
