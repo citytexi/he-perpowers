@@ -1,4 +1,5 @@
 """lint 사례 도우미: 예시 트리를 임시 git 저장소로 복사하고 lint를 실행한다."""
+import atexit
 import json
 import os
 import re
@@ -40,6 +41,30 @@ def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=_ENV)
 
 
+_TEMPLATE = None
+
+
+def _template_git():
+    """설정과 빈 첫 커밋까지 만든 .git 폴더와 그 커밋 sha. 프로세스마다 한 번만 만든다.
+
+    사례마다 git init·config·commit을 따로 부르면 하위 프로세스가 열 번 가까이 돈다(#16). .git 폴더 복사로 대신한다.
+    """
+    global _TEMPLATE
+    if _TEMPLATE is None:
+        base = Path(tempfile.mkdtemp(prefix="screen-spec-template-"))
+        atexit.register(shutil.rmtree, base, True)
+        _git(base, "init", "-q")
+        with open(base / ".git" / "config", "a", encoding="utf-8") as f:
+            f.write("[user]\n\tname = tester\n\temail = tester@example.com\n"
+                    "[core]\n\tprecomposeunicode = false\n\tquotePath = false\n"
+                    "[commit]\n\tgpgsign = false\n")
+        _git(base, "commit", "-q", "--allow-empty", "-m", "empty")
+        sha = subprocess.run(["git", "-C", str(base), "rev-parse", "HEAD"], check=True,
+                             capture_output=True, text=True, env=_ENV).stdout.strip()
+        _TEMPLATE = (base / ".git", sha)
+    return _TEMPLATE
+
+
 def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE):
     """src(기본은 예시)를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
 
@@ -49,16 +74,14 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE)
     root = Path(tmp)
     dest = root / subdir if subdir else root
     first = None
-    if git:
-        _git(root, "init", "-q")
-        _git(root, "config", "user.name", "tester")
-        _git(root, "config", "user.email", "tester@example.com")
-        _git(root, "config", "core.precomposeunicode", "false")
-        _git(root, "config", "core.quotePath", "false")
-        _git(root, "config", "commit.gpgsign", "false")
+    if git and (root / ".git").exists():
+        # 같은 폴더에 다시 부르면 예전처럼 기존 저장소 위에 빈 커밋을 하나 더 만들고 그 sha를 돌려준다
         _git(root, "commit", "-q", "--allow-empty", "-m", "empty")
         first = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                                capture_output=True, text=True, env=_ENV).stdout.strip()
+    elif git:
+        template, first = _template_git()
+        shutil.copytree(template, root / ".git")
     skip = None if wiki else (lambda d, names: ["wiki"] if Path(d) == Path(src) else [])
     shutil.copytree(src, dest, dirs_exist_ok=True, ignore=skip)
     for rel, value in (edits or {}).items():
@@ -82,17 +105,40 @@ def lint(root, base, env=None, *, rules=("SS-", "LINT-ERR"), notes=False):
 
     종료 코드는 거르기 전 전체 출력의 것이다. notes면 --notes로 실행한다.
     """
-    cmd = CLI + ["lint", "--root", str(root)] + (["--base", base] if base else []) + (["--notes"] if notes else [])
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                         env=_ENV if env is None else env, check=False)
-    assert res.stderr == "", res.stderr
+    if env is None:
+        code, stdout = _lint_in_process(root, base, notes)
+    else:
+        code, stdout = _lint_cli(root, base, env, notes)
     out = Counter()
-    for line in res.stdout.splitlines():
+    for line in stdout.splitlines():
         parts = line.split("\t")
         assert len(parts) == 4, line
         if rules is None or parts[0].startswith(tuple(rules)):
             out[tuple(parts[:3])] += 1
-    return res.returncode, out
+    return code, out
+
+
+def _lint_cli(root, base, env, notes=False):
+    """CLI 하위 프로세스로 lint를 실행한다. (종료 코드, stdout)."""
+    cmd = CLI + ["lint", "--root", str(root)] + (["--base", base] if base else []) + (["--notes"] if notes else [])
+    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", env=env, check=False)
+    assert res.stderr == "", res.stderr
+    return res.returncode, res.stdout
+
+
+def _lint_in_process(root, base, notes=False):
+    """CLI와 같은 출력을 같은 프로세스에서 만든다. (종료 코드, stdout).
+
+    하위 프로세스의 파이썬 시작과 모듈 읽기가 사례마다 0.1초 넘게 들었다(#16). CLI의 lint 분기와 같이 줄을 만들고,
+    stdout을 errors=backslashreplace로 다시 연 것처럼 인코딩한다. 같은지는 test_lint_core의 비교 테스트가 본다.
+    """
+    from screen_spec import compat
+    from screen_spec import lint as lintpkg
+    with mock.patch.dict(os.environ, GIT_ISOLATION):
+        issues = lintpkg.run(Path(root).resolve(), base, notes)   # CLI의 find_root처럼 실제 경로로
+    text = "".join(lintpkg.format_issue(i) + "\n" for i in issues)
+    text = text.encode("utf-8", errors="backslashreplace").decode("utf-8")
+    return (1 if any(i.level == compat.ERROR for i in issues) else 0), text
 
 
 CFG = "screen-spec.config.yaml"
