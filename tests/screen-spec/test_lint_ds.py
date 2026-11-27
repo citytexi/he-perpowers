@@ -73,6 +73,10 @@ ANCHOR = """  - &dup
     props: {text: 안녕}
   - *dup
 """
+# 예시 v0.0.1의 retry-button을 컨테이너로 바꾸고 그 아래에 같은 ID를 다시 둔다(retry-button > wrap > retry-button).
+NESTED_DUP = ("  - id: retry-button\n    type: button\n",
+              "  - id: retry-button\n    type: container\n    children:\n      - id: wrap\n        type: container\n"
+              "        children:\n          - id: retry-button\n            type: button\n")
 
 
 class LintDsTest(unittest.TestCase):
@@ -156,6 +160,13 @@ class LintDsTest(unittest.TestCase):
         _, got = self.run_edits({V001: text.replace("\nstates:\n", "\nstatez:\n")}, notes=True)
         self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
         self.assertGreaterEqual(only(got, "SS-09")["SS-09", "오류", V001], 1)
+
+    def test_legacy_self_nested_duplicate(self):
+        # 0.1 SS-10은 최상위만 보므로 검사가 돈다. 노출 계산이 끝나야 하고 기본 출력은 그대로다
+        edits = dict([lintcase.replace(V001, *NESTED_DUP)])
+        self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
+        _, got = self.run_edits(edits, notes=True)
+        self.assertEqual(only(got, "LINT-ERR"), Counter())
 
     def test_unknown_schema_version_skipped(self):
         _, got = self.run_edits(self.m2('schema_version: "0.2"', 'schema_version: "0.9"'), notes=True)

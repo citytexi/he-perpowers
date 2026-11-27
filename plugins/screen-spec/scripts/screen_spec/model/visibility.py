@@ -40,7 +40,9 @@ def _one_state(norm, own, sid):
         if eid in result:
             return result[eid]
         mine = own[eid]
-        kids = [k for k in norm.siblings.get(eid, ()) if k in norm.elements]
+        # 실제 자식(parent가 eid인 요소)으로만 내려간다. 같은 ID가 자기 아래에 다시 나오면(x > y > x)
+        # siblings에는 y -> x가 생기지만 elements는 처음 자리만 남겨 x의 부모가 y가 아니다. 그 길로 가면 끝없이 돈다
+        kids = [k for k in norm.siblings.get(eid, ()) if norm.elements.get(k, {}).get("parent") == eid]
         if mine is not None:
             value = SHOWN if sid in mine else HIDDEN
         elif kids:

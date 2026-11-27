@@ -180,6 +180,12 @@ class VisibilityTest(unittest.TestCase):
         self.assertEqual(visibility.compute(n, ["a", "c"])["c"]["box"], "unspecified")
         self.assertEqual(visibility.compute(n, ["a"])["a"]["box"], "unspecified")
 
+    def test_self_nested_duplicate_terminates(self):
+        # x > y > x: siblings에는 y -> x가 생기지만 x의 부모는 최상위다. 실제 자식으로만 내려가야 끝난다
+        n = norm_of(el("x", kids=[el("y", kids=[el("x")])]))
+        self.assertEqual(n.siblings["y"], ["x"])
+        self.assertEqual(visibility.compute(n, ["a"]), {"a": {"x": "unspecified", "y": "unspecified"}})
+
     def test_model_01_all_unspecified(self):
         n = normalize({"schema_version": "0.1", "elements": [
             {"id": "a", "type": "text"}, {"id": "b", "type": "container", "children": [{"id": "c", "type": "text"}]}]})
