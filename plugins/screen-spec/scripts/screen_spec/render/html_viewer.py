@@ -121,7 +121,8 @@ def _center(inp, d):
         f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states)
     zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
             '<button type="button" data-zoom="in">+</button>'
-            '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button></div>')
+            '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button>'
+            '<output>100%</output></div>')
     bottom = "".join(f'<div class="ss-panel" data-panel="{esc(p.id)}">{html}</div>'
                      for p, html in _slot_panels("center-bottom", d, inp))
     return "\n".join([
@@ -129,6 +130,7 @@ def _center(inp, d):
         f'<div class="ss-tabs" role="tablist">{tabs}</div>',
         f'<div class="ss-frame">\n{wires}\n</div>',
         zoom,
+        '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])

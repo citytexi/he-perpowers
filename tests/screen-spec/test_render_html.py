@@ -18,6 +18,7 @@ from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E4
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
 from test_render_data import M2_MODEL, collect  # noqa: E402
 
+PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EVIL_TEXT = "</script><script>alert(1)</script> x y"
 SS_DATA = re.compile(r'<script type="application/json" id="ss-data">(.*?)</script>', re.S)
 
@@ -121,6 +122,25 @@ class RenderScreenTest(unittest.TestCase):
         got = json.loads(extract_ss_data(out))["props"]["status-message"]["props"]["text"]
         self.assertEqual(got, EVIL_TEXT)
         self.assertIn("&lt;/script&gt;&lt;script&gt;alert(1)", out)
+
+
+class ViewerAssetTest(unittest.TestCase):
+    def test_js_contract(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for needle in ('getElementById("ss-data")', "hashchange", "scrollIntoView", "default_state"):
+            self.assertIn(needle, js)
+        for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
+            self.assertNotIn(banned, js)
+
+    def test_css_has_device_classes(self):
+        css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
+        for cls in (".device-phone", ".device-small", ".device-tablet", ".font-200", ".dark", ".show-hidden", ".show-ids", ".is-unspecified"):
+            self.assertIn(cls, css)
+
+    def test_help_line_and_zoom_readout(self):
+        out = render_screen(second_input())
+        self.assertIn('class="ss-help"', out)
+        self.assertIn("<output>100%</output>", out)
 
 
 class RenderIndexTest(unittest.TestCase):
