@@ -154,7 +154,7 @@ class ImplLinkTest(Base):
     def test_other_note(self):
         edits = with_settings(dict([append(LOCAL, "[[app/docs/x]]")]), impl_paths=IMPL)
         edits["app/docs/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + hit("WK-04", NOTE, LOCAL)))
+        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE + hit("WK-04", NOTE, LOCAL)))
         self.assertEqual(self.lint(edits), (0, BASE_OUT))
 
     def test_boundary(self):
@@ -193,13 +193,13 @@ class OrphanTest(Base):
     def test_weak(self):
         edits = dict([append(LOG, "[[고아]]"), append(IDX, "- [[고아]]", "- [[고아]]")])
         edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + hit("WK-05", NOTE, ORPHAN)))
+        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE + hit("WK-05", NOTE, ORPHAN)))
         self.assertEqual(self.lint(edits), (0, BASE_OUT))
 
     def test_two_pages(self):
         edits = dict([append(IDX, "- [[고아]]"), append(LOCAL, "[[고아]]")])
         edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT))
+        self.assertEqual(self.lint(edits, notes=True), ((0, BASE_OUT + lintcase.DS_EXAMPLE)))
 
     def test_synthesis(self):
         self.assertEqual(self.lint({ANALYSIS: FM + "# 분석\n"}), (1, BASE_OUT + hit("WK-05", ERR, ANALYSIS)))

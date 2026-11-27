@@ -51,6 +51,11 @@ def structure_ok(ctx, rel, model):
     return schema_checked(model) and shared_node(ctx, rel, model) is None and not schema_errors(ctx, rel, model)
 
 
+def legacy_structure_ok(rel, model):
+    """0.1 모델의 필수 목록과 항목 필드가 모두 맞는가(_structure가 한 줄도 내지 않는가)."""
+    return not any(_structure(rel, model))
+
+
 def schema_errors(ctx, rel, model):
     """스키마 검증 결과 [(경로, 이유)]. SS-09와 SS-22가 ctx.memo("ss.schema")로 나눠 쓴다.
 

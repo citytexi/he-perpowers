@@ -44,7 +44,7 @@ class ExampleLint(unittest.TestCase):
             root, first = lintcase.make_repo(tmp)
             code, out = lintcase.lint(root, first, rules=None, notes=True)
         # 예시의 WK-05 대상(SRC, CON)은 둘 다 인바운드가 둘 이상이고 impl_paths가 비어 있어 참고 줄이 없다
-        self.assertEqual((code, out), (0, BASE_OUT))
+        self.assertEqual((code, out), (0, BASE_OUT + lintcase.DS_EXAMPLE))
 
     def test_example_lint_notes_weak(self):
         # 참고 줄이 --notes에서만 나오고 종료 코드에 세지 않는지 본다(WK-05 약연결)
@@ -55,7 +55,8 @@ class ExampleLint(unittest.TestCase):
         note = Counter({("WK-05", "참고", page): 1})
         with tempfile.TemporaryDirectory() as tmp:
             root, first = lintcase.make_repo(tmp, edits)
-            self.assertEqual(lintcase.lint(root, first, rules=None, notes=True), (0, BASE_OUT + note))
+            self.assertEqual(lintcase.lint(root, first, rules=None, notes=True),
+                             (0, BASE_OUT + lintcase.DS_EXAMPLE + note))
             self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
 
     def test_example_generated(self):
