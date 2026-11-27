@@ -197,6 +197,23 @@ class ReadinessTest(unittest.TestCase):
             ("element", "b", "DS-01"), ("element", "b", "DS-02"), ("element", "b", "DS-03"), ("element", "b", "DS-05"),
             ("state", "default", "DS-07"), ("state", "offline", "DS-07")])
 
+    def test_every_rule_reachable(self):
+        # 등록된 규칙마다 통과든 실패든 항목을 하나 이상 낼 수 있어야 한다(등록만 하고 돌지 않는 규칙이 없다)
+        c = run([el("t", "text"), el("b", "button"), el("p", "image", props={"animation": {"kind": "lottie"}}),
+                 el("c1", "custom")], next_=[{"to": ["X"]}])
+        self.assertEqual(sorted({x.rule for x in c}), sorted(readiness.RULES))
+
+    def test_registry_is_rules(self):
+        # 규칙은 REGISTRY 한 곳에 ID·수준·제목·대상 종류·함수로 한 번만 등록한다. RULES는 그 목록에서 만든다
+        reg = readiness.REGISTRY
+        self.assertEqual([r.id for r in reg], sorted(r.id for r in reg))
+        self.assertEqual(readiness.RULES, {r.id: (r.level, r.title) for r in reg})
+        self.assertEqual(list(readiness.RULES), [f"DS-0{n}" for n in range(1, 10)])
+        self.assertTrue(all(r.kind in ("screen", "element", "state") and callable(r.check) for r in reg))
+        self.assertEqual({r.id: r.kind for r in reg}, {
+            "DS-01": "element", "DS-02": "element", "DS-03": "element", "DS-04": "element", "DS-05": "element",
+            "DS-06": "screen", "DS-07": "state", "DS-08": "screen", "DS-09": "element"})
+
     def test_max_percent(self):
         for cfg in (None, {}, {"lint": 3}, {"lint": {}}):
             self.assertEqual(max_percent(cfg), (20, None), cfg)
