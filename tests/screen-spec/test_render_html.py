@@ -132,6 +132,20 @@ class ViewerAssetTest(unittest.TestCase):
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
             self.assertNotIn(banned, js)
 
+    def test_hash_decode_is_guarded(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        calls = [m.start() for m in re.finditer(r"decodeURIComponent\(", js)]
+        self.assertTrue(calls)
+        for at in calls:
+            line_start = js.rfind("\n", 0, at) + 1
+            self.assertIn("try {", js[line_start:at])
+
+    def test_node_width_grows_with_label(self):
+        out = render_screen(second_input())
+        widths = {int(w) for w in re.findall(r'<g class="ss-node" data-state="[^"]*"><rect [^>]*width="(\d+)"', out)}
+        self.assertEqual(len(widths), 1)
+        self.assertGreaterEqual(widths.pop(), 7 * len("check-failed · error-recoverable"))
+
     def test_css_has_device_classes(self):
         css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
         for cls in (".device-phone", ".device-small", ".device-tablet", ".font-200", ".dark", ".show-hidden", ".show-ids", ".is-unspecified"):

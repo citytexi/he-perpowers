@@ -128,7 +128,7 @@ def _center(inp, d):
     return "\n".join([
         '<main class="ss-center">',
         f'<div class="ss-tabs" role="tablist">{tabs}</div>',
-        f'<div class="ss-frame">\n{wires}\n</div>',
+        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frame">\n{wires}\n</div></div></div>',
         zoom,
         '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
         f'<div data-slot="center-bottom">{bottom}</div>',
@@ -167,6 +167,11 @@ def _layers_body(panel, inp, d):
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6
+CHAR_W, WIDE_W, PAD_X = 7, 12, 16   # 노드 글자 폭 추정(영문·숫자 / 한글 등 넓은 글자)
+
+
+def _text_width(text):
+    return sum(WIDE_W if ord(ch) > 0x2E7F else CHAR_W for ch in text)
 
 
 def _states_body(panel, inp, d):
@@ -180,7 +185,9 @@ def _states_body(panel, inp, d):
             if t["to"] not in index and isinstance(t["to"], str) and t["to"] not in outside:
                 outside.append(t["to"])
     rows = len(states) + (1 if outside else 0)
-    x0, edge = 24, 24 + NODE_W
+    labels = [f'{st["id"]} · {st["kind"] or ""}' for st in states] + [", ".join(outside)]
+    node_w = max([NODE_W] + [_text_width(t) + 2 * PAD_X for t in labels])
+    x0, edge = 24, 24 + node_w
     width, height = edge + 24 + 10 * LANES + 16, 16 + rows * ROW
 
     def mid(n):
@@ -205,11 +212,11 @@ def _states_body(panel, inp, d):
             out.append(f'<path class="ss-tr{"" if t["by"] else " is-auto"}" data-from="{esc(st["id"])}" data-to="{esc(t["to"])}" '
                        f'd="{path}" fill="none" stroke="#555"{dash} marker-end="url(#ss-arrow)"><title>{tip}</title></path>')
     for n, st in enumerate(states):
-        out.append(f'<g class="ss-node" data-state="{esc(st["id"])}"><rect x="{x0}" y="{16 + n * ROW}" width="{NODE_W}" height="{NODE_H}" '
+        out.append(f'<g class="ss-node" data-state="{esc(st["id"])}"><rect x="{x0}" y="{16 + n * ROW}" width="{node_w}" height="{NODE_H}" '
                    f'rx="6" fill="#f2f2f2" stroke="#555"/><text x="{x0 + 8}" y="{mid(n) + 4}" font-size="12">{esc(st["id"])}'
                    f' · {esc(st["kind"] or "")}</text></g>')
     if outside:
-        out.append(f'<g class="ss-node is-outside"><rect x="{x0}" y="{16 + len(states) * ROW}" width="{NODE_W}" height="{NODE_H}" '
+        out.append(f'<g class="ss-node is-outside"><rect x="{x0}" y="{16 + len(states) * ROW}" width="{node_w}" height="{NODE_H}" '
                    f'rx="6" fill="none" stroke="#555" stroke-dasharray="2 2"/><text x="{x0 + 8}" y="{mid(len(states)) + 4}" font-size="11">'
                    f'{esc(", ".join(outside))}</text></g>')
     out.append("</svg>")

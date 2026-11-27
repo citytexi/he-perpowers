@@ -11,6 +11,8 @@
   var states = Array.prototype.map.call(document.querySelectorAll(".ss-wire"), function (w) { return w.getAttribute("data-state"); });
   var wires = document.querySelectorAll(".ss-wire");
   var frame = document.querySelector(".ss-frame");
+  var scaler = document.querySelector(".ss-scaler");
+  var stage = document.querySelector(".ss-stage");
   var center = document.querySelector(".ss-center");
   var layerRows = document.querySelectorAll(".ss-layer");
   var propsBody = document.querySelector('[data-panel-body="props"]');
@@ -42,7 +44,8 @@
 
   /* 상태 전환 */
   function stateFromHash() {
-    var id = decodeURIComponent(location.hash.replace(/^#/, ""));
+    var id;
+    try { id = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { id = null; }
     return states.indexOf(id) >= 0 ? id : (data.default_state || states[0] || null);
   }
   function applyState(id) {
@@ -56,6 +59,7 @@
       if (eid) { row.classList.toggle("is-dim", vis[eid] === "hidden"); }
     });
     renderProps();
+    setZoom(zoom);
   }
   function gotoState(id) {
     if (location.hash.replace(/^#/, "") === id) { applyState(stateFromHash()); } else { location.hash = id; }
@@ -152,15 +156,19 @@
   /* 확대·축소 */
   function setZoom(value) {
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
-    if (frame) { frame.style.transform = "scale(" + zoom / 100 + ")"; }
+    if (frame && scaler) {
+      frame.style.transform = "scale(" + zoom / 100 + ")";
+      scaler.style.width = Math.round(frame.offsetWidth * zoom / 100) + "px";
+      scaler.style.height = Math.round(frame.offsetHeight * zoom / 100) + "px";
+    }
     var out = document.querySelector(".ss-zoom output");
     if (out) { out.textContent = zoom + "%"; }
   }
   function fit() {
-    if (!frame || !center) { return; }
+    if (!frame || !stage) { return; }
     var w = frame.offsetWidth, h = frame.offsetHeight;
     if (!w || !h) { return; }
-    setZoom(Math.min((center.clientWidth - 32) / w, (center.clientHeight - 96) / h) * 100);
+    setZoom(Math.min((stage.clientWidth - 24) / w, (stage.clientHeight - 24) / h) * 100);
   }
   each(document.querySelectorAll("[data-zoom]"), function (b) {
     b.addEventListener("click", function () {
@@ -208,6 +216,7 @@
     device.addEventListener("change", function () {
       Object.keys(DEVICE_CLASSES).forEach(function (k) { body.classList.remove(DEVICE_CLASSES[k]); });
       body.classList.add(DEVICE_CLASSES[device.value] || DEVICE_CLASSES.phone);
+      setZoom(zoom);
     });
   }
   function bindToggle(id, cls) {
@@ -216,6 +225,7 @@
   }
   bindToggle("ss-pin", "show-ids");
   bindToggle("ss-show-hidden", "show-hidden");
+  document.getElementById("ss-show-hidden").addEventListener("change", function () { setZoom(zoom); });
 
   /* 오른쪽 탭 */
   function openTab(name) {

@@ -7,7 +7,9 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .ss-main > * { overflow: auto; min-width: 0; }
 .ss-left, .ss-right { padding: 8px; }
 .ss-left h2 { font-size: 12px; margin: 8px 0 4px; color: #666; }
-.ss-center { position: relative; padding: 8px; background: #f4f4f4; }
+.ss-main > .ss-center { display: flex; flex-direction: column; overflow: hidden; position: relative; padding: 8px; background: #f4f4f4; }
+.ss-stage { flex: 1; min-height: 0; overflow: auto; }
+.ss-scaler { margin: 12px auto; }
 .ss-wire[hidden], .ss-tabpanel[hidden] { display: none; }
 .ss-help { margin: 4px 0; font-size: 11px; color: #666; }
 
@@ -25,7 +27,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .ss-placeholder, .ss-field, .ss-btn { display: inline-block; background: #e6e6e6; padding: 4px 8px; }
 .ss-btn.is-disabled, .ss-link-text.is-disabled { opacity: .5; }
 .ss-missing { color: #b33; font-style: italic; }
-.ss-frame { width: 360px; margin: 12px auto; border: 1px solid #999; min-height: 640px; background: #fff; transform-origin: top center; }
+.ss-frame { width: 360px; margin: 0; border: 1px solid #999; min-height: 640px; background: #fff; transform-origin: top left; }
 .ss-frame iframe { width: 100%; border: 1px dashed #999; }
 body.device-phone .ss-frame { width: 360px; }
 body.device-small .ss-frame { width: 320px; }
@@ -34,6 +36,9 @@ body.font-200 .ss-frame { font-size: 200%; }
 
 /* 숨은 요소 보기, ID 핀 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
+body.show-ids .ss-el .ss-el::before { top: 11px; }
+body.show-ids .ss-el .ss-el .ss-el::before { top: 22px; }
+body.show-ids .ss-el .ss-el .ss-el .ss-el::before { top: 33px; }
 body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: -1px; left: 0; z-index: 1; font-size: 9px; line-height: 1.2; background: #36c; color: #fff; padding: 0 3px; pointer-events: none; }
 
 /* 다크: 와이어프레임 색 반전 */
@@ -46,7 +51,7 @@ body.dark .ss-layer:hover, body.dark .ss-layer.is-hover { background: #333; }
 body.dark .ss-layer.is-selected { background: #234; }
 
 /* 확대 막대, 탭 */
-.ss-zoom { position: sticky; bottom: 0; display: flex; gap: 4px; align-items: center; justify-content: center; padding: 4px; }
+.ss-zoom { flex: none; display: flex; gap: 4px; align-items: center; justify-content: center; padding: 4px; }
 .ss-zoom output { min-width: 4em; text-align: center; }
 .ss-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .ss-tab { cursor: pointer; }
@@ -71,7 +76,7 @@ body.dark .ss-layer.is-selected { background: #234; }
 .ss-prop-head { font-weight: 700; margin: 8px 0 4px; }
 .ss-prop-row { display: flex; gap: 8px; margin: 2px 0; }
 .ss-prop-key { flex: 0 0 6em; color: #666; }
-.ss-prop-val { flex: 1; overflow-wrap: anywhere; }
+.ss-prop-val { flex: 1; white-space: pre-line; overflow-wrap: anywhere; }
 .ss-chip { display: inline-block; border: 1px solid #999; border-radius: 10px; padding: 0 6px; margin: 0 2px 2px 0; background: #fff; font-size: 11px; cursor: pointer; }
 .ss-chip.is-shown { background: #dff3df; }
 .ss-chip.is-hidden { background: #eee; color: #777; }
