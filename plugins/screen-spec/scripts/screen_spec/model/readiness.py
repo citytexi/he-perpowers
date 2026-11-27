@@ -9,7 +9,7 @@ RULES(ID -> (수준, 제목))는 그 등록에서 만들어지고, evaluate가 �
 """
 from typing import Callable, NamedTuple
 
-from .. import compat
+from .. import levels
 from . import visibility
 
 DEFAULT_MAX_PERCENT = 20
@@ -39,8 +39,9 @@ _registered = []
 
 
 def _rule(rid, level, title, kind):
-    """규칙 함수를 등록한다. 규칙 하나에 한 번만 붙인다."""
-    assert kind in KINDS, kind
+    """규칙 함수를 등록한다. 규칙 하나에 한 번만 붙인다. 등록 실수는 import 때 ValueError로 드러난다(`python -O`에서도)."""
+    if kind not in KINDS:
+        raise ValueError(f"{rid}: 대상 종류 {kind!r}가 {KINDS} 중 하나가 아니다")
 
     def deco(fn):
         _registered.append(Rule(rid, level, title, kind, fn))
@@ -83,7 +84,7 @@ def custom_ratio(norm):
     return sum(1 for t in total if t == "custom"), len(total)
 
 
-@_rule("DS-01", compat.NOTE, "노출 상태", "element")
+@_rule("DS-01", levels.NOTE, "노출 상태", "element")
 def _ds01(inp, el):
     if el.get("type") == "container":
         return SKIP
@@ -92,7 +93,7 @@ def _ds01(inp, el):
     return None
 
 
-@_rule("DS-02", compat.NOTE, "문구", "element")
+@_rule("DS-02", levels.NOTE, "문구", "element")
 def _ds02(inp, el):
     key = TEXT_KEY.get(el.get("type"))
     if key is None:
@@ -107,21 +108,21 @@ def _ds02(inp, el):
     return None
 
 
-@_rule("DS-03", compat.NOTE, "최대 길이", "element")
+@_rule("DS-03", levels.NOTE, "최대 길이", "element")
 def _ds03(inp, el):
     if el.get("type") not in HAS_MAX_LENGTH:
         return SKIP
     return None if "max_length" in _map(el.get("props")) else "최대 길이(max_length)가 없다"
 
 
-@_rule("DS-04", compat.NOTE, "대체 텍스트", "element")
+@_rule("DS-04", levels.NOTE, "대체 텍스트", "element")
 def _ds04(inp, el):
     if el.get("type") != "image":
         return SKIP
     return None if "alt" in _map(el.get("props")) else '대체 텍스트(alt)가 없다. 장식 이미지면 alt: ""로 적는다'
 
 
-@_rule("DS-05", compat.NOTE, "동작", "element")
+@_rule("DS-05", levels.NOTE, "동작", "element")
 def _ds05(inp, el):
     if el.get("type") not in ("button", "link"):
         return SKIP
@@ -133,18 +134,18 @@ def _ds05(inp, el):
     return "이 요소를 조작하는 상태 전이(transitions[].by)가 없다"
 
 
-@_rule("DS-06", compat.NOTE, "이동 방식", "screen")
+@_rule("DS-06", levels.NOTE, "이동 방식", "screen")
 def _ds06(inp, screen_id):
     bad = [f"next[{i}]" for i, it in enumerate(inp.norm.next) if isinstance(it, dict) and "transition" not in it]
     return f"{', '.join(bad)}에 이동 방식(transition)이 없다" if bad else None
 
 
-@_rule("DS-07", compat.NOTE, "상태 내용", "state")
+@_rule("DS-07", levels.NOTE, "상태 내용", "state")
 def _ds07(inp, sid):
     return None if any(v != visibility.HIDDEN for v in inp.vis[sid].values()) else "이 상태에서 보이는 요소가 없다"
 
 
-@_rule("DS-08", compat.WARNING, "예외 요소 비율", "screen")
+@_rule("DS-08", levels.WARNING, "예외 요소 비율", "screen")
 def _ds08(inp, screen_id):
     # 0.1(legacy)의 type은 자유 문자열이라 custom이 예외 요소라는 뜻이 아니다. 요소가 없으면 비율이 없다
     count, total = custom_ratio(inp.norm)
@@ -155,7 +156,7 @@ def _ds08(inp, screen_id):
     return None
 
 
-@_rule("DS-09", compat.NOTE, "애니메이션 길이", "element")
+@_rule("DS-09", levels.NOTE, "애니메이션 길이", "element")
 def _ds09(inp, el):
     # image의 props.animation이 매핑일 때만 대상이다
     animation = _map(el.get("props")).get("animation") if el.get("type") == "image" else None
@@ -168,8 +169,16 @@ def _ds09(inp, el):
 
 
 # 등록 목록(규칙 ID 순)과 규칙 ID -> (수준, 제목). 둘 다 위 @_rule 등록에서만 만든다.
-REGISTRY = tuple(sorted(_registered, key=lambda r: r.id))
-assert len({r.id for r in REGISTRY}) == len(REGISTRY), "같은 규칙 ID를 두 번 등록했다"
+def _registry(rules):
+    """규칙 ID 순 등록 목록. 같은 ID를 두 번 등록했으면 ValueError."""
+    out = tuple(sorted(rules, key=lambda r: r.id))
+    twice = sorted({r.id for r in out if [x.id for x in out].count(r.id) > 1})
+    if twice:
+        raise ValueError(f"같은 규칙 ID를 두 번 등록했다: {', '.join(twice)}")
+    return out
+
+
+REGISTRY = _registry(_registered)
 RULES = {r.id: (r.level, r.title) for r in REGISTRY}
 
 

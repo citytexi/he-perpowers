@@ -23,9 +23,8 @@ from .model.schema import READABLE_SCHEMA_VERSIONS, SCHEMA_VERSION  # noqa: E402
 
 CONFIG_FILE = "screen-spec.config.yaml"
 
-ERROR = "오류"
-WARNING = "경고"
-NOTE = "참고"      # lint.run(notes=True)일 때만 남는다(PR 2에서 --notes로 노출). 종료 코드에 세지 않는다
+# 위반 수준 문자열. 정본은 `levels.py`다(렌더러 원본 해시에 든다). 이 모듈은 같은 이름으로 가져다 쓴다.
+from .levels import ERROR, NOTE, WARNING  # noqa: E402,F401
 
 # 자릿수를 제한한다. 아주 긴 숫자는 int 변환(파이썬 자릿수 제한)에서 예외가 나지 않고 형식 오류가 된다
 _SCHEMA_RE = re.compile(r"(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})")
