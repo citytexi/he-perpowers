@@ -71,6 +71,11 @@ def _items(model, key):
 
 
 def check(ctx):
+    """이 모듈의 위반 목록. 한 번만 계산해 ctx.memo("ss.model.issues")에 둔다(lint, DS 건너뛰기 판정, render가 같이 쓴다)."""
+    return ctx.memo("ss.model.issues", "all", lambda: list(_check(ctx)))
+
+
+def _check(ctx):
     registry = _registry(ctx)
     planned = {sf.screen_id for sf in screens.scan(ctx)}
     for sf in screens.scan(ctx):

@@ -15,6 +15,11 @@ FLOW_TARGETS = ("next", "back", "external")
 
 
 def check(ctx):
+    """이 모듈의 위반 목록. 한 번만 계산해 ctx.memo("ss.refs.issues")에 둔다(lint, DS 건너뛰기 판정, render가 같이 쓴다)."""
+    return ctx.memo("ss.refs.issues", "all", lambda: list(_check(ctx)))
+
+
+def _check(ctx):
     for sf in screens.scan(ctx):
         for v in sf.sorted_versions():
             rel = sf.versions[v].get("model")
