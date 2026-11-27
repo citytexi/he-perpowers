@@ -1,7 +1,8 @@
 """SS-13·SS-14·SS-15: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
 import re
 
-from ..compat import ERROR
+from ..compat import ERROR, READABLE_SCHEMA_VERSIONS
+from ..model.normal import flow, normalize
 from . import screens, ss_git
 from .core import Issue, guarded
 from .specdoc import HEADERS, first_table, load_doc
@@ -225,9 +226,34 @@ def _bump(v, parent, model, pmodel):
         return
     if model is None or pmodel is None:
         return
-    for key in keys:
-        if model.get(key) != pmodel.get(key):
+    if legacy_pair(model, pmodel) or not _readable(model, pmodel):
+        for key in keys:
+            if model.get(key) != pmodel.get(key):
+                yield "SS-14", f"{unit} 올림인데 {key}가 부모 {plabel}와 다르다"
+        return
+    # 0.2가 끼면 정규화 모델로 비교한다(설계 5.3, 5.9). 마이너는 entry·next의 흐름 투영만,
+    # 패치는 entry·next 전체와 요소(elements·siblings)·상태를 본다. siblings 차이는 elements로 보고한다.
+    n, pn = normalize(model), normalize(pmodel)
+    if unit == "마이너":
+        pairs = (("entry", flow(n.entry, "from"), flow(pn.entry, "from")),
+                 ("next", flow(n.next, "to"), flow(pn.next, "to")))
+    else:
+        pairs = (("entry", n.entry, pn.entry), ("next", n.next, pn.next),
+                 ("elements", n.elements, pn.elements), ("elements", n.siblings, pn.siblings),
+                 ("states", n.states, pn.states))
+    for key, cur, old in pairs:
+        if cur != old:
             yield "SS-14", f"{unit} 올림인데 {key}가 부모 {plabel}와 다르다"
+
+
+def legacy_pair(model, pmodel):
+    """두 모델이 모두 0.1인가. 그렇다면 SS-14·SS-15는 원본 dict를 그대로 비교한다(0.1끼리의 결과를 지킨다)."""
+    return model.get("schema_version") == "0.1" and pmodel.get("schema_version") == "0.1"
+
+
+def _readable(*models):
+    """모두 읽을 수 있는 형식 버전인가. 아니면 정규화할 수 없어 원본 비교로 남긴다(형식 오류는 SS-09가 보고한다)."""
+    return all(m.get("schema_version") in READABLE_SCHEMA_VERSIONS for m in models)
 
 
 def _index(model, key):
@@ -241,16 +267,31 @@ def _index(model, key):
 
 
 def _changes(claims, model, pmodel):
-    """SS-15. claims: [(부호, ID)]. 요소·상태 ID 단위로 부모와 지금을 비교한다."""
-    cur = {k: _index(model, k) for k in SHAPE}
-    old = {k: _index(pmodel, k) for k in SHAPE}
+    """SS-15. claims: [(부호, ID)]. 요소·상태 ID 단위로 부모와 지금을 비교한다.
+
+    0.2가 끼면 정규화 elements·states로 비교하고 siblings(순서)는 보지 않는다. entry·next는 전체를 비교한다.
+    """
+    if legacy_pair(model, pmodel) or not _readable(model, pmodel):
+        cur = {k: _index(model, k) for k in SHAPE}
+        old = {k: _index(pmodel, k) for k in SHAPE}
+        flows = {k for k in FLOW if model.get(k) != pmodel.get(k)}
+    else:
+        n, pn = normalize(model), normalize(pmodel)
+        cur = {"elements": n.elements, "states": n.states}
+        old = {"elements": pn.elements, "states": pn.states}
+        flows = {k for k in FLOW if getattr(n, k) != getattr(pn, k)}
+    yield from _compare(claims, cur, old, flows)
+
+
+def _compare(claims, cur, old, flows):
+    """cur·old: {"elements"|"states": {ID: 필드}}. flows: 바뀐 entry·next 키 집합."""
     ids = set().union(*cur.values(), *old.values())
     in_cur = {i for i in ids if any(i in cur[k] for k in SHAPE)}
     in_old = {i for i in ids if any(i in old[k] for k in SHAPE)}
     added = in_cur - in_old
     removed = in_old - in_cur
     changed = {i for i in in_cur & in_old if any(cur[k].get(i) != old[k].get(i) for k in SHAPE)}
-    changed |= {k for k in FLOW if model.get(k) != pmodel.get(k)}
+    changed |= flows
     said = {s: {i for sign, i in claims if sign == s} for s in "+-~"}
     flow_signs = sorted(f"{s}{i}" for s, i in claims if i in FLOW and s != "~")
     bad_plus = sorted(i for i in said["+"] if i not in added and i not in FLOW)

@@ -184,6 +184,33 @@ def only(c, *rules):
     return Counter({k: v for k, v in c.items() if k[0] in rules})
 
 
+FIXTURE02 = Path(__file__).resolve().parent / "fixtures" / "model-0.2"
+STEM02 = "A-001-스플래시-기획-v0.1.0"
+DOC2 = MODEL_DIR + STEM02 + ".md"
+M2 = MODEL_DIR + STEM02 + ".screen.yaml"
+
+
+def with_v010(edits=None):
+    """예시 위에 화면 모델 0.2 fixture(v0.1.0 기획 문서와 모델)를 얹는 edits.
+
+    edits(예시 기준 경로)를 먼저 넣고 DOC2, M2를 마지막 두 항목으로 둔다. bump(base=...)가 마지막 두 항목을 읽기 때문이다.
+    edits에 DOC2나 M2가 있으면 fixture 대신 그 값을 쓴다.
+    """
+    out = dict(edits or {})
+    doc = out.pop(DOC2, (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8"))
+    model = out.pop(M2, (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8"))
+    out[DOC2] = doc
+    out[M2] = model
+    return out
+
+
+def fixture02(old, new, count=1):
+    """M2 fixture의 old를 new로 바꾼 (경로, 텍스트). old가 정확히 count번 있어야 한다."""
+    text = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    assert text.count(old) == count, f"{M2}: {old!r} 가 {text.count(old)}번 있다(기대 {count})"
+    return M2, text.replace(old, new)
+
+
 def bump(version, row, *, model_sub=(), doc_sub=(), date="2026-11-26", base=None):
     """새 버전 두 파일 edits. base(앞선 bump 결과)가 있으면 그 마지막 두 파일에서, 없으면 예시 v0.0.1에서 만든다.
 

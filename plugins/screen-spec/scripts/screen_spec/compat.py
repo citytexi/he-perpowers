@@ -17,10 +17,9 @@ CONFIG_VERSION = 1
 READABLE_CONFIG_VERSIONS = (1,)
 
 # 화면 모델 형식 버전(문자열). 새로 저장할 때 쓰는 값과, 읽을 수 있는 값.
-# 정본은 #7이 정하는 스키마 모듈로 옮기고, 이 모듈은 그것을 가져다 쓴다.
-# 옛 버전을 이 목록에서 빼려면, 그 버전을 메모리에서 새 형식으로 바꾸는 변환기를 먼저 둔다.
-SCHEMA_VERSION = "0.1"
-READABLE_SCHEMA_VERSIONS = ("0.1",)
+# 정본은 `model/schema.py`다. 이 모듈은 같은 이름으로 가져다 쓴다.
+# 옛 버전을 읽을 수 있는 목록에서 빼려면, 그 버전을 메모리에서 새 형식으로 바꾸는 변환기를 먼저 둔다.
+from .model.schema import READABLE_SCHEMA_VERSIONS, SCHEMA_VERSION  # noqa: E402,F401
 
 CONFIG_FILE = "screen-spec.config.yaml"
 
