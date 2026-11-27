@@ -38,7 +38,7 @@ class IndexEntry(NamedTuple):
 
 def json_script(value):
     """패널 데이터를 담는 <script>. 스크립트·HTML을 깨는 문자는 \\uXXXX로 바꾼다."""
-    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), default=str)
     for ch, code in (("<", "\\u003c"), (">", "\\u003e"), ("&", "\\u0026"), (" ", "\\u2028"), (" ", "\\u2029")):
         text = text.replace(ch, code)
     return f'<script type="application/json" id="ss-data">{text}</script>'

@@ -11,12 +11,16 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
+sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
 from lintcase import CLI, DOC2, M2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
+from screen_spec import render, render_cmd  # noqa: E402
+from screen_spec.render import source  # noqa: E402
 
 OUT = "build/screens/"
 APP = OUT + "sample/A-001_스플래시/"
 V1 = APP + "A-001-스플래시-기획-v0.0.1.html"
 V2 = APP + "A-001-스플래시-기획-v0.1.0.html"
+M1 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
 INDEX = OUT + "index.html"
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 
@@ -163,7 +167,73 @@ class RenderCmdCase(unittest.TestCase):
             self.assertEqual(l, unicodedata.normalize("NFC", l))
         code, out = self.run_render(root=root)
         self.assertEqual(code, 0)
-        self.assertFalse(any(l.startswith("삭제\t") for l in out), out)
+        self.assertTrue(out and all(l.startswith("유지\t") for l in out), out)
+        self.assertIn(M1, (root / V1).read_text(encoding="utf-8"))
+        index = (root / INDEX).read_text(encoding="utf-8")
+        self.assertEqual((index.count(">v0.0.1</a>"), index.count(">v0.1.0</a>")), (1, 1))
+
+    def in_process(self, owner, name, value):
+        """owner(모듈 또는 사전)의 name을 value로 잠시 바꾸고 render_cmd.run을 프로세스 안에서 부른다."""
+        is_dict = isinstance(owner, dict)
+        saved = owner[name] if is_dict else getattr(owner, name)
+        owner.__setitem__(name, value) if is_dict else setattr(owner, name, value)
+        try:
+            return render_cmd.run(self.root, None, False, render.DEFAULT_FORMAT)
+        finally:
+            owner.__setitem__(name, saved) if is_dict else setattr(owner, name, saved)
+
+    def test_duplicate_output_target(self):
+        """NFD·NFC 두 표기의 폴더처럼 두 모델이 같은 출력 경로로 가면 둘째는 쓰지 않고 오류로 알린다."""
+        real = source.collect
+
+        def twice(ctx, ids):
+            col = real(ctx, ids)
+            col.inputs.append(col.inputs[0])
+            return col
+        lines, code = self.in_process(source, "collect", twice)
+        self.assertEqual(code, 1)
+        self.assertIn("오류\t" + V1 + "\t" + M1 + ": 같은 출력 경로를 다른 화면 모델이 이미 만들었다. 쓰지 않았다", lines)
+        self.assertEqual([l.split("\t")[0] for l in lines if l.split("\t")[1] == V1], ["생성", "오류"])
+
+    def test_backend_exception_isolated(self):
+        backend = render.BACKENDS[render.DEFAULT_FORMAT]
+
+        def screen(inp):
+            if inp.model_rel == M2:
+                raise RuntimeError("터졌다\n둘째 줄")
+            return backend.screen(inp)
+        self.run_render()
+        before = (self.root / V2).read_bytes()
+        lines, code = self.in_process(render.BACKENDS, render.DEFAULT_FORMAT, backend._replace(screen=screen))
+        self.assertEqual(code, 1)
+        self.assertIn("오류\t" + M2 + "\t렌더링 중 내부 오류: RuntimeError: 터졌다. 플러그인 저장소에 이슈를 연다", lines)
+        self.assertIn("유지\t" + V1, lines)
+        self.assertIn("갱신\t" + INDEX, lines)
+        self.assertFalse(any(l.startswith("삭제\t") for l in lines), lines)
+        self.assertEqual((self.root / V2).read_bytes(), before)
+        self.assertIn("그리지 못함", (self.root / INDEX).read_text(encoding="utf-8"))
+
+    def test_unquoted_date_in_01_model(self):
+        """SafeLoader가 날짜로 읽는 description도 lint를 통과하면 그린다."""
+        rel = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
+        text = (self.root / rel).read_text(encoding="utf-8")
+        old = "description: 앱 로고 애니메이션. 화면 중앙"
+        self.assertIn(old, text)
+        (self.root / rel).write_text(text.replace(old, "description: 2024-01-01", 1), encoding="utf-8")
+        code, out = self.run_render()
+        self.assertEqual(code, 0, out)
+        self.assertIn("생성\t" + V1, out)
+        self.assertIn('"description":"2024-01-01"', (self.root / V1).read_text(encoding="utf-8"))
+
+    def test_old_output_larger_than_new(self):
+        self.run_render()
+        target = self.root / V1
+        target.write_bytes(target.read_bytes() + b"x" * 4096)
+        code, out = self.run_render()
+        self.assertEqual(code, 0, out)
+        self.assertIn("갱신\t" + V1, out)
+        code, out = self.run_render()
+        self.assertIn("유지\t" + V1, out)
 
     def test_deterministic_across_cwd_and_seed(self):
         r1, _ = make_repo(Path(self.tmp) / "d1", with_v010())

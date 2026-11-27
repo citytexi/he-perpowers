@@ -1,4 +1,5 @@
 """렌더 입력 수집: 화면 폴더마다 검증을 통과한 모델과 기획 문서의 이력·미확정 사항을 모은다."""
+import os
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -58,16 +59,31 @@ def collect(ctx, screen_ids):
         if issue.rule in MODEL_RULES:
             by_path.setdefault(issue.path, []).append(issue)
     out = Collected()
+    seen = set()   # 이미 모은 모델 파일의 (장치, inode)
     folders = sorted(screens.scan(ctx), key=lambda sf: (sf.app, sf.screen_id))
     for sf in folders:
         if screen_ids is not None and sf.screen_id not in screen_ids:
             continue
         for v in sf.sorted_versions():
             rel = sf.versions[v].get("model")
-            if rel is not None:
-                _one(ctx, sf, v, rel, by_path.get(rel, []), out)
+            if rel is None:
+                continue
+            ident = _file_id(ctx, rel)
+            if ident is not None and ident in seen:
+                # 정규화를 무시하는 파일 시스템에서는 NFC·NFD 두 표기가 같은 파일로 함께 나온다. 한 번만 그린다
+                continue
+            seen.add(ident)
+            _one(ctx, sf, v, rel, by_path.get(rel, []), out)
     out.issues.sort(key=sort_key)
     return out
+
+
+def _file_id(ctx, rel):
+    try:
+        st = os.stat(ctx.root / rel)
+    except OSError:
+        return None
+    return st.st_dev, st.st_ino
 
 
 def _one(ctx, sf, v, rel, issues, out):
@@ -89,7 +105,7 @@ def _one(ctx, sf, v, rel, issues, out):
         out.warnings.append((doc_path, DOC_WARNING + reason))
         doc.error = reason
     out.inputs.append(ScreenInput(
-        app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, title=model["screen"]["title"], version=v, model_rel=rel,
+        app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, title=model["screen"]["title"], version=v, model_rel=ctx.nfc(rel),
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
         states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v))))
 

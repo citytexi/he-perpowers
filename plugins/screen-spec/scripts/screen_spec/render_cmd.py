@@ -4,6 +4,7 @@
 `--screen`을 주면 목록(index)을 쓰지 않고 지우지도 않는다.
 """
 import os
+import stat
 import unicodedata
 from pathlib import Path
 
@@ -46,11 +47,13 @@ def _write(root, rel, data, check):
     old = None
     if fsutil.exists(path):
         try:
-            old = fsutil.read_regular(path, len(data) + 1)
+            st = os.lstat(path)
+            if stat.S_ISREG(st.st_mode) and st.st_size != len(data):
+                old = b""   # 크기가 달라 내용도 다르다. 읽지 않고 갱신으로 처리한다
+            else:
+                old = fsutil.read_regular(path, len(data) + 1)
         except fsutil.NotRegularFile as exc:
-            if not str(exc).endswith("보다 커서 읽지 않는다"):
-                return _line("오류", rel, f"{rel}: {exc}. 쓰지 않았다")
-            old = b""   # 너무 커서 다르다. 아래에서 갱신으로 처리한다
+            return _line("오류", rel, f"{rel}: {exc}. 쓰지 않았다")
         except OSError as exc:
             return _line("오류", rel, f"{rel}: 읽을 수 없다({type(exc).__name__}). 쓰지 않았다")
     if old == data:
@@ -77,13 +80,18 @@ def _is_current(ctx, doc_rel):
 
 
 def _index_entries(ctx, suffix, rendered):
+    """목록 항목. 같은 출력 경로로 가는 모델(NFC·NFD 두 표기)은 처음 것 하나만 둔다."""
     out = []
+    listed = set()
     for sf in sorted(screens.scan(ctx), key=lambda s: (s.app, s.screen_id)):
         for v in sf.sorted_versions():
             rel = sf.versions[v].get("model")
             if rel is None:
                 continue
             target = _out_rel(rel, suffix)
+            if target in listed:
+                continue
+            listed.add(target)
             href = target[len(OUT_DIR):] if target in rendered else None
             out.append(html_viewer.IndexEntry(
                 app=_nfc(sf.app), screen_id=sf.screen_id, screen_name=sf.screen_name,
@@ -146,15 +154,27 @@ def run(root, screen_ids, check, fmt):
 
     files = []   # (rel, 줄)
     rendered = set()
+    kept = {_out_rel(rel, backend.suffix) for rel in col.failed}   # 그리지 못해 기존 출력을 남길 경로
     for inp in col.inputs:
         rel = _out_rel(inp.model_rel, backend.suffix)
+        if rel in rendered:
+            files.append((rel, _line("오류", rel, f"{inp.model_rel}: 같은 출력 경로를 다른 화면 모델이 이미 만들었다. 쓰지 않았다")))
+            continue
+        try:
+            page = backend.screen(inp).encode("utf-8")
+        except Exception as exc:   # 모델 하나의 내부 오류로 나머지 화면과 목록을 잃지 않는다
+            first = (str(exc).splitlines() or [""])[0]
+            files.append((inp.model_rel, _line(
+                "오류", inp.model_rel, f"렌더링 중 내부 오류: {type(exc).__name__}: {first}. 플러그인 저장소에 이슈를 연다")))
+            kept.add(rel)
+            continue
         rendered.add(rel)
-        files.append((rel, _write(root, rel, backend.screen(inp).encode("utf-8"), check)))
+        files.append((rel, _write(root, rel, page, check)))
     if screen_ids is None:
         entries = _index_entries(ctx, backend.suffix, rendered)
         rendered.add(INDEX_REL)
         files.append((INDEX_REL, _write(root, INDEX_REL, backend.index(entries).encode("utf-8"), check)))
-        known_paths = rendered | {_out_rel(rel, backend.suffix) for rel in col.failed}
+        known_paths = rendered | kept
         for line in _stale(root, known_paths, backend.suffix, check):
             files.append((line.split("\t")[1], line))
     files.sort(key=lambda t: t[0])
