@@ -53,8 +53,9 @@
 | `lint` | `/screen-spec:lint` | `screen-spec lint --notes`와 사람 판단 항목을 점검하고 보고서를 남긴다 |
 
 - 규칙의 본문은 [wiki-rules.md](wiki-rules.md)에 있다. 스킬은 그 절을 가리키고, 대상 저장소의 `wiki/conventions.md`, `wiki/conventions.local.md`를 함께 읽는다.
-- `ingest`와 `lint`는 끝에 `screen-spec lint`를 돌려 오류를 0으로 만든다. `query`는 파일을 저장했을 때만 돈다.
+- 세 스킬은 파일을 바꿨으면(`wiki/log.md` 포함) 끝에 `screen-spec lint`를 돌려 오류를 0으로 만든다. `query`도 log를 남기므로 매번 돈다.
 - WK-01(민감 패턴)은 예외다. 스킬은 고치지 않고 파일과 줄을 보고한 뒤 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.
+- 두 번째 예외는 이번 ingest 대상이 아닌 원본의 WK-06(sources 페이지 없음)이다. 스킬은 그 페이지를 대신 만들지 않고, ingest할 원본이 남았다고 보고한다.
 - 위키가 초기화되지 않았으면(WK-00) 스킬은 `/screen-spec:init`을 안내하고 멈춘다.
 
 ## 필요한 것

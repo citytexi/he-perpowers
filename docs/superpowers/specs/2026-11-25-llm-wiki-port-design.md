@@ -272,6 +272,7 @@ WK-09 상세 (목록 파일이 있을 때)
 공통
 - 규칙은 `${CLAUDE_PLUGIN_ROOT}/docs/wiki-rules.md`와 대상 저장소 `wiki/conventions.md`, `wiki/conventions.local.md`에서 읽는다. 템플릿은 `wiki/templates.local/` → `wiki/templates/` 순.
 - 작업 끝에 `screen-spec lint`를 돌려 오류 0까지 고친다(참고 위키의 "lint 돌려줘를 기다리지 않는다" 유지). **WK-01은 예외**: 고치지 않고 파일과 줄을 사용자에게 보고해 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인한다. 처리 전에는 커밋하지 않는다.
+- 두 번째 예외는 이번 ingest 대상이 아닌 원본의 WK-06이다. 그 원본의 페이지를 대신 만들지 않고, ingest할 원본이 남았다고 보고한다.
 - `raw/`는 읽기만 한다. `raw/<앱>/` 쓰기는 #8 스킬만 한다(storage-rules §4).
 - 실명 마스킹은 `wiki.mask_names`, 개인정보 페이지 위치는 `wiki.private_pages`가 켜졌을 때만 적용한다.
 - 등록부(`screen-ids.yaml`)에 있지만 개념 페이지가 아직 없는 화면은 링크 없이 `` `<화면ID>` <이름> (미기획) ``처럼 적는다. 등록부에 없으면 링크와 이름 없이 ID만 코드 서식으로 적는다(예: 시나리오의 `` `G-001` ``).

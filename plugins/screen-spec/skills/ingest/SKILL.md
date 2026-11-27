@@ -59,7 +59,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 ## 끝내는 조건
 
 - 대상 원본마다 `wiki/sources/<stem>.md`가 있다.
-- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01과 이번 대상이 아닌 원본의 WK-06뿐이며, 둘 다 보고한 상태다(WK-01은 확인도 받는다. `wiki-rules.md` "ingest" 9단계).
+- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01과 이번 대상이 아닌 원본의 WK-06뿐이며, 둘 다 보고한 상태다. WK-06은 `wiki-rules.md` "ingest" 9단계를, WK-01은 확인까지 받는 `wiki-rules.md` "공통 규칙" 5를 따른다.
 - `wiki/index.md`와 `wiki/log.md`에 이번 작업이 반영됐다.
 - 배치 모드면 끝에 한 번에 보고한다: "소스 N개 처리, 페이지 M개 생성·갱신, 모순 K건". 모순 건은 등록한 `open-questions.md` 항목을 함께 든다.
 
