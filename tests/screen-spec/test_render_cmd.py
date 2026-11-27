@@ -225,6 +225,32 @@ class RenderCmdCase(unittest.TestCase):
         self.assertEqual((self.root / V2).read_bytes(), before)
         self.assertIn("그리지 못함", (self.root / INDEX).read_text(encoding="utf-8"))
 
+    def test_index_exception_isolated(self):
+        """목록을 그리다 예외가 나면 목록 오류 한 줄을 내고, 기존 목록과 화면 출력은 그대로 둔다(#25)."""
+        backend = render.BACKENDS[render.DEFAULT_FORMAT]
+
+        def index(entries):
+            raise RuntimeError("목록이 터졌다\n둘째 줄")
+        self.run_render()
+        before = (self.root / INDEX).read_bytes()
+        lines, code = self.in_process(render.BACKENDS, render.DEFAULT_FORMAT, backend._replace(index=index))
+        self.assertEqual(code, 1)
+        self.assertIn("오류\t" + INDEX + "\t목록을 그리는 중 내부 오류: RuntimeError: 목록이 터졌다. 플러그인 저장소에 이슈를 연다",
+                      lines)
+        self.assertIn("유지\t" + V1, lines)
+        self.assertFalse(any(l.startswith("삭제\t") for l in lines), lines)
+        self.assertEqual((self.root / INDEX).read_bytes(), before)
+
+    def test_hardlinked_model_reported(self):
+        """다른 경로에 하드링크로 둔 같은 모델 파일도 건너뛰지 않고 검사해 오류를 알린다(#25)."""
+        m3 = MODEL_DIR + "A-001-스플래시-기획-v0.0.2.screen.yaml"
+        os.link(self.root / M1, self.root / m3)
+        code, out = self.run_render()
+        self.assertEqual(code, 1, out)
+        self.assertIn("SS-09\t오류\t" + m3 + "\tversion v0.0.1이 파일명의 v0.0.2와 다르다", out)
+        self.assertIn("생성\t" + V1, out)
+        self.assertFalse(any(l.split("\t")[1].endswith("v0.0.2.html") for l in out), out)
+
     def test_unquoted_date_in_01_model(self):
         """SafeLoader가 날짜로 읽는 description도 lint를 통과하면 그린다."""
         rel = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"

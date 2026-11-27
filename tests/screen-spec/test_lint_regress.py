@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import unittest
 from collections import Counter
@@ -206,14 +207,14 @@ REC = ("entry:\n  - when: 앱 아이콘으로 실행", "entry: &a\n  - *a\n  - w
 class PerFileGuardTest(Base):
     """4. 파일 하나의 내부 오류가 다른 파일 검사를 막지 않는다."""
 
-    def test_recursive_doc_isolated(self):
+    def test_recursive_doc_compared(self):
+        """자기 자신을 품은 entry도 프론트매터와 모델을 끝까지 비교한다(#25 전에는 RecursionError로 LINT-ERR였다)."""
         edits = dict([replace(MD, *REC), replace(MODEL, *REC)])
         other = second_screen("\n## 기타\n\n내용\n")
         edits.update(other)
         code, got = self.lint(edits)
-        errs = [k for k in got if k[0] == "LINT-ERR"]
-        self.assertEqual([k[:3] for k in errs], [("LINT-ERR", ERR, MD)], got)
-        self.assertTrue(errs[0][3].startswith("검사 중 내부 오류(ss_doc): RecursionError"), errs[0][3])
+        self.assertFalse(pick(got, "LINT-ERR"), got)
+        self.assertFalse([k for k in pick(got, "SS-11") if k[2] == MD], got)
         other_md = next(k for k in other if k.endswith(".md"))
         self.assertEqual(pick(got, "SS-12"),
                          Counter({("SS-12", ERR, other_md, "양식에 없는 `##` 섹션: 기타"): 1}))
@@ -380,6 +381,26 @@ class EarlierRowsTest(Base):
             ("SS-13", ERR, md_of("v0.0.3"),
              "v0.0.2 행의 바뀐 ID '없음'가 형식에 맞지 않는다(백틱 안 `최초`·`없음`·`+~-ID` 목록)"): 1,
             ("SS-13", ERR, md_of("v0.0.3"), "개정 이력의 앞 행이 부모 v0.0.2 문서의 행과 다르다"): 1}))
+
+
+def alias_chain(depth, indent="    "):
+    """0.1 요소에 둘 `meta` 키. 별칭으로 단계마다 두 배로 겹쳐, 펼치면 노드가 2^depth개다."""
+    lines = [f"{indent}meta:", f"{indent}  a0: &a0 {{x: 1}}"]
+    lines += [f"{indent}  a{i}: &a{i} [*a{i-1}, *a{i-1}]" for i in range(1, depth + 1)]
+    return "\n".join(lines) + "\n"
+
+
+class DeepAliasCompareTest(Base):
+    """14. 따로 읽은 두 버전의 모델이 모두 별칭으로 깊게 겹쳐 있어도 SS-14·SS-15 비교가 곧 끝난다(#25)."""
+
+    def test_patch_bump_with_deep_aliases(self):
+        logo = "    description: 앱 로고 애니메이션. 화면 중앙\n"
+        base = dict([(MD, read(MD)), replace(MODEL, logo, logo + alias_chain(40))])
+        patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE, base=base)
+        start = time.monotonic()
+        code, got = self.lint(patch)
+        self.assertLess(time.monotonic() - start, 10.0)
+        self.assertEqual(pick(got, *H13), Counter())
 
 
 class FindRootEnvTest(Base):

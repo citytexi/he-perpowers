@@ -2,6 +2,7 @@
 
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_readiness.py' -v
 """
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
+import lintcase  # noqa: E402
 from lintcase import EXAMPLE, FIXTURE02, MODEL_DIR, STEM02  # noqa: E402
 from screen_spec import compat  # noqa: E402
 from screen_spec.model import readiness  # noqa: E402
@@ -213,6 +215,23 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual({r.id: r.kind for r in reg}, {
             "DS-01": "element", "DS-02": "element", "DS-03": "element", "DS-04": "element", "DS-05": "element",
             "DS-06": "screen", "DS-07": "state", "DS-08": "screen", "DS-09": "element"})
+
+    def test_registration_errors_raise(self):
+        # 등록 실수는 assert가 아니라 ValueError라 `python -O`에서도 드러난다(#25)
+        with self.assertRaisesRegex(ValueError, "DS-99: 대상 종류 'page'"):
+            readiness._rule("DS-99", compat.NOTE, "제목", "page")
+        dup = [readiness.Rule("DS-02", compat.NOTE, "", "screen", None), readiness.Rule("DS-01", compat.NOTE, "", "screen", None),
+               readiness.Rule("DS-02", compat.NOTE, "", "element", None)]
+        with self.assertRaisesRegex(ValueError, "같은 규칙 ID를 두 번 등록했다: DS-02"):
+            readiness._registry(dup)
+        self.assertEqual([r.id for r in readiness._registry(dup[1:2] + dup[:1])], ["DS-01", "DS-02"])
+
+    def test_registration_checks_survive_optimize(self):
+        code = ("import sys; sys.path.insert(0, %r)\nfrom screen_spec.model import readiness\n"
+                "try:\n    readiness._rule('DS-99', 'x', 'y', 'page')\nexcept ValueError:\n    print('raised')\n"
+                % str(lintcase.PLUGIN / "scripts"))
+        res = subprocess.run([sys.executable, "-O", "-c", code], capture_output=True, text=True, check=False)
+        self.assertEqual(res.stdout.strip(), "raised", res.stderr)
 
     def test_max_percent(self):
         for cfg in (None, {}, {"lint": 3}, {"lint": {}}):

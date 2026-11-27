@@ -27,7 +27,10 @@ def check(ctx):
 
 
 def model_errors(ctx):
-    """MODEL_RULES(SS-09·SS-10·SS-22)에 `오류`가 있는 모델 경로 집합. 한 번만 계산해 ctx.memo("ds.model_errors")에 둔다."""
+    """MODEL_RULES(SS-09·SS-10·SS-22)에 `오류`가 있는 모델 경로 집합. 한 번만 계산해 ctx.memo("ds.model_errors")에 둔다.
+
+    ss_model.check·ss_refs.check는 결과를 캐시하므로 lint가 이미 돌린 검사를 다시 돌리지 않는다.
+    """
     return ctx.memo("ds.model_errors", "all", lambda: {
         issue.path for issue in [*ss_model.check(ctx), *ss_refs.check(ctx)]
         if issue.rule in MODEL_RULES and issue.level == ERROR})

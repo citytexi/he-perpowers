@@ -103,6 +103,26 @@ class LintDsTest(unittest.TestCase):
         edits[rel] = text
         return with_v010(edits)
 
+    def test_model_rules_run_once(self):
+        """lint 한 번에 SS-09·SS-10(ss_model)과 SS-22(ss_refs) 검사는 모델마다 한 번만 돈다. DS 건너뛰기 판정은 그 결과를 다시 쓴다(#25)."""
+        from screen_spec import lint
+        from screen_spec.lint import ss_model, ss_refs
+        root, _ = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), with_v010())
+        calls = Counter()
+        saved = ss_model._model, ss_refs._model
+
+        def count(name, fn):
+            def wrapped(ctx, *args):
+                calls[name] += 1
+                return fn(ctx, *args)
+            return wrapped
+        ss_model._model, ss_refs._model = count("ss_model", saved[0]), count("ss_refs", saved[1])
+        try:
+            lint.run(root, None, notes=True)
+        finally:
+            ss_model._model, ss_refs._model = saved
+        self.assertEqual(calls, Counter({"ss_model": 2, "ss_refs": 2}))   # 모델 두 개(v0.0.1, v0.1.0)
+
     def test_example_default_output_unchanged(self):
         root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)))
         self.assertEqual(lintcase.lint(root, sha, rules=None), (0, BASE_OUT))

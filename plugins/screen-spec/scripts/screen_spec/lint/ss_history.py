@@ -2,6 +2,7 @@
 import re
 
 from ..compat import ERROR, READABLE_SCHEMA_VERSIONS
+from ..model.compare import same
 from ..model.normal import flow, normalize
 from . import screens, ss_git
 from .core import Issue, guarded
@@ -232,7 +233,7 @@ def _bump(v, parent, model, pmodel):
         return
     if legacy_pair(model, pmodel) or not _readable(model, pmodel):
         for key in keys:
-            if model.get(key) != pmodel.get(key):
+            if not same(model.get(key), pmodel.get(key)):
                 yield "SS-14", f"{unit} 올림인데 {key}가 부모 {plabel}와 다르다"
         return
     # 0.2가 끼면 정규화 모델로 비교한다(설계 5.3, 5.9). 마이너는 entry·next의 흐름 투영만,
@@ -246,7 +247,7 @@ def _bump(v, parent, model, pmodel):
                  ("elements", n.elements, pn.elements), ("elements", n.siblings, pn.siblings),
                  ("states", n.states, pn.states))
     for key, cur, old in pairs:
-        if cur != old:
+        if not same(cur, old):
             yield "SS-14", f"{unit} 올림인데 {key}가 부모 {plabel}와 다르다"
 
 
@@ -278,12 +279,12 @@ def _changes(claims, model, pmodel):
     if legacy_pair(model, pmodel) or not _readable(model, pmodel):
         cur = {k: _index(model, k) for k in SHAPE}
         old = {k: _index(pmodel, k) for k in SHAPE}
-        flows = {k for k in FLOW if model.get(k) != pmodel.get(k)}
+        flows = {k for k in FLOW if not same(model.get(k), pmodel.get(k))}
     else:
         n, pn = normalize(model), normalize(pmodel)
         cur = {"elements": n.elements, "states": n.states}
         old = {"elements": pn.elements, "states": pn.states}
-        flows = {k for k in FLOW if getattr(n, k) != getattr(pn, k)}
+        flows = {k for k in FLOW if not same(getattr(n, k), getattr(pn, k))}
     yield from _compare(claims, cur, old, flows)
 
 
@@ -294,7 +295,7 @@ def _compare(claims, cur, old, flows):
     in_old = {i for i in ids if any(i in old[k] for k in SHAPE)}
     added = in_cur - in_old
     removed = in_old - in_cur
-    changed = {i for i in in_cur & in_old if any(cur[k].get(i) != old[k].get(i) for k in SHAPE)}
+    changed = {i for i in in_cur & in_old if any(not same(cur[k].get(i), old[k].get(i)) for k in SHAPE)}
     changed |= flows
     said = {s: {i for sign, i in claims if sign == s} for s in "+-~"}
     flow_signs = sorted(f"{s}{i}" for s, i in claims if i in FLOW and s != "~")
