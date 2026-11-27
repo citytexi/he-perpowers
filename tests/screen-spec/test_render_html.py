@@ -20,6 +20,10 @@ from test_render_data import M2_MODEL, collect  # noqa: E402
 
 PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EVIL_TEXT = "</script><script>alert(1)</script> x y"
+CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+            'script-src \'unsafe-inline\'; img-src data:">')
+HEAD_START = '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' + CSP_META + "\n"
+REMOTE_IMG = '<img src="https://example.invalid/p.png">'
 SS_DATA = re.compile(r'<script type="application/json" id="ss-data">(.*?)</script>', re.S)
 
 
@@ -54,6 +58,20 @@ states:
     return {M2: text}
 
 
+def remote_img_model():
+    """바깥 이미지를 불러오는 custom 요소가 있는 모델."""
+    old = "states:\n"
+    assert M2_MODEL.count(old) == 1
+    return {M2: M2_MODEL.replace(old, """  - id: widget
+    type: custom
+    visible_in: [default]
+    props:
+      html: %s
+      reason: 차트
+states:
+""" % json.dumps(REMOTE_IMG), 1)}
+
+
 class RenderScreenTest(unittest.TestCase):
     def setUp(self):
         self.inp = second_input()
@@ -61,7 +79,7 @@ class RenderScreenTest(unittest.TestCase):
 
     def test_meta_and_shape(self):
         out = self.out
-        self.assertTrue(out.startswith("<!DOCTYPE html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"utf-8\">\n"))
+        self.assertTrue(out.startswith(HEAD_START))
         self.assertTrue(out.endswith("</html>\n"))
         self.assertFalse(out.endswith("\n\n"))
         self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
@@ -108,6 +126,14 @@ class RenderScreenTest(unittest.TestCase):
         for pat in (r'(?i)\b(src|href)\s*=\s*["\']?\s*(https?:|//)', r'(?i)url\(\s*["\']?\s*(https?:|//)',
                     r'(?i)@import', r'(?i)<link\b', r'fetch\(', r'XMLHttpRequest', r'localStorage'):
             self.assertIsNone(re.search(pat, self.out), pat)
+
+    def test_csp_blocks_custom_remote_loads(self):
+        """custom html의 바깥 이미지는 CSP가 막는다. srcdoc iframe은 부모 문서의 정책을 물려받는다."""
+        out = render_screen(second_input(remote_img_model()))
+        self.assertTrue(out.startswith(HEAD_START))
+        self.assertEqual(out.count("Content-Security-Policy"), 1)
+        self.assertIn('srcdoc="&lt;img src=&quot;https://example.invalid/p.png&quot;&gt;"', out)
+        self.assertLess(out.index("screen-spec-source"), 1024)
 
     def test_backend_registered(self):
         b = render.BACKENDS["html-viewer"]
@@ -181,6 +207,8 @@ class RenderIndexTest(unittest.TestCase):
         self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
         self.assertNotIn("screen-spec-schema", out)
         self.assertNotIn("<script", out)
+        self.assertTrue(out.startswith(HEAD_START))
+        self.assertEqual(out.count("Content-Security-Policy"), 1)
         self.assertTrue(out.endswith("</html>\n"))
 
     def test_index_groups(self):

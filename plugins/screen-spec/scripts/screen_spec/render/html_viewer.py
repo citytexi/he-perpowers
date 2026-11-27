@@ -21,6 +21,9 @@ PROP_LABELS = {
     "dark_asset": "다크 에셋", "animation": "애니메이션", "count_hint": "항목 수 힌트", "empty_state": "빈 상태",
     "indicator": "표시 방식", "name": "아이콘 이름", "html": "HTML", "reason": "예외 사유",
 }
+# 뷰어가 바깥 자원을 하나도 불러오지 않게 한다(설계 2). custom 요소의 srcdoc iframe도 이 정책을 물려받는다.
+CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
 DEVICES = (("phone", "폰"), ("small", "작은 폰"), ("tablet", "태블릿"), ("font200", "폰트 200%"), ("dark", "다크"))
 
 
@@ -59,6 +62,7 @@ def render_screen(inp):
         '<html lang="ko">',
         "<head>",
         '<meta charset="utf-8">',
+        CSP_META,
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
         f'<meta name="screen-spec-schema" content="{esc(inp.schema_version)}">',
@@ -228,7 +232,7 @@ PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "props": _props_
 
 def render_index(entries):
     """앱 -> 화면 -> 버전 목록. 입력 순서대로 묶는다. href가 None인 버전은 링크 없이 "그리지 못함"."""
-    parts = ["<!DOCTYPE html>", '<html lang="ko">', "<head>", '<meta charset="utf-8">',
+    parts = ["<!DOCTYPE html>", '<html lang="ko">', "<head>", '<meta charset="utf-8">', CSP_META,
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
              "<title>화면 목록</title>", "<style>", _asset("viewer.css") + "</style>", "</head>", '<body class="ss-index">',
