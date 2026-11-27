@@ -24,7 +24,8 @@ def renderer_sources():
     out = [p.relative_to(PLUGIN).as_posix() for pattern in ("scripts/screen_spec/render/*.py", "renderer/assets/*")
            for p in PLUGIN.glob(pattern) if p.is_file()]
     out += ["scripts/screen_spec/model/normal.py", "scripts/screen_spec/model/migrate.py", "scripts/screen_spec/lint/specdoc.py",
-            "scripts/screen_spec/render_cmd.py", "scripts/screen_spec/lint/screens.py"]
+            "scripts/screen_spec/render_cmd.py", "scripts/screen_spec/lint/screens.py",
+            "scripts/screen_spec/model/visibility.py", "scripts/screen_spec/model/readiness.py"]
     return sorted(out)
 
 

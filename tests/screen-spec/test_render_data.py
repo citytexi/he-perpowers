@@ -50,7 +50,7 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 class CollectTest(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.1.0", "html-viewer", ["html-viewer"]))
+        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.2.0", "html-viewer", ["html-viewer"]))
 
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
