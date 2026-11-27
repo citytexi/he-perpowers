@@ -153,6 +153,16 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(custom_ratio(norm), (0, 3))
         self.assertEqual([x.passed for x in rule(evaluate(norm, "A-001", 20), "DS-08")], [True])
 
+    def test_ds08_legacy_model_not_target(self):
+        # 0.1은 type이 자유 문자열이라 custom이 0.2의 예외 요소와 뜻이 같지 않다. legacy면 DS-08 항목을 만들지 않는다
+        model = {"schema_version": "0.1", "elements": [{"id": "a", "type": "custom"}, {"id": "b", "type": "text"}],
+                 "states": STATES}
+        norm = normalize(model)
+        self.assertEqual(custom_ratio(norm), (1, 2))
+        self.assertEqual(rule(evaluate(norm, "A-001", 20, legacy=True), "DS-08"), [])
+        self.assertEqual([x.passed for x in rule(evaluate(norm, "A-001", 20), "DS-08")], [False])
+        self.assertEqual([x.passed for x in rule(evaluate(norm, "A-001", 20, legacy=False), "DS-08")], [False])
+
     def test_no_elements(self):
         c = run([])
         self.assertEqual(rule(c, "DS-08"), [])

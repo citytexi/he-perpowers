@@ -73,6 +73,8 @@ ANCHOR = """  - &dup
     props: {text: 안녕}
   - *dup
 """
+LOGO_IMAGE = "  - id: logo\n    type: image\n"
+LOGO_CUSTOM = "  - id: logo\n    type: custom\n"
 # 예시 v0.0.1의 retry-button을 컨테이너로 바꾸고 그 아래에 같은 ID를 다시 둔다(retry-button > wrap > retry-button).
 NESTED_DUP = ("  - id: retry-button\n    type: button\n",
               "  - id: retry-button\n    type: container\n    children:\n      - id: wrap\n        type: container\n"
@@ -167,6 +169,11 @@ class LintDsTest(unittest.TestCase):
         self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
         _, got = self.run_edits(edits, notes=True)
         self.assertEqual(only(got, "LINT-ERR"), Counter())
+
+    def test_legacy_custom_no_ds08(self):
+        # 0.1의 자유 문자열 type: custom은 DS-08 대상이 아니다. 0.1만 있는 저장소의 기본 출력은 그대로다
+        edits = dict([lintcase.replace(V001, LOGO_IMAGE, LOGO_CUSTOM)])
+        self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
 
     def test_unknown_schema_version_skipped(self):
         _, got = self.run_edits(self.m2('schema_version: "0.2"', 'schema_version: "0.9"'), notes=True)

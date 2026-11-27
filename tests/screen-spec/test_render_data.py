@@ -233,6 +233,13 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(self.d["checks"]["custom"], {"count": 0, "total": 3, "max_percent": 20})
         self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
 
+    def test_checks_legacy_custom_no_ds08(self):
+        # 0.1 모델의 type: custom은 lint와 같이 DS-08 항목을 만들지 않는다. 수는 checks.custom에 그대로 남는다
+        rel, text = lintcase.replace(V001, "  - id: logo\n    type: image\n", "  - id: logo\n    type: custom\n")
+        checks = data.panel_data(collect({rel: text}).inputs[0])["checks"]
+        self.assertEqual([c for c in checks["items"] if c["rule"] == "DS-08"], [])
+        self.assertEqual(checks["custom"], {"count": 1, "total": 3, "max_percent": 20})
+
     def test_layers_order(self):
         self.assertEqual([(l["id"], l["depth"], l["parent"], l["has_children"]) for l in self.d["layers"]],
                          [("brand-area", 0, None, True), ("logo", 1, "brand-area", False),

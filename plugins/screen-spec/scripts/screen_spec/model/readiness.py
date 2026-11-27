@@ -112,12 +112,12 @@ def _ds09(animation):
     return None
 
 
-def _screen_checks(norm, screen_id, pct):
+def _screen_checks(norm, screen_id, pct, legacy):
     out = []
     bad = [f"next[{i}]" for i, it in enumerate(norm.next) if isinstance(it, dict) and "transition" not in it]
     out.append(_check("DS-06", "screen", screen_id, f"{', '.join(bad)}에 이동 방식(transition)이 없다" if bad else None))
     count, total = custom_ratio(norm)
-    if total > 0:
+    if total > 0 and not legacy:
         over = count * 100 > pct * total
         out.append(_check("DS-08", "screen", screen_id,
                           f"예외 요소(custom)가 {count}/{total}개로 기준 {pct}%를 넘는다" if over else None))
@@ -149,8 +149,12 @@ def _state_checks(norm, vis, states):
             for s in states]
 
 
-def evaluate(norm, screen_id, max_percent):
-    """적용되는 (규칙, 대상)마다 통과·실패 항목 하나. 순서: 화면 -> 요소(모델 순서, 규칙 ID 순) -> 상태(모델 순서)."""
+def evaluate(norm, screen_id, max_percent, *, legacy=False):
+    """적용되는 (규칙, 대상)마다 통과·실패 항목 하나. 순서: 화면 -> 요소(모델 순서, 규칙 ID 순) -> 상태(모델 순서).
+
+    legacy는 스키마로 구조를 검사하지 않는 옛 형식(0.1) 모델이다. 0.1의 type은 자유 문자열이라 custom이
+    예외 요소라는 뜻이 아니므로 DS-08 항목을 만들지 않는다.
+    """
     states = list(norm.states)
     vis = visibility.compute(norm, states)
-    return _screen_checks(norm, screen_id, max_percent) + _element_checks(norm, vis, states) + _state_checks(norm, vis, states)
+    return _screen_checks(norm, screen_id, max_percent, legacy) + _element_checks(norm, vis, states) + _state_checks(norm, vis, states)

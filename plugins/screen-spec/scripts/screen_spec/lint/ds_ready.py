@@ -33,6 +33,6 @@ def _model(ctx, sf, rel, limit):
     ok = structure_ok(ctx, rel, model) if schema_checked(model) else legacy_structure_ok(rel, model)
     if not ok:
         return
-    for c in evaluate(normalize(model), sf.screen_id, limit):
+    for c in evaluate(normalize(model), sf.screen_id, limit, legacy=not schema_checked(model)):
         if not c.passed:
             yield Issue(c.rule, c.level, rel, f"{c.target}: {c.message}")

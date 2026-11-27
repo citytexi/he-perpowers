@@ -5,6 +5,7 @@
 import re
 from typing import Callable, NamedTuple
 
+from ..lint import ss_model
 from ..model import readiness
 
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
@@ -47,7 +48,8 @@ def _states(inp, vis):
 def _checks(inp, vis):
     items = [{"rule": c.rule, "level": c.level, "kind": c.kind, "target": c.target, "passed": c.passed,
               "title": readiness.RULES[c.rule][1], "message": c.message}
-             for c in readiness.evaluate(inp.norm, inp.screen_id, inp.custom_max_percent)]
+             for c in readiness.evaluate(inp.norm, inp.screen_id, inp.custom_max_percent,
+                                         legacy=not ss_model.schema_checked({"schema_version": inp.schema_version}))]
     failed = sum(1 for c in items if not c["passed"])
     count, total = readiness.custom_ratio(inp.norm)
     return {"items": items, "summary": {"failed": failed, "passed": len(items) - failed},
