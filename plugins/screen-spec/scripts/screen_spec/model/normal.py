@@ -1,4 +1,7 @@
-"""화면 모델을 lint가 쓰기 좋은 평평한 형태로 펼친다. 깨진 입력에도 예외 없이 끝난다."""
+"""화면 모델을 lint가 쓰기 좋은 평평한 형태로 펼친다.
+
+깨진 요소 트리에도 예외 없이 끝난다. 다만 normalize는 변환할 수 없는 schema_version이면 to_latest의 ValueError를 그대로 낸다.
+"""
 from dataclasses import dataclass, field
 
 from .migrate import to_latest
@@ -31,23 +34,54 @@ def walk_elements(items, *, untyped=False):
 
     자식은 _children(children, list.item)이 정한다. 요소 트리를 도는 곳(normalize, lint SS-10·SS-22)은 모두 이 함수를 쓴다.
     dict가 아닌 항목은 건너뛴다. id가 문자열이 아닌 항목은 기본으로 건너뛰고, untyped면 내되 그 아래로는 내려가지 않는다.
+    YAML 앵커·별칭으로 같은 요소 dict가 여러 자리에 있으면 처음 자리에서 한 번만 낸다. 겹친 트리를 지수적으로
+    펼치거나 자기 자신을 품은 요소를 끝없이 돌지 않기 위해서다(그런 0.2 모델은 SS-09가 shared_path로 알린다).
     """
-    yield from _walk(items, None, 0, untyped)
+    yield from _walk(items, None, 0, untyped, set())
 
 
-def _walk(items, parent, depth, untyped):
+def _walk(items, parent, depth, untyped, seen):
     if not isinstance(items, list):
         return
     for el in items:
-        if not isinstance(el, dict):
+        if not isinstance(el, dict) or id(el) in seen:
             continue
+        seen.add(id(el))
         if not isinstance(el.get("id"), str):
             if untyped:
                 yield el, parent
             continue
         yield el, parent
         if depth < MAX_DEPTH:
-            yield from _walk(_children(el), el, depth + 1, untyped)
+            yield from _walk(_children(el), el, depth + 1, untyped, seen)
+
+
+def shared_path(value):
+    """YAML 앵커·별칭으로 같은 매핑·목록이 두 번째로 나온 자리의 경로. 없으면 None.
+
+    값 전체(키와 값, 재귀)를 문서 순서로 돌며 이미 본 매핑·목록(id())을 다시 만나면 그 자리를 낸다.
+    자기 자신을 품은 값도 여기서 잡힌다. 문자열 같은 스칼라는 별칭으로 겹쳐도 보지 않는다.
+    경로 형식은 스키마 오류와 같다: 최상위는 `(최상위)`, 키는 `.`로 잇고 목록 인덱스는 `[n]`(0부터)이다.
+    """
+    seen = set()
+
+    def walk(v, path):
+        if not isinstance(v, (dict, list)):
+            return None
+        if id(v) in seen:
+            return path or "(최상위)"
+        seen.add(id(v))
+        if isinstance(v, dict):
+            subs = ((f"{path}.{k}" if path else str(k), x) for k, x in v.items())
+        else:
+            subs = ((f"{path}[{n}]", x) for n, x in enumerate(v))
+        for sub, x in subs:
+            found = walk(x, sub)
+            if found is not None:
+                return found
+        return None
+
+    return walk(value, "")
 
 
 def _list(value):

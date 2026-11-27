@@ -10,6 +10,7 @@ if str(PLUGIN / "scripts") not in sys.path:
     sys.path.insert(0, str(PLUGIN / "scripts"))
 
 from screen_spec import yamlio  # noqa: E402
+from screen_spec.model import migrate as model_migrate  # noqa: E402
 from screen_spec.model import schema as model_schema  # noqa: E402
 from screen_spec.model.validate import UnsupportedKeyword, check_schema, validate  # noqa: E402
 
@@ -46,6 +47,9 @@ class SchemaConstantsTest(unittest.TestCase):
         self.assertEqual(schema["properties"]["schema_version"], {"const": model_schema.SCHEMA_VERSION})
         enum = schema["$defs"]["element"]["properties"]["type"]["enum"]
         self.assertEqual(tuple(enum), model_schema.ELEMENT_TYPES)
+        # 0.1→0.2 변환의 종류 목록은 최신 목록과 따로 고정하고, 0.2 스키마와 같아야 한다
+        self.assertEqual(model_migrate.TYPES_0_2, tuple(model_schema.load_schema("0.2")["$defs"]["element"]
+                                                        ["properties"]["type"]["enum"]))
 
 
 class ValidateTest(unittest.TestCase):

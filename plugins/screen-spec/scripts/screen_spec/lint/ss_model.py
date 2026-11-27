@@ -4,7 +4,7 @@ from collections import Counter
 
 from .. import compat
 from ..compat import ERROR, WARNING
-from ..model.normal import walk_elements
+from ..model.normal import shared_path, walk_elements
 from ..model.schema import load_schema
 from ..model.validate import validate
 from . import screens
@@ -20,6 +20,7 @@ LISTS = ("entry", "next", "elements", "states")
 # 동봉 스키마 문서로 구조를 검사하는 형식 버전. 0.1은 _structure가 직접 검사한다.
 # 새 형식 버전을 더할 때는 스키마 문서를 동봉하고 여기에 더한다.
 SCHEMA_CHECKED = ("0.2",)
+SHARED = "앵커·별칭으로 같은 노드를 여러 번 쓰지 않는다"
 
 
 def load_model(ctx, rel):
@@ -37,10 +38,23 @@ def schema_checked(model):
     return model.get("schema_version") in SCHEMA_CHECKED
 
 
+def shared_node(ctx, rel, model):
+    """앵커·별칭으로 같은 매핑·목록이 두 번째로 나온 자리의 경로 | None. ctx.memo("ss.shared")에 둔다.
+
+    schema_checked(model)인 모델에만 부른다. 0.1은 이 검사를 하지 않는다(0.1 결과를 바꾸지 않는다).
+    """
+    return ctx.memo("ss.shared", rel, lambda: shared_path(model))
+
+
+def structure_ok(ctx, rel, model):
+    """스키마로 구조를 검사하는 모델이고, 겹친 노드도 스키마 오류도 없는가. SS-22는 이때만 참조를 따진다."""
+    return schema_checked(model) and shared_node(ctx, rel, model) is None and not schema_errors(ctx, rel, model)
+
+
 def schema_errors(ctx, rel, model):
     """스키마 검증 결과 [(경로, 이유)]. SS-09와 SS-22가 ctx.memo("ss.schema")로 나눠 쓴다.
 
-    schema_checked(model)인 모델에만 부른다.
+    schema_checked(model)이고 shared_node가 None인 모델에만 부른다. 겹친 노드가 있으면 검증이 트리를 지수적으로 펼친다.
     """
     return ctx.memo("ss.schema", rel, lambda: validate(model, load_schema(model["schema_version"])))
 
@@ -73,18 +87,23 @@ def _model(ctx, sf, v, rel, registry, planned):
     bad = non_nfc(model)
     if bad is not None:
         yield _issue("SS-09", ERROR, rel, f"NFC가 아닌 값이 있다: {bad}")
-    yield from _fields(ctx, sf, v, rel, model)
-    yield from _ids(rel, model)
+    shared = shared_node(ctx, rel, model) if schema_checked(model) else None
+    yield from _fields(ctx, sf, v, rel, model, shared)
+    yield from _ids(rel, model, nested=shared is None)
     yield from _targets(ctx, rel, model, registry, planned)
 
 
-def _fields(ctx, sf, v, rel, model):
+def _fields(ctx, sf, v, rel, model, shared):
     """SS-09. 0.1은 _structure가 구조를, 0.2 이후(SCHEMA_CHECKED)는 동봉 스키마가 구조를 본다.
 
     경로·파일명 일치와 schema_version 값 검사(_identity)는 두 경우 모두 돈다.
+    shared(앵커·별칭으로 겹친 노드의 경로)가 있으면 그 한 줄만 내고 스키마 검증은 하지 않는다.
     """
     if schema_checked(model):
         yield from _identity(ctx, sf, v, rel, model)
+        if shared is not None:
+            yield _issue("SS-09", ERROR, rel, f"{shared}: {SHARED}")
+            return
         for path, reason in schema_errors(ctx, rel, model):
             yield _issue("SS-09", ERROR, rel, f"{path}: {reason}")
     else:
@@ -151,25 +170,26 @@ def _structure(rel, model):
                 yield bad(f"{key}[{n}].to가 목록이 아니다")
 
 
-def _element_items(model):
+def _element_items(model, nested=True):
     """요소 항목(dict)을 깊이 우선, 모델 순서로 낸다. normal.walk_elements를 쓰므로 all_element_ids와 같은 순서다.
 
     0.2 이후는 children과 list.item 안까지 내려간다. 0.1에는 중첩이 없으므로 최상위만 본다(0.1 결과를 바꾸지 않는다).
+    nested가 거짓이면(앵커·별칭으로 겹친 노드가 있는 0.2 모델) 최상위만 본다. 겹친 요소의 ID 중복은 SS-09 한 줄로 갈음한다.
     all_element_ids와 달리 ID가 문자열이 아닌 항목도 낸다(SS-10이 형식 오류로 알린다). 그런 항목 아래로는 내려가지 않는다.
     """
-    if schema_checked(model):
+    if schema_checked(model) and nested:
         return [el for el, _ in walk_elements(model.get("elements"), untyped=True)]
     return _items(model, "elements")
 
 
-def _ids(rel, model):
+def _ids(rel, model, nested=True):
     def bad(msg):
         return _issue("SS-10", ERROR, rel, msg)
 
     # 0.2 이후는 문자열이 아닌 ID·kind를 스키마(SS-09)가 알리므로 여기서는 건너뛴다(같은 문제를 두 번 알리지 않는다)
     typed = schema_checked(model)
     seen = Counter()
-    for key, items in (("elements", _element_items(model)), ("states", _items(model, "states"))):
+    for key, items in (("elements", _element_items(model, nested)), ("states", _items(model, "states"))):
         for item in items:
             if "id" not in item:
                 continue

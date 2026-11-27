@@ -5,6 +5,7 @@ SS-11·SS-14·SS-15·SS-18의 0.2와 0.1·0.2 섞인 쌍 처리도 다룬다(v0.
 """
 import sys
 import tempfile
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -58,6 +59,19 @@ REFS = {
         "  - id: history\n    type: list\n    props: {empty_state: ghost}\n"
         "    item: {id: history-row, type: text}\nstates:\n",
         "history: props.empty_state의 ghost는 이 모델의 상태 ID가 아니다"),
+    # visible_in이 없는 중간 컨테이너를 건너 가장 가까운 visible_in 있는 조상과 비교한다
+    "outside_ancestor": (
+        "states:\n",
+        "  - id: outer\n    type: container\n    visible_in: [default]\n    children:\n"
+        "      - id: middle\n        type: container\n        children:\n"
+        "          - id: inner\n            type: text\n            visible_in: [check-failed]\nstates:\n",
+        "inner: visible_in이 부모 outer의 visible_in 밖이다: check-failed"),
+    # visible_in이 없는 요소는 조상의 visible_in 안에서만 보인다
+    "copy_key_outside_ancestor": (
+        "      - id: retry-button\n",
+        "      - id: hint\n        type: text\n        props:\n          text: {offline: 연결 없음, loading: 확인 중}\n"
+        "      - id: retry-button\n",
+        "hint: props.text의 키 loading는 이 요소가 보이는 상태가 아니다"),
 }
 
 
@@ -177,7 +191,10 @@ class Model02Test(unittest.TestCase):
         self.assert_clean_bump(got, model)
 
     def test_mixed_legacy_parent(self):
-        """0.1 부모의 모르는 type(lottie)은 legacy로 바뀌고, 0.2에서 image로 바꾸면 logo 변경이다."""
+        """0.1 부모의 logo type을 lottie로 바꿔도 v0.1.0의 ~logo 판정은 그대로다(logo는 다른 필드도 바뀌었다).
+
+        type만 다른 경우의 legacy 대응은 test_legacy_type_only_change가 본다.
+        """
         old = lintcase.replace(V001_MODEL, "  - id: logo\n    type: image", "  - id: logo\n    type: lottie")
         for row, want in (("~logo, ", []),
                           ("", [("SS-15", "바뀐 ID가 실제와 다르다: 변경된 ID가 빠졌다: logo")])):
@@ -185,6 +202,39 @@ class Model02Test(unittest.TestCase):
                 doc = DOC2_TEXT.replace("+feedback-area, ~logo, ", "+feedback-area, " + row)
                 self.run_lint(with_v010(dict([old, (DOC2, doc)])))
                 self.assertEqual(self.history_messages(DOC2), want)
+
+    def test_legacy_type_only_change(self):
+        """0.1 부모와 0.2 자식이 logo의 type만 다를 때: lottie→image는 logo 변경, lottie→legacy+legacy_type은 변경 아님.
+
+        개정 이력에는 logo를 적지 않는다(`~next`는 바뀌지 않았어도 적을 수 있다). logo가 바뀐 것으로 보이면 SS-15가 빠졌다고 알린다.
+        """
+        md = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.md"
+        base = dict([(md, (lintcase.EXAMPLE / md).read_text(encoding="utf-8")),
+                     lintcase.replace(V001_MODEL, "  - id: logo\n    type: image", "  - id: logo\n    type: lottie")])
+        to02 = ('schema_version: "0.1"', 'schema_version: "0.2"')
+        cases = (("    type: image", [("SS-15", "바뀐 ID가 실제와 다르다: 변경된 ID가 빠졌다: logo")]),
+                 ("    type: legacy\n    legacy_type: lottie", []))
+        for new_type, want in cases:
+            with self.subTest(new_type=new_type):
+                edits = bump("v0.1.0", "| v0.1.0 | 2026-11-28 | 변경 | `~next` |", date="2026-11-28", base=base,
+                             model_sub=(to02, ("    type: lottie", new_type)))
+                self.run_lint(edits)
+                doc = list(edits)[-2]
+                self.assertEqual(self.history_messages(doc), want)
+
+    def test_shared_nodes_rejected_quickly(self):
+        """앵커·별칭으로 같은 요소를 겹쳐 쓰면 SS-09 한 줄만 내고 곧 끝난다(지수적으로 펼치지 않는다)."""
+        lines = ["  - &a0 {id: x0, type: text}\n"]
+        for i in range(1, 41):
+            lines.append(f"  - &a{i} {{id: x{i}, type: container, children: [*a{i-1}, *a{i-1}]}}\n")
+        edits = with_v010(dict([fixture02("states:\n", "".join(lines) + "states:\n")]))
+        start = time.monotonic()
+        code, got = self.run_lint(edits)
+        self.assertLess(time.monotonic() - start, 2.0)
+        self.assertEqual(code, 1)
+        self.assertEqual(only(got, "SS-10", "SS-22"), Counter())
+        self.assertEqual(self.messages(edits, "SS-09"),
+                         ["elements[3].children[0]: 앵커·별칭으로 같은 노드를 여러 번 쓰지 않는다"])
 
     def test_frontmatter_without_transition(self):
         _, got = self.run_lint(with_v010())

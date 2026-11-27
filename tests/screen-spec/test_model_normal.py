@@ -2,6 +2,7 @@
 import copy
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -13,7 +14,7 @@ if str(PLUGIN / "scripts") not in sys.path:
 
 from screen_spec import yamlio  # noqa: E402
 from screen_spec.model.migrate import to_latest  # noqa: E402
-from screen_spec.model.normal import all_element_ids, flow, normalize  # noqa: E402
+from screen_spec.model.normal import all_element_ids, flow, normalize, shared_path  # noqa: E402
 
 FX = Path(__file__).resolve().parent / "fixtures" / "model-0.2" / "A-001-스플래시-기획-v0.1.0.screen.yaml"
 M1 = (PLUGIN / "docs" / "examples" / "raw" / "sample" / "A-001_스플래시"
@@ -37,6 +38,11 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(new["elements"][0]["legacy_type"], "lottie")
         self.assertEqual(new["elements"][1], {"id": "b", "type": "text"})
         self.assertEqual(old, snapshot)
+
+    def test_migrate_shared_element_once(self):
+        el = {"id": "a", "type": "lottie"}
+        new = to_latest({"schema_version": "0.1", "elements": [el, el]})
+        self.assertEqual(new["elements"][1], {"id": "a", "type": "legacy", "legacy_type": "lottie"})
 
     def test_latest_is_copy_and_unknown_version_raises(self):
         m = {"schema_version": "0.2", "elements": [{"id": "a", "type": "text"}]}
@@ -89,6 +95,29 @@ class NormalizeTest(unittest.TestCase):
         n = normalize({"schema_version": "0.2", "elements": [node]})
         self.assertEqual(len(n.elements), 65)
         self.assertEqual(len(all_element_ids({"schema_version": "0.2", "elements": [node]})), 65)
+
+    def test_shared_nodes_walked_once(self):
+        """앵커·별칭으로 겹친 요소는 한 번만 돈다. 지수적으로 펼치지 않고 자기 자신을 품어도 끝난다."""
+        node = {"id": "x0", "type": "text"}
+        for i in range(1, 41):
+            node = {"id": f"x{i}", "type": "container", "children": [node, node]}
+        m = {"schema_version": "0.2", "elements": [node]}
+        start = time.monotonic()
+        self.assertEqual(all_element_ids(m), [f"x{i}" for i in range(40, -1, -1)])
+        self.assertEqual(len(normalize(m).elements), 41)
+        self.assertLess(time.monotonic() - start, 1.0)
+        loop = {"id": "loop", "type": "container", "children": []}
+        loop["children"].append(loop)
+        self.assertEqual(all_element_ids({"schema_version": "0.2", "elements": [loop]}), ["loop"])
+
+    def test_shared_path(self):
+        a = {"id": "a", "type": "text"}
+        self.assertIsNone(shared_path({"elements": [a, {"id": "b", "type": "text"}], "x": "s", "y": "s"}))
+        self.assertEqual(shared_path({"elements": [a, {"id": "c", "type": "container", "children": [a]}]}),
+                         "elements[1].children[0]")
+        loop = {"id": "loop", "type": "container", "children": []}
+        loop["children"].append(loop)
+        self.assertEqual(shared_path({"elements": [loop]}), "elements[0].children[0]")
 
 
 class VersionCliTest(unittest.TestCase):
