@@ -6,6 +6,7 @@ from typing import NamedTuple
 from .. import compat
 from ..lint import screens, specdoc, ss_model, ss_refs
 from ..lint.core import sort_key
+from ..model import readiness
 from ..model.normal import Normalized, normalize
 
 MODEL_RULES = ("SS-09", "SS-10", "SS-22")
@@ -43,6 +44,7 @@ class ScreenInput:
     states: list                      # 모델 순서의 상태 dict
     doc: DocInfo = field(default_factory=DocInfo)
     parent_version: str | None = None   # 같은 폴더에서 바로 아래 버전의 라벨("v0.0.1")
+    custom_max_percent: int = readiness.DEFAULT_MAX_PERCENT   # 설정 lint.custom_element_max_percent
 
 
 @dataclass
@@ -60,6 +62,9 @@ def collect(ctx, screen_ids):
         if issue.rule in MODEL_RULES:
             by_path.setdefault(issue.path, []).append(issue)
     out = Collected()
+    percent, bad = readiness.max_percent(ctx.config)
+    if bad is not None:
+        out.warnings.append((compat.CONFIG_FILE, f"{bad}. 기본값 {readiness.DEFAULT_MAX_PERCENT}으로 검사했다"))
     seen = set()   # 이미 모은 모델 파일의 (장치, inode)
     folders = sorted(screens.scan(ctx), key=lambda sf: (sf.app, sf.screen_id))
     for sf in folders:
@@ -74,7 +79,7 @@ def collect(ctx, screen_ids):
                 # 정규화를 무시하는 파일 시스템에서는 NFC·NFD 두 표기가 같은 파일로 함께 나온다. 한 번만 그린다
                 continue
             seen.add(ident)
-            _one(ctx, sf, v, rel, by_path.get(rel, []), out)
+            _one(ctx, sf, v, rel, by_path.get(rel, []), out, percent)
     out.issues.sort(key=sort_key)
     return out
 
@@ -87,7 +92,7 @@ def _file_id(ctx, rel):
     return st.st_dev, st.st_ino
 
 
-def _one(ctx, sf, v, rel, issues, out):
+def _one(ctx, sf, v, rel, issues, out, percent):
     out.issues.extend(issues)
     model, err = ss_model.load_model(ctx, rel)
     if model is None or err is not None or any(i.level == compat.ERROR for i in issues):
@@ -109,7 +114,7 @@ def _one(ctx, sf, v, rel, issues, out):
     out.inputs.append(ScreenInput(
         app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, title=model["screen"]["title"], version=v, model_rel=ctx.nfc(rel),
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
-        states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v))))
+        states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v)), custom_max_percent=percent))
 
 
 def _label(v):

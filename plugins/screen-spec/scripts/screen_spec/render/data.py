@@ -10,7 +10,6 @@ def panel_data(inp):
         "screen": _screen(inp),
         "default_state": next((st["id"] for st in inp.states if st.get("kind") == "default"), None),
         "visibility": vis,
-        "checks": {},
     }
     for panel in panels.PANELS:
         out[panel.id] = panel.build(inp, vis)

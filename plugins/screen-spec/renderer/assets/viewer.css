@@ -90,5 +90,13 @@ body.dark .ss-layer.is-selected { background: #234; }
 /* 목록 */
 body.ss-index { display: block; height: auto; padding: 16px; }
 .ss-layer[hidden] { display: none; }
+.ss-badge { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 8px; background: #fde7c8; color: #8a4b00; font-size: 11px; }
+.ss-check-sum, .ss-check-custom { margin: 2px 0; font-size: 12px; }
+.ss-check-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.ss-check { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12px; color: #8a4b00; cursor: pointer; }
+.ss-check:hover { background: #fff1d6; }
+.ss-check-none { font-size: 12px; color: #777; }
+.ss-check-row.is-pass { color: #2d6a2d; }
+.ss-check-row.is-fail { color: #8a4b00; }
 .ss-fold { border: 0; background: none; padding: 0 4px 0 0; cursor: pointer; font-size: 11px; color: inherit; }
 .ss-flow { display: block; width: 100%; height: auto; max-width: 100%; }

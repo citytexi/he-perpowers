@@ -5,6 +5,8 @@
 import re
 from typing import Callable, NamedTuple
 
+from ..model import readiness
+
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
 ELEMENT_FIELDS = ("name", "type", "legacy_type", "parent", "visible_in", "a11y", "props", "layout", "scroll", "description")
 _VERSION = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
@@ -40,6 +42,16 @@ def _states(inp, vis):
              "transitions": [{"when": t.get("when"), "to": t.get("to"), "by": t.get("by")}
                              for t in st.get("transitions") or [] if isinstance(t, dict)]}
             for st in inp.states]
+
+
+def _checks(inp, vis):
+    items = [{"rule": c.rule, "level": c.level, "kind": c.kind, "target": c.target, "passed": c.passed,
+              "title": readiness.RULES[c.rule][1], "message": c.message}
+             for c in readiness.evaluate(inp.norm, inp.screen_id, inp.custom_max_percent)]
+    failed = sum(1 for c in items if not c["passed"])
+    count, total = readiness.custom_ratio(inp.norm)
+    return {"items": items, "summary": {"failed": failed, "passed": len(items) - failed},
+            "custom": {"count": count, "total": total, "max_percent": inp.custom_max_percent}}
 
 
 def _props(inp, vis):
@@ -94,6 +106,7 @@ PANELS = [
     Panel("inspect", "mode", "검사", _inspect),
     Panel("layers", "left", "레이어", _layers),
     Panel("states", "left", "상태 전이", _states),
+    Panel("checks", "left", "검사", _checks),
     Panel("props", "right-tab", "속성", _props),
     Panel("history", "right-tab", "이력", _history),
 ]

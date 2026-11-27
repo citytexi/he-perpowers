@@ -153,6 +153,18 @@ class RenderCmdCase(unittest.TestCase):
         self.assertTrue(any(l.startswith("경고\t") for l in out), out)
         self.assertTrue((root / V2).exists())
 
+    def test_invalid_config_render_ok(self):
+        rel, text = lintcase.replace(lintcase.CFG, "  base_ref: origin/develop\n",
+                                     "  base_ref: origin/develop\n  custom_element_max_percent: 0\n")
+        root, _ = make_repo(Path(self.tmp) / "badpct", {rel: text})
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0, out)
+        warn = [l for l in out if l.startswith("경고\t")]
+        self.assertEqual(len(warn), 1, out)
+        self.assertTrue(warn[0].startswith("경고\tscreen-spec.config.yaml\t"))
+        self.assertTrue(warn[0].endswith("기본값 20으로 검사했다"))
+        self.assertEqual(len([l for l in out if l.startswith("생성\t")]), 2)
+
     def test_nfd_folder(self):
         root, _ = make_repo(Path(self.tmp) / "nfd", with_v010())
         nfc = root / "raw/sample/A-001_스플래시"

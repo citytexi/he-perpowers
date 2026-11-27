@@ -134,6 +134,12 @@
       applyFold();
       return;
     }
+    var check = t.closest(".ss-check");
+    if (check) {
+      var kind = check.getAttribute("data-kind"), target = check.getAttribute("data-target");
+      if (kind === "element") { select(target); } else if (kind === "state") { gotoState(target); } else { select(null); }
+      return;
+    }
     var layer = t.closest(".ss-layer");
     if (layer) { select(layer.getAttribute("data-el")); return; }
     var el = t.closest(".ss-wire .ss-el[data-el]");
@@ -252,6 +258,14 @@
     if (pick) { c.setAttribute("data-pick", pick); }
     return c;
   }
+  function checkRows(kind, target) {
+    var items = ((data.checks || {}).items || []).filter(function (c) {
+      return c.kind === kind && (kind === "screen" || c.target === target);
+    });
+    items.forEach(function (c) {
+      row(propsBody, "검사", c.passed ? "\u2713 " + c.rule + " " + c.title : "\u26A0 " + c.rule + " " + c.message);
+    });
+  }
   function renderProps() {
     if (!propsBody) { return; }
     propsBody.textContent = "";
@@ -269,6 +283,7 @@
       row(propsBody, "다음 화면", nx.length ? nx.join("\n") : "-");
       var c = sc.counts || {};
       row(propsBody, "요약", "요소 " + c.elements + " · 상태 " + c.states + " · 미확정 " + (c.open === null ? "알 수 없음" : c.open));
+      checkRows("screen", null);
       return;
     }
     var p = data.props[selected];
@@ -303,6 +318,7 @@
     all.addEventListener("click", function () { openTab("history"); });
     hb.appendChild(all);
     row(propsBody, "요소 이력", hb);
+    checkRows("element", selected);
   }
 
   /* 이력 패널 */
