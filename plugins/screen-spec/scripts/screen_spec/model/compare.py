@@ -12,20 +12,26 @@ def same(a, b):
 
 
 def _same(a, b, memo):
-    if a is b:
-        return True   # `==`도 컨테이너 안에서는 같은 객체를 같다고 본다
     if not (isinstance(a, (dict, list)) and isinstance(b, (dict, list))):
-        return a == b
+        return a == b   # 스칼라는 `==` 그대로다(같은 객체의 NaN도 다르다)
+    if a is b:
+        return True
     if isinstance(a, dict) != isinstance(b, dict) or len(a) != len(b):
         return False
     key = (id(a), id(b))
     if key in memo:
         return memo[key]
-    # 비교 중인 쌍을 다시 만나면 같다고 둔다. 다르면 그 차이가 스택을 거슬러 바깥 결과까지 거짓으로 만든다
+    # 비교 중인 쌍을 다시 만나면 같다고 둔다. 그 쌍이 다르면 거짓이 스택을 거슬러 루트까지 올라가므로, 루트가 참이면
+    # 그 가정도 모두 맞았다. 그 가정 아래 캐시한 값은 이 호출 안에서만 쓴다(memo는 same 호출마다 새로 만든다)
     memo[key] = True
     if isinstance(a, dict):
-        result = all(k in b and _same(v, b[k], memo) for k, v in a.items())
+        result = all(k in b and _item(v, b[k], memo) for k, v in a.items())
     else:
-        result = all(_same(x, y, memo) for x, y in zip(a, b))
+        result = all(_item(x, y, memo) for x, y in zip(a, b))
     memo[key] = result
     return result
+
+
+def _item(x, y, memo):
+    """컨테이너 안의 값 비교. `==`처럼 같은 객체는 먼저 같다고 본다(같은 NaN 객체를 담은 [nan] == [nan])."""
+    return x is y or _same(x, y, memo)

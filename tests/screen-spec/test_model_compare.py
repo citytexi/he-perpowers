@@ -42,5 +42,25 @@ class SameTest(unittest.TestCase):
         self.assertFalse(same(a, c))
 
 
+    def test_scalar_nan(self):
+        nan = float("nan")
+        self.assertFalse(same(nan, nan))
+        self.assertTrue(same([nan], [nan]))   # `==`도 목록 안의 같은 객체는 같다고 본다
+        self.assertFalse(same([nan], [float("nan")]))
+
+    def test_cycle_result_independent_of_call_order(self):
+        def pair(y):
+            a, c = {"y": y}, {}
+            a["x"], c["z"] = c, a
+            return a, c
+        a1, c1 = pair(1)
+        a2, c2 = pair(2)
+        self.assertFalse(same(a1, a2))
+        self.assertFalse(same(c1, c2))
+        self.assertFalse(same(c1, c2))
+        b1, d1 = pair(1)
+        self.assertTrue(same(a1, b1))
+        self.assertTrue(same(c1, d1))
+
 if __name__ == "__main__":
     unittest.main()
