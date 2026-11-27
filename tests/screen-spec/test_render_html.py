@@ -162,8 +162,16 @@ class RenderScreenTest(unittest.TestCase):
         self.assertLess(left.index('data-panel="states"'), left.index('data-panel="checks"'))
 
     def test_checks_escape(self):
-        out = render_screen(second_input(evil_model()))
-        self.assertEqual(out.count("<script"), 2)
+        evil = '<script>alert(1)</script>"&'
+        d = {"checks": {
+            "items": [{"rule": evil, "level": "참고", "kind": evil, "target": evil, "passed": False, "title": evil, "message": evil}],
+            "summary": {"failed": 1, "passed": 0}, "custom": {"count": 0, "total": 1, "max_percent": 20}}}
+        out = html_viewer._checks_body(None, None, d)
+        self.assertNotIn("<script", out)
+        esc = "&lt;script&gt;alert(1)&lt;/script&gt;&quot;&amp;"
+        self.assertEqual(out.count(esc), 5)   # data-kind, data-target, 버튼 글의 rule·target·message
+        self.assertIn(f'data-kind="{esc}" data-target="{esc}"', out)
+        self.assertIn(f": {esc}</button>", out)
 
     def test_escape(self):
         out = render_screen(second_input(evil_model()))

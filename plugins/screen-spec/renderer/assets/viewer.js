@@ -244,8 +244,8 @@
   });
 
   /* 속성 패널 */
-  function row(parent, key, value) {
-    var r = make("div", "ss-prop-row");
+  function row(parent, key, value, cls) {
+    var r = make("div", "ss-prop-row" + (cls ? " " + cls : ""));
     r.appendChild(make("span", "ss-prop-key", key));
     var v = make("span", "ss-prop-val");
     if (value instanceof Node) { v.appendChild(value); } else { v.textContent = show(value); }
@@ -263,7 +263,8 @@
       return c.kind === kind && (kind === "screen" || c.target === target);
     });
     items.forEach(function (c) {
-      row(propsBody, "검사", c.passed ? "\u2713 " + c.rule + " " + c.title : "\u26A0 " + c.rule + " " + c.message);
+      row(propsBody, "검사", c.passed ? "\u2713 " + c.rule + " " + c.title : "\u26A0 " + c.rule + " " + c.message,
+        "ss-check-row " + (c.passed ? "is-pass" : "is-fail"));
     });
   }
   function renderProps() {
