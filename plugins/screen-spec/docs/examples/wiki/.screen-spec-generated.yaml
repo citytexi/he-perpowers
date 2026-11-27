@@ -5,7 +5,7 @@ files:
   wiki/conventions.md: {"config_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "plugin_version": "0.1.0", "sha256": "914296b8e52c616750494a790bec672a1d6e4055fbf315face4d92214b22c24a"}
   wiki/templates/concept.md: {"plugin_version": "0.1.0", "sha256": "d54b99ad1c455ec4c3450ec7c4e89821d402da5539ddcbb5dea17962eb06c1bd"}
   wiki/templates/entity.md: {"plugin_version": "0.1.0", "sha256": "d0f16e78041181133ed6d87e02fc93f6b04714544c8ff9c0090099657faa0473"}
-  wiki/templates/screen.md: {"plugin_version": "0.1.0", "sha256": "6955d54118e6aca9089a1477d52325e2e708982ce5ff06d70bf4f8485efd6177"}
+  wiki/templates/screen.md: {"plugin_version": "0.1.0", "sha256": "d95b3f61cbbece0a90934d73b059ab969cec77e9c09ed6bb5b6be657e287a584"}
   wiki/templates/source.md: {"plugin_version": "0.1.0", "sha256": "0cc61d555867cc016f607acd396175e57c7fe07d2d6c0bafca165a2aa4d999bd"}
   wiki/templates/synthesis-analysis.md: {"plugin_version": "0.1.0", "sha256": "4f84bca42fa83ef75c1745215a289b348251e84f692ce6ec38cb36c567ce1e3d"}
   wiki/templates/synthesis-lint.md: {"plugin_version": "0.1.0", "sha256": "f1e29038fb2659d66184f2c86ddb1ade59cd5f3dc57ae91d3906acc1e2d1cdf9"}

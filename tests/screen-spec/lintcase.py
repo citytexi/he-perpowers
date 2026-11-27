@@ -40,11 +40,11 @@ def _git(root, *args):
     subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, env=_ENV)
 
 
-def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True):
-    """예시를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
+def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE):
+    """src(기본은 예시)를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
 
     subdir가 있으면 예시를 그 하위 폴더에 둔다. 반환하는 루트는 git 최상위이고, edits 경로는 예시 기준이다.
-    wiki=False면 예시의 wiki/를 복사하지 않는다.
+    wiki=False면 src 바로 아래 wiki/를 복사하지 않는다.
     """
     root = Path(tmp)
     dest = root / subdir if subdir else root
@@ -59,8 +59,8 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True):
         _git(root, "commit", "-q", "--allow-empty", "-m", "empty")
         first = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                                capture_output=True, text=True, env=_ENV).stdout.strip()
-    skip = None if wiki else (lambda d, names: ["wiki"] if Path(d) == EXAMPLE else [])
-    shutil.copytree(EXAMPLE, dest, dirs_exist_ok=True, ignore=skip)
+    skip = None if wiki else (lambda d, names: ["wiki"] if Path(d) == Path(src) else [])
+    shutil.copytree(src, dest, dirs_exist_ok=True, ignore=skip)
     for rel, value in (edits or {}).items():
         path = dest / rel
         if value is None:

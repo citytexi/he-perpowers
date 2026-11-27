@@ -42,6 +42,22 @@
 - 화면 모델 `schema_version` 상수의 정본은 #7이 정하는 스키마 모듈이다. `compat`은 그 모듈을 가져다 쓰도록 #7이 옮긴다. 화면 모델은 하나의 로드 함수가 변환기를 적용해 현재 형식으로 돌려준다(이름과 위치는 #7이 정한다).
 - schema_version 검사는 `compat.check_schema_value`를 재사용한다(lint SS-09 포함).
 
+## 위키 스킬
+
+위키를 운영하는 스킬이 셋 있다. 대상 저장소에서 `/screen-spec:<이름>`으로 부르고, 대화에서 해당하는 요청을 해도 쓰인다.
+
+| 스킬 | 부르는 법 | 하는 일 |
+|---|---|---|
+| `ingest` | `/screen-spec:ingest` | `raw/`의 원본을 위키에 정리한다. 단일과 배치 모드가 있다 |
+| `query` | `/screen-spec:query` | 위키를 근거로 질문에 답한다. 다시 쓸 분석은 `wiki/synthesis/`에 저장한다 |
+| `lint` | `/screen-spec:lint` | `screen-spec lint --notes`와 사람 판단 항목을 점검하고 보고서를 남긴다 |
+
+- 규칙의 본문은 [wiki-rules.md](wiki-rules.md)에 있다. 스킬은 그 절을 가리키고, 대상 저장소의 `wiki/conventions.md`, `wiki/conventions.local.md`를 함께 읽는다.
+- 세 스킬은 파일을 바꿨으면(`wiki/log.md` 포함) 끝에 `screen-spec lint`를 돌려 오류를 0으로 만든다. `query`도 log를 남기므로 매번 돈다.
+- WK-01(민감 패턴)은 예외다. 스킬은 고치지 않고 파일과 줄을 보고한 뒤 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.
+- 두 번째 예외는 이번 ingest 대상이 아닌 원본의 WK-06(sources 페이지 없음)이다. 스킬은 그 페이지를 대신 만들지 않고, ingest할 원본이 남았다고 보고한다.
+- 위키가 초기화되지 않았으면(WK-00) 스킬은 `/screen-spec:init`을 안내하고 멈춘다.
+
 ## 필요한 것
 
 - Claude Code. 2.1.331에서 시험했다.
@@ -313,7 +329,7 @@ screen-spec sync
 - 업데이트는 플러그인 캐시(`~/.claude/plugins/cache/`)만 바꾼다. 대상 저장소의 설정, 등록부, `raw/`, `wiki/`는 바꾸지 않는다.
 - 업데이트한 뒤 대상 저장소에서 `screen-spec sync`를 실행한다. `wiki/`의 생성 파일은 sync를 실행할 때만 바뀐다. 플러그인 업데이트만으로는 바뀌지 않는다.
 - 생성 내용이 바뀐 릴리스로 업데이트하면 sync 전까지 lint WK-09가 `경고`를 낸다. 이 차이만으로는 CI가 실패하지 않는다. 새 lint 규칙이나 처음 켜지는 규칙은 오류를 낼 수 있다(아래).
-- 위키 목록 파일(`wiki/.screen-spec-generated.yaml`)이 없는 저장소(0.1.0으로 초기화한 저장소 등)에서 처음 init이나 sync를 실행하면 목록 파일이 생기고 모든 WK 규칙이 켜진다. 그러면 WK-06이 `raw/`에 이미 있는 `.md`마다 sources 페이지를 요구하므로 lint가 오류로 끝난다. 그 문서들을 `ingest` 스킬로 위키에 정리하면 오류가 없어진다.
+- 위키 목록 파일(`wiki/.screen-spec-generated.yaml`)이 없는 저장소(0.1.0으로 초기화한 저장소 등)에서 처음 init이나 sync를 실행하면 목록 파일이 생기고 모든 WK 규칙이 켜진다. 그러면 WK-06이 `raw/`에 이미 있는 `.md`마다 sources 페이지를 요구하므로 lint가 오류로 끝난다. 그 문서들을 `/screen-spec:ingest`로 위키에 정리하면 오류가 없어진다.
 - 이런 저장소는 이 업데이트 뒤 `screen-spec init`을 한 번 실행한다. 기존 설정은 바꾸지 않고(`--app`·`--prefixes`는 기존 설정을 따른다), 없는 소유 파일(`wiki/index.md`, `wiki/overview.md`, `wiki/log.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격)과 생성 파일, 목록 파일을 만든다. sync는 소유 파일을 만들지 않는다.
 - 새 버전이 소유 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
 - 플러그인 버전은 `plugins/screen-spec/.claude-plugin/plugin.json`의 `version` 한 곳에만 둔다(마켓플레이스 항목에는 두지 않는다). 이 값이 바뀌어야 설치된 사람에게 업데이트가 간다. 플러그인을 바꾼 릴리스에서는 반드시 올린다.
@@ -408,3 +424,5 @@ claude --plugin-dir plugins/screen-spec   # 설치 없이 작업 중인 플러�
 ```
 
 `plugins/screen-spec/scripts/_vendor/`의 PyYAML을 바꾸면 `SHA256SUMS`도 고친다(`VENDOR.md`).
+
+생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").
