@@ -119,6 +119,16 @@ class NormalizeTest(unittest.TestCase):
         loop["children"].append(loop)
         self.assertEqual(shared_path({"elements": [loop]}), "elements[0].children[0]")
 
+    def test_shared_path_merge_key(self):
+        # 병합 키(`<<: *x`)는 기준의 값을 그대로 옮긴다. 스칼라만 있으면 겹치지 않고, 중첩 매핑·목록은 같은 노드가 된다
+        def load(text):
+            return shared_path(yamlio.load_text_strict(text))
+        self.assertIsNone(load("a: &b {x: 1, y: 2}\nc:\n  <<: *b\n  z: 3\n"))
+        self.assertEqual(load("a: &b {x: 1, p: {q: 1}}\nc:\n  <<: *b\n"), "c.p")
+        self.assertEqual(load("a: &b {x: 1, p: [1]}\nc:\n  <<: *b\n"), "c.p")
+        # 병합한 자리에서 그 키를 다시 적으면 새 노드라 겹치지 않는다
+        self.assertIsNone(load("a: &b {x: 1, p: [1]}\nc:\n  <<: *b\n  p: [2]\n"))
+
 
 class VersionCliTest(unittest.TestCase):
     def test_version_cli(self):
