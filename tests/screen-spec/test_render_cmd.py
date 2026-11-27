@@ -1,0 +1,195 @@
+"""screen-spec render 명령: 쓰기·유지·삭제·--check·--screen·링크 거부·결정성."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lintcase  # noqa: E402
+from lintcase import CLI, DOC2, M2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
+
+OUT = "build/screens/"
+APP = OUT + "sample/A-001_스플래시/"
+V1 = APP + "A-001-스플래시-기획-v0.0.1.html"
+V2 = APP + "A-001-스플래시-기획-v0.1.0.html"
+INDEX = OUT + "index.html"
+ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
+
+
+def cli(root, *args, cwd=None, env=None):
+    res = subprocess.run(CLI + ["render", "--root", str(root), *args], capture_output=True, text=True,
+                         encoding="utf-8", env=env or ENV, cwd=cwd, check=False)
+    return res.returncode, res.stdout.splitlines(), res.stderr
+
+
+def tree_bytes(base):
+    return {p.relative_to(base).as_posix(): p.read_bytes() for p in sorted(Path(base).rglob("*")) if p.is_file()}
+
+
+class RenderCmdCase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.mkdtemp(prefix="ss-render-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        self.tmp = tmp
+        self.root, _ = make_repo(Path(tmp) / "r", with_v010())
+
+    def run_render(self, *args, root=None, **kw):
+        code, out, err = cli(root or self.root, *args, **kw)
+        self.assertEqual(err, "")
+        return code, out
+
+    def test_create_then_keep(self):
+        code1, out1 = self.run_render()
+        self.assertEqual(code1, 0)
+        self.assertEqual(sorted(l.split("\t")[:2] for l in out1 if l.startswith("생성")),
+                         sorted([["생성", INDEX], ["생성", V1], ["생성", V2]]))
+        code2, out2 = self.run_render()
+        self.assertEqual(code2, 0)
+        self.assertTrue(out2 and all(l.startswith("유지\t") for l in out2))
+
+    def test_delete_only_own_files(self):
+        self.run_render()
+        mine = self.root / OUT / "sample/old.html"
+        mine.write_text('<!DOCTYPE html><meta name="screen-spec-renderer" content="0.0.0">\n', encoding="utf-8")
+        human = self.root / OUT / "sample/human.html"
+        human.write_text("<html>사람이 둔 파일</html>\n", encoding="utf-8")
+        code, out = self.run_render()
+        self.assertEqual(code, 0)
+        self.assertIn("삭제\t" + OUT + "sample/old.html", out)
+        self.assertFalse(mine.exists())
+        self.assertTrue(human.exists())
+
+    def test_check_mode(self):
+        code, out = self.run_render("--check")
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(l.split("\t")[0] for l in out), ["갱신 필요"] * 3)
+        self.assertFalse((self.root / "build/screens").exists())
+        self.run_render()
+        code, out = self.run_render("--check")
+        self.assertEqual(code, 0)
+
+    def test_invalid_model_keeps_old_output(self):
+        self.run_render()
+        before = (self.root / V2).read_bytes()
+        bad = fixture02("kind: offline", "kind: ofline")
+        (self.root / bad[0]).write_text(bad[1], encoding="utf-8")
+        code, out = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertTrue(any(l.startswith(("SS-09\t", "SS-10\t")) for l in out), out)
+        self.assertEqual((self.root / V2).read_bytes(), before)
+        self.assertFalse(any(l.startswith("삭제\t") for l in out))
+
+    def test_symlinked_build_refused(self):
+        outside = Path(self.tmp) / "outside"
+        outside.mkdir()
+        (self.root / "build").mkdir()
+        os.symlink(outside, self.root / "build/screens")
+        code, out = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertTrue(any(l.startswith("오류\t") for l in out), out)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_symlinked_target_refused(self):
+        self.run_render()
+        target = self.root / V1
+        target.unlink()
+        victim = Path(self.tmp) / "victim.txt"
+        victim.write_text("keep", encoding="utf-8")
+        os.symlink(victim, target)
+        code, out = self.run_render()
+        self.assertEqual(code, 1)
+        self.assertTrue(any(l.startswith("오류\t" + V1) for l in out), out)
+        self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
+
+    def test_screen_filter(self):
+        b_dir = "raw/sample/H-001_홈/"
+        a_model = (lintcase.EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
+        a_doc = (lintcase.EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.md").read_text(encoding="utf-8")
+        old = "A-001-스플래시-기획-v0.0.1"
+        new = "H-001-홈-기획-v0.0.1"
+        edits = with_v010({
+            b_dir + new + ".screen.yaml": a_model.replace("A-001", "H-001").replace("스플래시", "홈"),
+            b_dir + new + ".md": a_doc.replace(old, new).replace("A-001", "H-001").replace("스플래시", "홈"),
+        })
+        root, _ = make_repo(Path(self.tmp) / "two", edits)
+        code, out = self.run_render(root=root)
+        b_html = root / (OUT + "sample/H-001_홈/" + new + ".html")
+        self.assertTrue(b_html.exists(), out)
+        snap = (b_html.read_bytes(), (root / INDEX).read_bytes())
+        code, out = self.run_render("--screen", "A-001", root=root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((b_html.read_bytes(), (root / INDEX).read_bytes()), snap)
+        self.assertFalse(any(l.startswith("삭제\t") for l in out))
+        self.assertFalse(any(INDEX in l for l in out))
+
+    def test_unknown_screen(self):
+        code, out = self.run_render("--screen", "Z-999")
+        self.assertEqual(code, 1)
+        self.assertIn("오류\t--screen\tZ-999는 raw/에 없는 화면 ID다", out)
+
+    def test_missing_config(self):
+        root, _ = make_repo(Path(self.tmp) / "nocfg", with_v010({"screen-spec.config.yaml": None}))
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("오류\tscreen-spec.config.yaml\t"), out)
+        self.assertFalse((root / "build").exists())
+
+    def test_missing_doc_warns(self):
+        root, _ = make_repo(Path(self.tmp) / "nodoc", with_v010())
+        # with_v010가 DOC2를 항상 넣으므로 만든 뒤에 지운다
+        (root / DOC2).unlink()
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0, out)
+        self.assertTrue(any(l.startswith("경고\t") for l in out), out)
+        self.assertTrue((root / V2).exists())
+
+    def test_nfd_folder(self):
+        root, _ = make_repo(Path(self.tmp) / "nfd", with_v010())
+        nfc = root / "raw/sample/A-001_스플래시"
+        nfd = root / ("raw/sample/" + unicodedata.normalize("NFD", "A-001_스플래시"))
+        os.rename(nfc, nfd)
+        if not nfd.exists() or nfd.name == nfc.name and not any(
+                unicodedata.normalize("NFD", p.name) == p.name for p in (root / "raw/sample").iterdir()):
+            self.skipTest("파일 시스템이 NFD 이름을 정규화한다")
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0, out)
+        for l in out:
+            self.assertEqual(l, unicodedata.normalize("NFC", l))
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0)
+        self.assertFalse(any(l.startswith("삭제\t") for l in out), out)
+
+    def test_deterministic_across_cwd_and_seed(self):
+        r1, _ = make_repo(Path(self.tmp) / "d1", with_v010())
+        r2, _ = make_repo(Path(self.tmp) / "d2", with_v010())
+        c1, c2 = Path(self.tmp) / "cwd1", Path(self.tmp) / "cwd2"
+        c1.mkdir()
+        c2.mkdir()
+        a = cli(r1, cwd=c1, env=dict(ENV, PYTHONHASHSEED="0"))
+        b = cli(r2, cwd=c2, env=dict(ENV, PYTHONHASHSEED="4242"))
+        self.assertEqual(a[0], 0)
+        self.assertEqual(b[0], 0)
+        self.assertEqual(tree_bytes(r1 / "build/screens"), tree_bytes(r2 / "build/screens"))
+
+    def test_examples_render(self):
+        root, _ = make_repo(Path(self.tmp) / "ex")
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0, out)
+        self.assertIn("생성\t" + V1, out)
+
+    def test_format_option(self):
+        code, _ = self.run_render("--format", "html-viewer")
+        self.assertEqual(code, 0)
+        res = subprocess.run(CLI + ["render", "--root", str(self.root), "--format", "nope"],
+                             capture_output=True, text=True, env=ENV, check=False)
+        self.assertEqual(res.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
