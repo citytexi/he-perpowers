@@ -6,6 +6,7 @@
   screen-spec sync [--root .] [--dry-run] [--force]
   screen-spec check [--root .]
   screen-spec lint [--root .] [--base <ref>] [--notes]
+  screen-spec render [--root .] [--screen <화면ID>]... [--check] [--format html-viewer]
   screen-spec version
 """
 import argparse
@@ -13,7 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd, lint, sync_cmd
+from . import compat, init_cmd, lint, render, render_cmd, sync_cmd
 from .gitenv import git_env
 
 
@@ -61,6 +62,12 @@ def main(argv=None):
     p_lint.add_argument("--root")
     p_lint.add_argument("--base", help="raw/ 변경 검사 기준 ref. 없으면 설정의 lint.base_ref, 그것도 없으면 origin/HEAD")
     p_lint.add_argument("--notes", action="store_true", help="참고 수준(종료 코드에 세지 않음)도 출력한다")
+
+    p_render = sub.add_parser("render", help="화면 모델을 build/screens/ 에 읽기 전용 산출물로 그린다")
+    p_render.add_argument("--root")
+    p_render.add_argument("--screen", action="append", help="이 화면 ID만 그린다. 여러 번 줄 수 있다. 목록과 삭제는 건너뛴다")
+    p_render.add_argument("--check", action="store_true", help="쓰지 않고 달라질 파일이 있으면 종료 코드 1")
+    p_render.add_argument("--format", choices=sorted(render.BACKENDS), default=render.DEFAULT_FORMAT)
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -122,5 +129,15 @@ def main(argv=None):
         for issue in issues:
             print(lint.format_issue(issue))
         return 1 if any(i.level == compat.ERROR for i in issues) else 0
+
+    if args.command == "render":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        lines, code = render_cmd.run(root, args.screen, args.check, args.format)
+        for line in lines:
+            print(line)
+        return code
 
     return 2

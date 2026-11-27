@@ -1,0 +1,222 @@
+"""html-viewer 백엔드 테스트: 문서 뼈대, 결정성, 외부 참조 0개, 이스케이프, 목록.
+
+실행: python3 -m unittest discover -s tests/screen-spec -p 'test_render_html.py' -v
+"""
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
+
+from lintcase import M2, with_v010  # noqa: E402
+from screen_spec import render  # noqa: E402
+from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
+from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
+from test_render_data import M2_MODEL, collect  # noqa: E402
+
+PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
+EVIL_TEXT = "</script><script>alert(1)</script> x y"
+CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
+            'script-src \'unsafe-inline\'; img-src data:">')
+HEAD_START = '<!DOCTYPE html>\n<html lang="ko">\n<head>\n<meta charset="utf-8">\n' + CSP_META + "\n"
+REMOTE_IMG = '<img src="https://example.invalid/p.png">'
+SS_DATA = re.compile(r'<script type="application/json" id="ss-data">(.*?)</script>', re.S)
+
+
+def second_input(edits=None):
+    return collect(with_v010(edits)).inputs[1]
+
+
+def extract_ss_data(out):
+    return SS_DATA.search(out).group(1)
+
+
+def evil_model():
+    text = M2_MODEL
+    for old, new in (
+        ("name: 브랜드 영역", "name: '\"><img src=x onerror=1>'"),
+        ("alt: 앱 이름 로고", "alt: \"a'b<c\""),
+        ("""          text:
+            check-failed: 연결을 확인하지 못했어요. 다시 시도해 주세요.
+            offline: 인터넷에 연결되어 있지 않아요.
+""", "          text: %s\n" % json.dumps(EVIL_TEXT)),
+        ("states:\n", """  - id: widget
+    type: custom
+    visible_in: [default]
+    props:
+      html: "<script>alert(2)</script>"
+      reason: 차트
+states:
+"""),
+    ):
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return {M2: text}
+
+
+def remote_img_model():
+    """바깥 이미지를 불러오는 custom 요소가 있는 모델."""
+    old = "states:\n"
+    assert M2_MODEL.count(old) == 1
+    return {M2: M2_MODEL.replace(old, """  - id: widget
+    type: custom
+    visible_in: [default]
+    props:
+      html: %s
+      reason: 차트
+states:
+""" % json.dumps(REMOTE_IMG), 1)}
+
+
+class RenderScreenTest(unittest.TestCase):
+    def setUp(self):
+        self.inp = second_input()
+        self.out = render_screen(self.inp)
+
+    def test_meta_and_shape(self):
+        out = self.out
+        self.assertTrue(out.startswith(HEAD_START))
+        self.assertTrue(out.endswith("</html>\n"))
+        self.assertFalse(out.endswith("\n\n"))
+        self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
+        self.assertIn('<meta name="screen-spec-schema" content="0.2">', out)
+        self.assertIn(f'<meta name="screen-spec-source" content="{M2}">', out)
+        self.assertLess(out.index("screen-spec-renderer"), out.index("screen-spec-schema"))
+        self.assertLess(out.index("screen-spec-schema"), out.index("screen-spec-source"))
+        self.assertIn("<title>A-001 스플래시 v0.1.0</title>", out)
+        self.assertIn('<body class="device-phone">', out)
+        self.assertEqual(out.count('class="ss-wire"'), 4)
+        self.assertNotIn("\r", out)
+
+    def test_slots_and_panels(self):
+        out = self.out
+        for slot in panels.SLOTS:
+            self.assertIn(f'data-slot="{slot}"', out)
+        for p in (p for p in panels.PANELS if p.slot != "mode"):
+            self.assertIn(f'data-panel="{p.id}"', out)
+        self.assertIn('data-mode="compare" disabled', out)
+        self.assertEqual(out.count("<svg"), 1)
+        self.assertIn('data-from="check-failed" data-to="loading"', out)
+
+    def test_transition_svg(self):
+        svg = re.search(r"<svg.*?</svg>", self.out, re.S).group(0)
+        self.assertEqual(svg.count("<path class=\"ss-tr"), 10)
+        self.assertEqual(svg.count("stroke-dasharray=\"4 3\""), 8)      # by 없는 전이는 점선
+        self.assertIn("is-outside", svg)                                 # next가 화면 밖 한 줄
+        self.assertEqual(svg.count("is-outside"), 1)
+
+    def test_extra_panel_is_placed_without_template_edit(self):
+        extra = panels.Panel("flow", "center-bottom", "흐름", lambda inp, vis: {"n": 1})
+        panels.PANELS.append(extra)
+        try:
+            out = render_screen(self.inp)
+        finally:
+            panels.PANELS.remove(extra)
+        self.assertIn('data-panel="flow"', out)
+        self.assertEqual(json.loads(extract_ss_data(out))["flow"], {"n": 1})
+
+    def test_same_bytes_twice(self):
+        self.assertEqual(self.out, render_screen(second_input()))
+
+    def test_no_external_refs(self):
+        for pat in (r'(?i)\b(src|href)\s*=\s*["\']?\s*(https?:|//)', r'(?i)url\(\s*["\']?\s*(https?:|//)',
+                    r'(?i)@import', r'(?i)<link\b', r'fetch\(', r'XMLHttpRequest', r'localStorage'):
+            self.assertIsNone(re.search(pat, self.out), pat)
+
+    def test_csp_blocks_custom_remote_loads(self):
+        """custom html의 바깥 이미지는 CSP가 막는다. srcdoc iframe은 부모 문서의 정책을 물려받는다."""
+        out = render_screen(second_input(remote_img_model()))
+        self.assertTrue(out.startswith(HEAD_START))
+        self.assertEqual(out.count("Content-Security-Policy"), 1)
+        self.assertIn('srcdoc="&lt;img src=&quot;https://example.invalid/p.png&quot;&gt;"', out)
+        self.assertLess(out.index("screen-spec-source"), 1024)
+
+    def test_backend_registered(self):
+        b = render.BACKENDS["html-viewer"]
+        self.assertEqual((b.name, b.suffix, b.screen, b.index), ("html-viewer", ".html", render_screen, html_viewer.render_index))
+
+    def test_escape(self):
+        out = render_screen(second_input(evil_model()))
+        self.assertEqual(out.count("<script"), 2)                  # ss-data JSON + viewer.js
+        self.assertNotIn("<img src=x", out)
+        self.assertNotIn(" ", out)
+        self.assertIn('<iframe sandbox="" srcdoc="&lt;script&gt;alert(2)&lt;/script&gt;"', out)
+        got = json.loads(extract_ss_data(out))["props"]["status-message"]["props"]["text"]
+        self.assertEqual(got, EVIL_TEXT)
+        self.assertIn("&lt;/script&gt;&lt;script&gt;alert(1)", out)
+
+
+class ViewerAssetTest(unittest.TestCase):
+    def test_js_contract(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for needle in ('getElementById("ss-data")', "hashchange", "scrollIntoView", "default_state"):
+            self.assertIn(needle, js)
+        for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
+            self.assertNotIn(banned, js)
+
+    def test_hash_decode_is_guarded(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        calls = [m.start() for m in re.finditer(r"decodeURIComponent\(", js)]
+        self.assertTrue(calls)
+        for at in calls:
+            line_start = js.rfind("\n", 0, at) + 1
+            self.assertIn("try {", js[line_start:at])
+
+    def test_state_svg_scales_to_panel(self):
+        svg = re.search(r'<svg class="ss-flow"[^>]*>', render_screen(second_input())).group(0)
+        self.assertIn("viewBox=", svg)
+        self.assertNotRegex(svg, r'\swidth=')
+        self.assertNotRegex(svg, r'\sheight=')
+
+    def test_node_width_grows_with_label(self):
+        out = render_screen(second_input())
+        widths = {int(w) for w in re.findall(r'<g class="ss-node" data-state="[^"]*"><rect [^>]*width="(\d+)"', out)}
+        self.assertEqual(len(widths), 1)
+        self.assertGreaterEqual(widths.pop(), 7 * len("check-failed · error-recoverable"))
+
+    def test_css_has_device_classes(self):
+        css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
+        for cls in (".device-phone", ".device-small", ".device-tablet", ".font-200", ".dark", ".show-hidden", ".show-ids", ".is-unspecified"):
+            self.assertIn(cls, css)
+
+    def test_layer_fold_markup(self):
+        out = render_screen(second_input())
+        row = re.search(r'<li class="ss-layer" data-el="brand-area"[^>]*>.*?</li>', out).group(0)
+        self.assertIn('class="ss-fold" aria-expanded="true"', row)
+        self.assertIn("data-parent", re.search(r'<li class="ss-layer" data-el="logo"[^>]*>', out).group(0))
+        self.assertIn('data-parent="brand-area"', re.search(r'<li class="ss-layer" data-el="logo"[^>]*>', out).group(0))
+
+    def test_help_line_and_zoom_readout(self):
+        out = render_screen(second_input())
+        self.assertIn('class="ss-help"', out)
+        self.assertIn("<output>100%</output>", out)
+
+
+class RenderIndexTest(unittest.TestCase):
+    def test_index(self):
+        href = "sample/A-001_스플래시/A-001-스플래시-기획-v0.1.0.html"
+        out = html_viewer.render_index([IndexEntry("sample", "A-001", "스플래시", "v0.1.0", href, True),
+                                        IndexEntry("sample", "A-001", "스플래시", "v0.0.1", None, False)])
+        self.assertIn('href="sample/A-001_%EC%8A%A4%ED%94%8C%EB%9E%98%EC%8B%9C/A-001-%EC%8A%A4', out)
+        self.assertIn("그리지 못함", out)
+        self.assertIn("현행", out)
+        self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
+        self.assertNotIn("screen-spec-schema", out)
+        self.assertNotIn("<script", out)
+        self.assertTrue(out.startswith(HEAD_START))
+        self.assertEqual(out.count("Content-Security-Policy"), 1)
+        self.assertTrue(out.endswith("</html>\n"))
+
+    def test_index_groups(self):
+        out = html_viewer.render_index([IndexEntry("a", "A-001", "x", "v0.0.1", "a/x.html", False),
+                                        IndexEntry("b", "B-001", "y", "v0.0.1", "b/y.html", False)])
+        self.assertEqual((out.count("<section"), out.count("</section>"), out.count("<ul>"), out.count("</ul>")), (2, 2, 2, 2))
+        self.assertEqual(html_viewer.render_index([]).count("<h1>"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

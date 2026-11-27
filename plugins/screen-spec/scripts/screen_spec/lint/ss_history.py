@@ -1,11 +1,11 @@
-"""SS-13·SS-14·SS-15: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
+"""SS-13·SS-14·SS-15·SS-23: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
 import re
 
 from ..compat import ERROR, READABLE_SCHEMA_VERSIONS
 from ..model.normal import flow, normalize
 from . import screens, ss_git
 from .core import Issue, guarded
-from .specdoc import HEADERS, first_table, load_doc
+from .specdoc import history_items, history_table, load_doc
 from .ss_model import load_model
 
 TITLE = "개정 이력"
@@ -40,17 +40,7 @@ def _doc(ctx, sf, v, rel):
 
 def _rows(ctx, doc):
     """(행 목록 | None, 오류 문장 | None). 섹션이 없거나 비었거나 둘 이상이면 (None, None): SS-12가 보고한다."""
-    body = doc.table_body(TITLE)
-    if body is None:
-        return None, None
-    table = first_table(body)
-    if table is None:
-        return None, f"{TITLE} 섹션에 표가 없다"
-    header, rows = table
-    if header != HEADERS[TITLE]:
-        return None, f"{TITLE} 표의 헤더가 양식과 다르다"
-    width = len(header)
-    return [tuple(ctx.nfc(c) for c in (r + [""] * width)[:width]) for r in rows], None
+    return history_table(doc)
 
 
 def _row_labels(ctx, sf, v):
@@ -164,6 +154,19 @@ def _value(cell):
     return value if value is not None and _CHANGED.fullmatch(value) else None
 
 
+def _items(row):
+    """SS-23. 마지막 행 `내용` 항목의 ID 토큰이 `바뀐 ID` 칸에 있다. 칸 형식이 틀리면 SS-13이 보고하므로 건너뛴다."""
+    version, _, content, cell = row
+    value = _value(cell)
+    if value is None:
+        return
+    have = set(value.split(", "))
+    for n, item in enumerate(history_items(content, cell), 1):
+        for token in item.ids:
+            if token not in have:
+                yield "SS-23", f"{TITLE} {version} 행 항목 {n}의 {token}가 바뀐 ID에 없다"
+
+
 def _history(ctx, sf, v, parent, rows, pdoc):
     """SS-13. 마지막 행의 바뀐 ID 주장(집합 목록, `최초`면 None)을 돌려준다."""
     skip = _skipped(ctx, sf, v)
@@ -178,6 +181,7 @@ def _history(ctx, sf, v, parent, rows, pdoc):
             yield "SS-13", f"{TITLE}의 앞 행이 부모 {screens.version_label(parent)} 문서의 행과 다르다"
     if not rows:
         return None
+    yield from _items(rows[-1])
     for n, r in enumerate(rows[:-1]):
         value = _value(r[3])
         if value is None:

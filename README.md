@@ -17,4 +17,4 @@ claude plugin install screen-spec@he-perpowers --scope project
 
 - [화면 기획 저장 규칙](plugins/screen-spec/docs/storage-rules.md)
 - [화면 모델 형식](plugins/screen-spec/docs/screen-model.md)
-- [screen-spec 설치와 배포](plugins/screen-spec/docs/install.md)
+- [screen-spec 설치와 배포, 화면 뷰어(render) 사용법](plugins/screen-spec/docs/install.md)
