@@ -61,6 +61,35 @@
     if (location.hash.replace(/^#/, "") === id) { applyState(stateFromHash()); } else { location.hash = id; }
   }
 
+  /* 레이어 접기·펼치기 */
+  var collapsed = {};
+  function parentOf(id) {
+    var p = null;
+    each(layerRows, function (row) { if (row.getAttribute("data-el") === id) { p = row.getAttribute("data-parent"); } });
+    return p;
+  }
+  function rowCollapsed(row) {
+    var p = row.getAttribute("data-parent");
+    while (p) { if (collapsed[p]) { return true; } p = parentOf(p); }
+    return false;
+  }
+  function applyFold() {
+    each(layerRows, function (row) {
+      row.hidden = rowCollapsed(row);
+      var btn = row.querySelector(".ss-fold");
+      if (btn) {
+        var open = !collapsed[row.getAttribute("data-el")];
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.textContent = open ? "\u25BE" : "\u25B8";
+      }
+    });
+  }
+  function expandAncestors(id) {
+    var p = parentOf(id), changed = false;
+    while (p) { if (collapsed[p]) { collapsed[p] = false; changed = true; } p = parentOf(p); }
+    if (changed) { applyFold(); }
+  }
+
   /* 선택 */
   function select(id) {
     selected = id && data.props && data.props[id] ? id : null;
@@ -69,6 +98,7 @@
     if (selected === null) {
       if (screenRow) { screenRow.classList.add("is-selected"); }
     } else {
+      expandAncestors(selected);
       elNodes(selected).forEach(function (n) { n.classList.add("is-selected"); });
       var row = document.querySelector(".ss-layer.is-selected");
       if (row) { row.scrollIntoView({ block: "nearest" }); }
@@ -93,6 +123,13 @@
     var t = e.target;
     var chip = t.closest(".ss-chip[data-pick]");
     if (chip) { if (data.props && data.props[chip.getAttribute("data-pick")]) { select(chip.getAttribute("data-pick")); } return; }
+    var fold = t.closest(".ss-fold");
+    if (fold) {
+      var fid = fold.parentNode.getAttribute("data-el");
+      collapsed[fid] = !collapsed[fid];
+      applyFold();
+      return;
+    }
     var layer = t.closest(".ss-layer");
     if (layer) { select(layer.getAttribute("data-el")); return; }
     var el = t.closest(".ss-wire .ss-el[data-el]");
@@ -144,7 +181,7 @@
     var vis = (data.visibility || {})[current] || {};
     return Array.prototype.filter.call(layerRows, function (row) {
       var eid = row.getAttribute("data-el");
-      return !eid || vis[eid] !== "hidden";
+      return !row.hidden && (!eid || vis[eid] !== "hidden");
     });
   }
   document.addEventListener("keydown", function (e) {

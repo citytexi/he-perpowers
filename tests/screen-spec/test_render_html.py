@@ -137,6 +137,13 @@ class ViewerAssetTest(unittest.TestCase):
         for cls in (".device-phone", ".device-small", ".device-tablet", ".font-200", ".dark", ".show-hidden", ".show-ids", ".is-unspecified"):
             self.assertIn(cls, css)
 
+    def test_layer_fold_markup(self):
+        out = render_screen(second_input())
+        row = re.search(r'<li class="ss-layer" data-el="brand-area"[^>]*>.*?</li>', out).group(0)
+        self.assertIn('class="ss-fold" aria-expanded="true"', row)
+        self.assertIn("data-parent", re.search(r'<li class="ss-layer" data-el="logo"[^>]*>', out).group(0))
+        self.assertIn('data-parent="brand-area"', re.search(r'<li class="ss-layer" data-el="logo"[^>]*>', out).group(0))
+
     def test_help_line_and_zoom_readout(self):
         out = render_screen(second_input())
         self.assertIn('class="ss-help"', out)

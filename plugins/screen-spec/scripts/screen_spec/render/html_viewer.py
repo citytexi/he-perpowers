@@ -158,8 +158,11 @@ def _layers_body(panel, inp, d):
     rows = ['<li class="ss-layer is-screen" data-depth="0">화면</li>']
     for layer in d["layers"]:
         name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
-        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}" data-depth="{layer["depth"] + 1}">'
-                    f'{esc(name)} <small>{esc(layer["type"] or "")}</small></li>')
+        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
+                if layer["has_children"] else "")
+        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
+        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
+                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small></li>')
     return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}</ul>'
 
 
