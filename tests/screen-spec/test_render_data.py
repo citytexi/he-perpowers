@@ -23,6 +23,19 @@ V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
 M2_MODEL = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
 
 
+def drop_section(title):
+    """DOC2 fixture에서 `## <title>` 섹션을 뺀 (경로, 텍스트)."""
+    text = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
+    out, skip = [], False
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            skip = line[3:].strip() == title
+        if not skip:
+            out.append(line)
+    assert len(out) < len(text.split("\n")), title
+    return DOC2, "\n".join(out)
+
+
 def collect(edits, screen_ids=None, *, remove=None):
     tmp = tempfile.TemporaryDirectory()
     try:
@@ -68,6 +81,39 @@ class CollectTest(unittest.TestCase):
         self.assertIsNone(col.inputs[1].doc.history)
         self.assertIsNone(col.inputs[1].doc.open_items)
         self.assertIsNone(col.inputs[1].doc_rel)
+
+    def test_missing_history_section_warns(self):
+        col = collect(with_v010(dict([drop_section("개정 이력")])))
+        self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 섹션을 읽을 수 없다")])
+        doc = col.inputs[1].doc
+        self.assertIsNone(doc.history)
+        self.assertIsInstance(doc.open_items, list)
+        self.assertEqual(doc.error, "개정 이력 섹션을 읽을 수 없다")
+
+    def test_missing_open_items_section_warns(self):
+        col = collect(with_v010(dict([drop_section("미확정 사항")])))
+        self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "미확정 사항 섹션을 읽을 수 없다")])
+        doc = col.inputs[1].doc
+        self.assertEqual(doc.history[-1].version, "v0.1.0")
+        self.assertIsNone(doc.open_items)
+
+    def test_both_sections_missing_one_warning(self):
+        text = drop_section("개정 이력")[1]
+        lines, skip = [], False
+        for line in text.split("\n"):
+            if line.startswith("## "):
+                skip = line[3:].strip() == "미확정 사항"
+            if not skip:
+                lines.append(line)
+        col = collect(with_v010({DOC2: "\n".join(lines)}))
+        self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 섹션을 읽을 수 없다, 미확정 사항 섹션을 읽을 수 없다")])
+
+    def test_bad_history_header_warns(self):
+        text = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
+        self.assertIn("| 버전 | 날짜 |", text)
+        col = collect(with_v010({DOC2: text.replace("| 버전 | 날짜 |", "| 판 | 날짜 |", 1)}))
+        self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 표의 헤더가 양식과 다르다")])
+        self.assertIsNone(col.inputs[1].doc.history)
 
     def test_screen_filter(self):
         self.assertEqual(collect(with_v010(), ["Z-999"]).inputs, [])

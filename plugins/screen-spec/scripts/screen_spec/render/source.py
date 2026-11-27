@@ -85,7 +85,7 @@ def _one(ctx, sf, v, rel, issues, out):
         doc, reason = _doc_info(ctx, doc_rel)
     if reason is not None:
         out.warnings.append((doc_path, DOC_WARNING + reason))
-        doc = DocInfo(error=reason)
+        doc.error = reason
     out.inputs.append(ScreenInput(
         app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, version=v, model_rel=rel,
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
@@ -93,7 +93,7 @@ def _one(ctx, sf, v, rel, issues, out):
 
 
 def _doc_info(ctx, rel):
-    """(DocInfo, 이유 | None). 이유가 있으면 DocInfo는 쓰지 않는다."""
+    """(DocInfo, 이유 | None). 이유가 있으면 읽을 수 없는 부분이 있다. 읽은 부분은 DocInfo에 남긴다."""
     doc, err = specdoc.load_doc(ctx, rel)
     if doc is None:
         return DocInfo(), err
@@ -103,4 +103,7 @@ def _doc_info(ctx, rel):
     history = None if rows is None else [
         HistoryRow(version, date, specdoc.history_items(content, changed), specdoc._tokens(changed))
         for version, date, content, changed in rows]
-    return DocInfo(history=history, open_items=specdoc.open_items(doc)), None
+    items = specdoc.open_items(doc)
+    unreadable = [text for text, value in (("개정 이력 섹션을 읽을 수 없다", history),
+                                           ("미확정 사항 섹션을 읽을 수 없다", items)) if value is None]
+    return DocInfo(history=history, open_items=items), ", ".join(unreadable) or None
