@@ -4,6 +4,9 @@ from collections import Counter
 
 from .. import compat
 from ..compat import ERROR, WARNING
+from ..model.normal import MAX_DEPTH
+from ..model.schema import load_schema
+from ..model.validate import validate
 from . import screens
 from .core import Issue, guarded, non_nfc
 
@@ -14,6 +17,9 @@ KINDS = ("default", "loading", "empty", "partial", "error-recoverable", "error-u
 TARGET_VALUES = {"external", "back"}
 ID_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 LISTS = ("entry", "next", "elements", "states")
+# 동봉 스키마 문서로 구조를 검사하는 형식 버전. 0.1은 _structure가 직접 검사한다.
+# 새 형식 버전을 더할 때는 스키마 문서를 동봉하고 여기에 더한다.
+SCHEMA_CHECKED = ("0.2",)
 
 
 def load_model(ctx, rel):
@@ -24,6 +30,19 @@ def load_model(ctx, rel):
             err = "최상위가 매핑이 아니다"
         return (None, err) if err is not None else (value, None)
     return ctx.memo("ss.models", rel, read)
+
+
+def schema_checked(model):
+    """모델이 동봉 스키마로 구조를 검사하는 형식 버전(SCHEMA_CHECKED)인가."""
+    return model.get("schema_version") in SCHEMA_CHECKED
+
+
+def schema_errors(ctx, rel, model):
+    """스키마 검증 결과 [(경로, 이유)]. SS-09와 SS-22가 ctx.memo("ss.schema")로 나눠 쓴다.
+
+    schema_checked(model)인 모델에만 부른다.
+    """
+    return ctx.memo("ss.schema", rel, lambda: validate(model, load_schema(model["schema_version"])))
 
 
 def _issue(rule, level, path, msg):
@@ -60,6 +79,25 @@ def _model(ctx, sf, v, rel, registry, planned):
 
 
 def _fields(ctx, sf, v, rel, model):
+    """SS-09. 0.1은 _structure가 구조를, 0.2 이후(SCHEMA_CHECKED)는 동봉 스키마가 구조를 본다.
+
+    경로·파일명 일치와 schema_version 값 검사(_identity)는 두 경우 모두 돈다.
+    """
+    if schema_checked(model):
+        yield from _identity(ctx, sf, v, rel, model)
+        for path, reason in schema_errors(ctx, rel, model):
+            yield _issue("SS-09", ERROR, rel, f"{path}: {reason}")
+    else:
+        yield from _identity(ctx, sf, v, rel, model, legacy=True)
+        yield from _structure(rel, model)
+
+
+def _identity(ctx, sf, v, rel, model, legacy=False):
+    """schema_version 값, screen.id·name·app과 version이 경로·파일명과 같은지.
+
+    legacy(0.1)면 screen·version의 형식 검사를 원래 자리에 끼워 낸다. 0.1 메시지 순서를 바꾸지 않기 위해서다.
+    0.2에서는 그 형식 검사를 스키마가 맡는다.
+    """
     def bad(msg):
         return _issue("SS-09", ERROR, rel, msg)
 
@@ -70,11 +108,13 @@ def _fields(ctx, sf, v, rel, model):
             yield _issue("SS-09", level, path, msg)
     screen = model.get("screen")
     if not isinstance(screen, dict):
-        yield bad("필수 필드 screen이 매핑이 아니다")
+        if legacy:
+            yield bad("필수 필드 screen이 매핑이 아니다")
     else:
-        for key in ("id", "name", "title", "app"):
-            if not isinstance(screen.get(key), str):
-                yield bad(f"필수 필드 screen.{key}가 없거나 문자열이 아니다")
+        if legacy:
+            for key in ("id", "name", "title", "app"):
+                if not isinstance(screen.get(key), str):
+                    yield bad(f"필수 필드 screen.{key}가 없거나 문자열이 아니다")
         for key, want in (("id", sf.screen_id), ("name", sf.screen_name), ("app", sf.app)):
             got = screen.get(key)
             if isinstance(got, str) and ctx.nfc(got) != want:
@@ -82,9 +122,17 @@ def _fields(ctx, sf, v, rel, model):
     label = screens.version_label(v)
     ver = model.get("version")
     if not isinstance(ver, str):
-        yield bad("필수 필드 version이 없거나 문자열이 아니다")
+        if legacy:
+            yield bad("필수 필드 version이 없거나 문자열이 아니다")
     elif ctx.nfc(ver) != label:
         yield bad(f"version {ver}이 파일명의 {label}와 다르다")
+
+
+def _structure(rel, model):
+    """0.1 전용 구조 검사: 필수 목록과 항목의 필수 필드."""
+    def bad(msg):
+        return _issue("SS-09", ERROR, rel, msg)
+
     for key in LISTS:
         if not isinstance(model.get(key), list):
             yield bad(f"필수 필드 {key}가 없거나 목록이 아니다(비면 `[]`)")
@@ -103,16 +151,41 @@ def _fields(ctx, sf, v, rel, model):
                 yield bad(f"{key}[{n}].to가 목록이 아니다")
 
 
+def _element_items(model):
+    """요소 항목(dict)을 깊이 우선, 모델 순서로 낸다. normal.all_element_ids와 같은 순서다.
+
+    0.2 이후는 children과 list.item 안까지 내려간다. 0.1에는 중첩이 없으므로 최상위만 본다(0.1 결과를 바꾸지 않는다).
+    all_element_ids와 달리 ID가 문자열이 아닌 항목도 낸다(SS-10이 형식 오류로 알린다). 그런 항목 아래로는 내려가지 않는다.
+    """
+    nested = schema_checked(model)
+
+    def walk(items, depth):
+        for el in items if isinstance(items, list) else []:
+            if not isinstance(el, dict):
+                continue
+            yield el
+            if nested and isinstance(el.get("id"), str) and depth < MAX_DEPTH:
+                kids = list(el["children"]) if isinstance(el.get("children"), list) else []
+                if "item" in el:
+                    kids.append(el["item"])
+                yield from walk(kids, depth + 1)
+    return walk(model.get("elements"), 0)
+
+
 def _ids(rel, model):
     def bad(msg):
         return _issue("SS-10", ERROR, rel, msg)
 
+    # 0.2 이후는 문자열이 아닌 ID·kind를 스키마(SS-09)가 알리므로 여기서는 건너뛴다(같은 문제를 두 번 알리지 않는다)
+    typed = schema_checked(model)
     seen = Counter()
-    for key in ("elements", "states"):
-        for item in _items(model, key):
+    for key, items in (("elements", _element_items(model)), ("states", _items(model, "states"))):
+        for item in items:
             if "id" not in item:
                 continue
             i = item["id"]
+            if typed and not isinstance(i, str):
+                continue
             if not isinstance(i, str) or not ID_PATTERN.fullmatch(i):
                 yield bad(f"{key}의 ID {i!r}이 `^[a-z][a-z0-9-]*$`에 맞지 않는다")
                 continue
@@ -127,7 +200,7 @@ def _ids(rel, model):
         kind = item.get("kind")
         if kind == "default":
             defaults += 1
-        if "kind" in item and kind not in KINDS:
+        if "kind" in item and kind not in KINDS and not (typed and not isinstance(kind, str)):
             yield bad(f"상태 kind {kind!r}이 허용 값이 아니다")
     if isinstance(model.get("states"), list) and defaults != 1:
         yield bad(f"kind: default 상태가 {defaults}개다. 정확히 하나여야 한다")
