@@ -26,16 +26,28 @@ def _children(el):
     return out
 
 
-def _walk(items, parent, depth):
-    """깊이 우선으로 (요소, 부모 id)를 낸다. dict가 아니거나 id가 문자열이 아닌 항목은 건너뛴다."""
+def walk_elements(items, *, untyped=False):
+    """요소 트리를 깊이 우선, 모델 순서로 돌며 (요소 dict, 부모 요소 dict | None)을 낸다. 깊이 0~MAX_DEPTH.
+
+    자식은 _children(children, list.item)이 정한다. 요소 트리를 도는 곳(normalize, lint SS-10·SS-22)은 모두 이 함수를 쓴다.
+    dict가 아닌 항목은 건너뛴다. id가 문자열이 아닌 항목은 기본으로 건너뛰고, untyped면 내되 그 아래로는 내려가지 않는다.
+    """
+    yield from _walk(items, None, 0, untyped)
+
+
+def _walk(items, parent, depth, untyped):
     if not isinstance(items, list):
         return
     for el in items:
-        if not isinstance(el, dict) or not isinstance(el.get("id"), str):
+        if not isinstance(el, dict):
+            continue
+        if not isinstance(el.get("id"), str):
+            if untyped:
+                yield el, parent
             continue
         yield el, parent
         if depth < MAX_DEPTH:
-            yield from _walk(_children(el), el["id"], depth + 1)
+            yield from _walk(_children(el), el, depth + 1, untyped)
 
 
 def _list(value):
@@ -45,8 +57,9 @@ def _list(value):
 def normalize(model):
     latest = to_latest(model)
     n = Normalized()
-    for el, parent in _walk(latest.get("elements"), None, 0):
+    for el, parent_el in walk_elements(latest.get("elements")):
         eid = el["id"]
+        parent = parent_el["id"] if parent_el is not None else None
         n.siblings.setdefault(parent, []).append(eid)
         if eid not in n.elements:
             own = {k: v for k, v in el.items() if k not in ("children", "item")}
@@ -68,4 +81,4 @@ def flow(items, key):
 def all_element_ids(model):
     """깊이 우선, 모델 순서의 모든 요소 ID(item 포함). 같은 ID도 나온 만큼 모두 낸다."""
     elements = model.get("elements") if isinstance(model, dict) else None
-    return [el["id"] for el, _ in _walk(elements, None, 0)]
+    return [el["id"] for el, _ in walk_elements(elements)]

@@ -4,7 +4,7 @@
 메시지 앞의 `<ID>:`는 그 요소나 상태의 ID다. 상태 전이 인덱스 `[n]`은 스키마 오류 경로처럼 0부터 센다.
 """
 from ..compat import ERROR
-from ..model.normal import MAX_DEPTH
+from ..model.normal import walk_elements
 from . import screens
 from .core import Issue, guarded
 from .ss_model import load_model, schema_checked, schema_errors
@@ -28,7 +28,7 @@ def _model(ctx, rel):
         return
     states = [st["id"] for st in model["states"]]
     state_ids = set(states)
-    elements = list(_walk(model["elements"], None, 0))
+    elements = list(walk_elements(model["elements"]))
     element_ids = {el["id"] for el, _ in elements}
     for el, parent in elements:
         for msg in _element(el, parent, state_ids):
@@ -45,17 +45,6 @@ def _model(ctx, rel):
                 yield Issue("SS-22", ERROR, rel,
                             f"{st['id']}: transitions[{n}].to {to}는 상태 ID, next, back, external, "
                             "next[].to의 화면 ID 중 하나가 아니다")
-
-
-def _walk(items, parent, depth):
-    """(요소, 부모 요소 | None)을 깊이 우선, 모델 순서로 낸다. normal.all_element_ids와 같은 순서다."""
-    for el in items:
-        yield el, parent
-        if depth < MAX_DEPTH:
-            kids = list(el.get("children", []))
-            if "item" in el:
-                kids.append(el["item"])
-            yield from _walk(kids, el, depth + 1)
 
 
 def _element(el, parent, state_ids):

@@ -4,7 +4,7 @@ from collections import Counter
 
 from .. import compat
 from ..compat import ERROR, WARNING
-from ..model.normal import MAX_DEPTH
+from ..model.normal import walk_elements
 from ..model.schema import load_schema
 from ..model.validate import validate
 from . import screens
@@ -152,24 +152,14 @@ def _structure(rel, model):
 
 
 def _element_items(model):
-    """요소 항목(dict)을 깊이 우선, 모델 순서로 낸다. normal.all_element_ids와 같은 순서다.
+    """요소 항목(dict)을 깊이 우선, 모델 순서로 낸다. normal.walk_elements를 쓰므로 all_element_ids와 같은 순서다.
 
     0.2 이후는 children과 list.item 안까지 내려간다. 0.1에는 중첩이 없으므로 최상위만 본다(0.1 결과를 바꾸지 않는다).
     all_element_ids와 달리 ID가 문자열이 아닌 항목도 낸다(SS-10이 형식 오류로 알린다). 그런 항목 아래로는 내려가지 않는다.
     """
-    nested = schema_checked(model)
-
-    def walk(items, depth):
-        for el in items if isinstance(items, list) else []:
-            if not isinstance(el, dict):
-                continue
-            yield el
-            if nested and isinstance(el.get("id"), str) and depth < MAX_DEPTH:
-                kids = list(el["children"]) if isinstance(el.get("children"), list) else []
-                if "item" in el:
-                    kids.append(el["item"])
-                yield from walk(kids, depth + 1)
-    return walk(model.get("elements"), 0)
+    if schema_checked(model):
+        return [el for el, _ in walk_elements(model.get("elements"), untyped=True)]
+    return _items(model, "elements")
 
 
 def _ids(rel, model):
