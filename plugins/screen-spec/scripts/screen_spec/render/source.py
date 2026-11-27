@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from .. import compat
+from .. import compat, levels
 from ..lint import screens, specdoc, ss_model, ss_refs
 from ..lint.core import sort_key
 from ..model import readiness
@@ -65,7 +65,7 @@ def collect(ctx, screen_ids):
     percent, bad = readiness.max_percent(ctx.config)
     if bad is not None:
         out.warnings.append((compat.CONFIG_FILE, f"{bad}. 기본값 {readiness.DEFAULT_MAX_PERCENT}으로 검사했다"))
-    seen = set()   # 이미 모은 모델 파일의 (장치, inode)
+    seen = set()   # 이미 모은 모델 파일의 (장치, inode, NFC 경로)
     folders = sorted(screens.scan(ctx), key=lambda sf: (sf.app, sf.screen_id))
     for sf in folders:
         if screen_ids is not None and sf.screen_id not in screen_ids:
@@ -76,7 +76,8 @@ def collect(ctx, screen_ids):
                 continue
             ident = _file_id(ctx, rel)
             if ident is not None and ident in seen:
-                # 정규화를 무시하는 파일 시스템에서는 NFC·NFD 두 표기가 같은 파일로 함께 나온다. 한 번만 그린다
+                # 정규화를 무시하는 파일 시스템에서는 NFC·NFD 두 표기가 같은 파일로 함께 나온다. 한 번만 그린다.
+                # NFC 경로까지 같을 때만 건너뛴다. 다른 경로에 하드링크로 둔 파일은 그 경로의 모델로 따로 검사한다
                 continue
             seen.add(ident)
             _one(ctx, sf, v, rel, by_path.get(rel, []), out, percent)
@@ -85,17 +86,18 @@ def collect(ctx, screen_ids):
 
 
 def _file_id(ctx, rel):
+    """(장치, inode, NFC 경로). 같은 파일의 NFC·NFD 두 표기는 같은 값이고, 하드링크로 둔 다른 경로는 다른 값이다."""
     try:
         st = os.stat(ctx.root / rel)
     except OSError:
         return None
-    return st.st_dev, st.st_ino
+    return st.st_dev, st.st_ino, ctx.nfc(rel)
 
 
 def _one(ctx, sf, v, rel, issues, out, percent):
     out.issues.extend(issues)
     model, err = ss_model.load_model(ctx, rel)
-    if model is None or err is not None or any(i.level == compat.ERROR for i in issues):
+    if model is None or err is not None or any(i.level == levels.ERROR for i in issues):
         out.failed.append(rel)
         return
     norm = normalize(model)

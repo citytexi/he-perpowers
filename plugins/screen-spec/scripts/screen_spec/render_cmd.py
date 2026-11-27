@@ -8,7 +8,7 @@ import stat
 import unicodedata
 from pathlib import Path
 
-from . import compat, fsutil, render
+from . import compat, fsutil, levels, render
 from .render import html_viewer, source
 from .lint import format_issue, screens, specdoc
 from .lint.core import _escape, build_context
@@ -34,6 +34,11 @@ def _out_rel(model_rel, suffix):
 def _line(kind, rel, message=None):
     cells = [kind, _escape(rel)] + ([_escape(message)] if message else [])
     return "\t".join(cells)
+
+
+def _exc_line(exc):
+    """예외 한 줄: `<종류>: <메시지 첫 줄>`."""
+    return f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0]}"
 
 
 def _write(root, rel, data, check):
@@ -150,7 +155,7 @@ def run(root, screen_ids, check, fmt):
     col = source.collect(ctx, ids)
     head += [format_issue(i) for i in col.issues]
     head += [_line("경고", p, m) for p, m in sorted(col.warnings)]
-    failed_exit = any(i.level == compat.ERROR for i in col.issues)
+    failed_exit = any(i.level == levels.ERROR for i in col.issues)
 
     files = []   # (rel, 줄)
     rendered = set()
@@ -163,17 +168,21 @@ def run(root, screen_ids, check, fmt):
         try:
             page = backend.screen(inp).encode("utf-8")
         except Exception as exc:   # 모델 하나의 내부 오류로 나머지 화면과 목록을 잃지 않는다
-            first = (str(exc).splitlines() or [""])[0]
             files.append((inp.model_rel, _line(
-                "오류", inp.model_rel, f"렌더링 중 내부 오류: {type(exc).__name__}: {first}. 플러그인 저장소에 이슈를 연다")))
+                "오류", inp.model_rel, f"렌더링 중 내부 오류: {_exc_line(exc)}. 플러그인 저장소에 이슈를 연다")))
             kept.add(rel)
             continue
         rendered.add(rel)
         files.append((rel, _write(root, rel, page, check)))
     if screen_ids is None:
-        entries = _index_entries(ctx, backend.suffix, rendered)
-        rendered.add(INDEX_REL)
-        files.append((INDEX_REL, _write(root, INDEX_REL, backend.index(entries).encode("utf-8"), check)))
+        try:
+            page = backend.index(_index_entries(ctx, backend.suffix, rendered)).encode("utf-8")
+        except Exception as exc:   # 목록의 내부 오류로 화면 출력과 기존 목록을 잃지 않는다
+            files.append((INDEX_REL, _line("오류", INDEX_REL, f"목록을 그리는 중 내부 오류: {_exc_line(exc)}. 플러그인 저장소에 이슈를 연다")))
+            kept.add(INDEX_REL)
+        else:
+            rendered.add(INDEX_REL)
+            files.append((INDEX_REL, _write(root, INDEX_REL, page, check)))
         known_paths = rendered | kept
         for line in _stale(root, known_paths, backend.suffix, check):
             files.append((line.split("\t")[1], line))
