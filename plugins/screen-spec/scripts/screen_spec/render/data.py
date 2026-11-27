@@ -19,7 +19,7 @@ def panel_data(inp):
 
 def _screen(inp):
     return {
-        "id": inp.screen_id, "name": inp.screen_name, "title": inp.screen_name, "app": inp.app,
+        "id": inp.screen_id, "name": inp.screen_name, "title": inp.title, "app": inp.app,
         "version": "v%d.%d.%d" % inp.version, "parent_version": inp.parent_version,
         "schema_version": inp.schema_version, "source": inp.model_rel,
         "entry": flow(inp.norm.entry, "from"),

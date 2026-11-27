@@ -32,6 +32,7 @@ class ScreenInput:
     app: str
     screen_id: str
     screen_name: str
+    title: str                        # 모델 screen.title
     version: tuple
     model_rel: str
     doc_rel: str | None
@@ -88,7 +89,7 @@ def _one(ctx, sf, v, rel, issues, out):
         out.warnings.append((doc_path, DOC_WARNING + reason))
         doc.error = reason
     out.inputs.append(ScreenInput(
-        app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, version=v, model_rel=rel,
+        app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, title=model["screen"]["title"], version=v, model_rel=rel,
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
         states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v))))
 

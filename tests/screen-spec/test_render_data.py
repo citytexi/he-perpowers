@@ -232,6 +232,11 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(s["entry"][0], {"when": "앱 아이콘으로 실행", "from": ["external"]})
         self.assertEqual(s["counts"], {"elements": 5, "states": 4, "open": 5})
 
+    def test_title_from_model(self):
+        self.assertEqual(self.d["screen"]["title"], "스플래시")
+        d = data.panel_data(fixture_input(with_v010(dict([fixture02("title: 스플래시", "title: 시작")]))))
+        self.assertEqual((d["screen"]["name"], d["screen"]["title"]), ("스플래시", "시작"))
+
     def test_visibility(self):
         self.assertEqual(self.d["visibility"]["offline"]["retry-button"], "shown")
 
