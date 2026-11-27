@@ -2,6 +2,7 @@
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from .. import yamlio
 
@@ -21,6 +22,10 @@ _HEADING = re.compile(r" {0,3}##(?:[ \t]+(.*?))?")
 _CLOSING_HASHES = re.compile(r"(?:^|[ \t]+)#+[ \t]*$")
 _PIPE = re.compile(r"(?<!\\)\|")
 _SEP_CELL = re.compile(r":?-+:?")
+_BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_TICKS = re.compile(r"`([^`]*)`")
+_ID_LIST = re.compile(r"[+~-][a-z][a-z0-9-]*(, [+~-][a-z][a-z0-9-]*)*")
+_BULLET = re.compile(r"[-*] (.*)")
 
 
 @dataclass
@@ -152,3 +157,61 @@ def load_doc(ctx, rel):
         except (UnicodeDecodeError, OSError, ValueError) as exc:
             return None, yamlio.error_line(exc)
     return ctx.memo("ss.docs", rel, read)
+
+
+class HistoryItem(NamedTuple):
+    text: str
+    ids: tuple   # 부호 붙은 토큰("+logo"). 항목 안 순서, 중복 없음
+
+
+def history_table(doc):
+    """(행 목록 | None, 오류 문장 | None). 섹션이 없거나 비었거나 둘 이상이면 (None, None): SS-12가 보고한다."""
+    title = "개정 이력"
+    body = doc.table_body(title)
+    if body is None:
+        return None, None
+    table = first_table(body)
+    if table is None:
+        return None, f"{title} 섹션에 표가 없다"
+    header, rows = table
+    if header != HEADERS[title]:
+        return None, f"{title} 표의 헤더가 양식과 다르다"
+    width = len(header)
+    return [tuple((r + [""] * width)[:width]) for r in rows], None
+
+
+def _tokens(text):
+    """text 안 백틱 중 내용이 부호 붙은 ID 목록 형식인 것의 토큰. 순서를 지키고 중복을 뺀다."""
+    out = []
+    for m in _TICKS.finditer(text):
+        if _ID_LIST.fullmatch(m.group(1)):
+            out.extend(t for t in m.group(1).split(", ") if t not in out)
+    return tuple(out)
+
+
+def history_items(content, changed):
+    """`내용` 칸의 항목. `<br>`로 나눈다. `<br>`가 없으면 항목 하나이고 ids는 `바뀐 ID` 칸의 토큰 전체다."""
+    if not _BR.search(content):
+        m = _TICKS.fullmatch(changed.strip())
+        value = m.group(1) if m else ""
+        ids = tuple(dict.fromkeys(value.split(", "))) if _ID_LIST.fullmatch(value) else ()
+        return [HistoryItem(content.strip(), ids)]
+    parts = [p.strip() for p in _BR.split(content)]
+    return [HistoryItem(p, _tokens(p)) for p in parts if p]
+
+
+def open_items(doc):
+    """"미확정 사항" 섹션의 맨 앞 `- `·`* ` 목록 항목(들여쓴 줄은 그 항목에 붙인다). 섹션이 없으면 None, `없음`이면 []."""
+    body = doc.section("미확정 사항")
+    if body is None:
+        return None
+    if body.strip() == "없음":
+        return []
+    items = []
+    for line in lines_of(body):
+        m = _BULLET.fullmatch(line)
+        if m:
+            items.append(m.group(1).strip())
+        elif items and line[:1] in (" ", "\t") and line.strip():
+            items[-1] += "\n" + line.strip()
+    return items
