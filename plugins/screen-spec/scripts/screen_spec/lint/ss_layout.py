@@ -3,6 +3,7 @@ from collections import defaultdict
 
 from .. import compat, fsutil
 from ..compat import ERROR, WARNING
+from ..model import readiness
 from . import screens
 from .core import REGISTRY_FILE, Issue, guarded, non_nfc
 
@@ -70,6 +71,9 @@ def _config(ctx):
         # 저장소 .gitignore만 본다. 전역 설정으로만 무시되면 팀원 컴퓨터에서는 커밋된다
         if fsutil.is_ignored(ctx.root, "build/screens/x") is False:
             yield _issue("SS-00", WARNING, CFG, "build.commit이 true가 아닌데(없으면 false) build/screens/가 .gitignore에 없다")
+    _, err = readiness.max_percent(ctx.config)
+    if err:
+        yield _issue("SS-00", ERROR, CFG, err)
 
 
 def _layout(ctx):
