@@ -98,6 +98,8 @@ class CollectTest(unittest.TestCase):
         doc = col.inputs[1].doc
         self.assertEqual(doc.history[-1].version, "v0.1.0")
         self.assertIsNone(doc.open_items)
+        self.assertEqual(doc.error, "미확정 사항 섹션을 읽을 수 없다")
+        self.assertIsNone(doc.history_error)
 
     def test_both_sections_missing_one_warning(self):
         text = drop_section("개정 이력")[1]
@@ -116,6 +118,8 @@ class CollectTest(unittest.TestCase):
         col = collect(with_v010({DOC2: text.replace("| 버전 | 날짜 |", "| 판 | 날짜 |", 1)}))
         self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 표의 헤더가 양식과 다르다")])
         self.assertIsNone(col.inputs[1].doc.history)
+        self.assertIsInstance(col.inputs[1].doc.open_items, list)
+        self.assertEqual(col.inputs[1].doc.history_error, "개정 이력 표의 헤더가 양식과 다르다")
 
     def test_screen_filter(self):
         self.assertEqual(collect(with_v010(), ["Z-999"]).inputs, [])
@@ -243,8 +247,23 @@ class PanelDataTest(unittest.TestCase):
     def test_no_doc(self):
         d = data.panel_data(fixture_input(remove=DOC2))
         self.assertEqual(d["history"], {"rows": [], "error": "파일이 없다"})
-        self.assertEqual(d["screen"]["counts"]["open"], 0)
+        self.assertIsNone(d["screen"]["counts"]["open"])
         self.assertEqual(d["props"]["retry-button"]["history"], [])
+
+    def test_only_open_items_missing(self):
+        """미확정 사항만 못 읽으면 이력 행은 그대로, history.error는 None, 미확정 수는 알 수 없음(None)."""
+        d = data.panel_data(fixture_input(with_v010(dict([drop_section("미확정 사항")]))))
+        self.assertEqual([r["version"] for r in d["history"]["rows"]], ["v0.1.0", "v0.0.1"])
+        self.assertIsNone(d["history"]["error"])
+        self.assertIsNone(d["screen"]["counts"]["open"])
+
+    def test_bad_history_header_keeps_open_items(self):
+        text = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
+        inp = fixture_input(with_v010({DOC2: text.replace("| 버전 | 날짜 |", "| 판 | 날짜 |", 1)}))
+        d = data.panel_data(inp)
+        self.assertEqual(d["history"], {"rows": [], "error": "개정 이력 표의 헤더가 양식과 다르다"})
+        self.assertEqual(d["screen"]["counts"]["open"], 5)
+        self.assertEqual(len(inp.doc.open_items), 5)
 
     def test_panel_registry(self):
         self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],

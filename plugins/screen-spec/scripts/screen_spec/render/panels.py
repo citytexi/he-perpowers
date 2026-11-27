@@ -86,7 +86,8 @@ def _bump(prev, cur):
 
 
 def _history(inp, vis):
-    return {"rows": _rows(inp), "error": inp.doc.error}
+    """error는 개정 이력을 읽지 못했을 때만 채운다. 미확정 사항만 못 읽었으면 None이고 행은 그대로 그린다."""
+    return {"rows": _rows(inp), "error": inp.doc.history_error}
 
 
 PANELS = [

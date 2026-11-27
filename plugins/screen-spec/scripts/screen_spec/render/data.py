@@ -25,7 +25,7 @@ def _screen(inp):
         "entry": flow(inp.norm.entry, "from"),
         "next": [_next(it) for it in inp.norm.next],
         "counts": {"elements": len(inp.norm.elements), "states": len(inp.states),
-                   "open": len(inp.doc.open_items or [])},
+                   "open": None if inp.doc.open_items is None else len(inp.doc.open_items)},   # None: 알 수 없음
     }
 
 

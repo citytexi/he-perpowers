@@ -268,7 +268,7 @@
       var nx = (sc.next || []).map(function (n) { return show(n.when) + " → " + show(n.to) + " (" + show(n.transition) + ")"; });
       row(propsBody, "다음 화면", nx.length ? nx.join("\n") : "-");
       var c = sc.counts || {};
-      row(propsBody, "요약", "요소 " + c.elements + " · 상태 " + c.states + " · 미확정 " + c.open);
+      row(propsBody, "요약", "요소 " + c.elements + " · 상태 " + c.states + " · 미확정 " + (c.open === null ? "알 수 없음" : c.open));
       return;
     }
     var p = data.props[selected];
@@ -311,7 +311,7 @@
     if (!historyBody) { return; }
     historyBody.textContent = "";
     var h = data.history || {};
-    if (h.error) { historyBody.appendChild(make("p", "ss-hist-error", "기획 문서를 읽을 수 없음")); return; }
+    if (h.error) { historyBody.appendChild(make("p", "ss-hist-error", "기획 문서를 읽을 수 없음")); }
     (h.rows || []).forEach(function (r) {
       var box = make("section", "ss-hist-row");
       box.appendChild(make("h3", "", r.version + " · " + r.kind + (r.bump ? " · " + BUMP[r.bump] : "") + " · " + (r.date || "")));

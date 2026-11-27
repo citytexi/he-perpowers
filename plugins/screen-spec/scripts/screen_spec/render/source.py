@@ -24,8 +24,9 @@ class HistoryRow(NamedTuple):
 @dataclass
 class DocInfo:
     history: list | None = None       # list[HistoryRow]. 문서를 못 읽었거나 섹션이 없으면 None
-    open_items: list | None = None    # list[str]
-    error: str | None = None          # 문서를 못 읽은 이유
+    open_items: list | None = None    # list[str]. 문서를 못 읽었거나 섹션이 없으면 None
+    error: str | None = None          # 읽지 못한 부분 모두의 이유(경고 문장에 쓴다)
+    history_error: str | None = None  # 개정 이력을 읽지 못한 이유. 미확정 사항만 못 읽었으면 None
 
 
 @dataclass
@@ -97,6 +98,7 @@ def _one(ctx, sf, v, rel, issues, out):
     doc = DocInfo()
     if doc_rel is None:
         reason = MISSING_DOC
+        doc.history_error = MISSING_DOC
         doc_path = rel[:-len(MODEL_SUFFIX)] + ".md" if rel.endswith(MODEL_SUFFIX) else rel
     else:
         doc_path = doc_rel
@@ -115,17 +117,21 @@ def _label(v):
 
 
 def _doc_info(ctx, rel):
-    """(DocInfo, 이유 | None). 이유가 있으면 읽을 수 없는 부분이 있다. 읽은 부분은 DocInfo에 남긴다."""
+    """(DocInfo, 이유 | None). 이유가 있으면 읽을 수 없는 부분이 있다.
+
+    개정 이력과 미확정 사항은 따로 읽는다. 한쪽을 못 읽어도 다른 쪽은 DocInfo에 남긴다(설계 6.1).
+    """
     doc, err = specdoc.load_doc(ctx, rel)
     if doc is None:
-        return DocInfo(), err
-    rows, err = specdoc.history_table(doc)
-    if err is not None:
-        return DocInfo(), err
+        return DocInfo(history_error=err), err
+    rows, history_err = specdoc.history_table(doc)
     history = None if rows is None else [
         HistoryRow(version, date, specdoc.history_items(content, changed), specdoc._tokens(changed))
         for version, date, content, changed in rows]
+    if history is None and history_err is None:
+        history_err = "개정 이력 섹션을 읽을 수 없다"
     items = specdoc.open_items(doc)
-    unreadable = [text for text, value in (("개정 이력 섹션을 읽을 수 없다", history),
-                                           ("미확정 사항 섹션을 읽을 수 없다", items)) if value is None]
-    return DocInfo(history=history, open_items=items), ", ".join(unreadable) or None
+    unreadable = [history_err] if history_err is not None else []
+    if items is None:
+        unreadable.append("미확정 사항 섹션을 읽을 수 없다")
+    return DocInfo(history=history, open_items=items, history_error=history_err), ", ".join(unreadable) or None
