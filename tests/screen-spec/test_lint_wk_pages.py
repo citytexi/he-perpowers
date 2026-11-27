@@ -2,6 +2,7 @@
 import datetime
 import sys
 import tempfile
+import time
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -208,6 +209,17 @@ class SensitiveTest(Base):
                          [("홈 디렉터리 경로", 1), ("홈 디렉터리 경로", 2)])
         self.assertEqual(wiki.sensitive_hits("`/Users/<이름>`\n"), [])
         self.assertEqual(wiki.sensitive_hits("password: 'abcdefghijklmnopqr'\n"), [("키·비밀번호·토큰", 1)])
+
+    def test_hits_linear_time(self):
+        # 실패한 매치 뒤 같은 문자 묶음의 모든 위치에서 다시 시작하면 40 KB 한 줄에 수 초가 걸렸다(#16)
+        lines = ("a-" * 20000, "a." * 20000, "x@" + "a." * 20000, "x@" + "a-" * 20000, "a." * 20000 + "@b")
+        for line in lines:
+            start = time.monotonic()
+            self.assertEqual(wiki.sensitive_hits(line), [])
+            self.assertLess(time.monotonic() - start, 1.0, line[:6])
+        # 묶음 첫 위치에서만 시작해도 앞에 글자가 붙은 주소는 여전히 잡는다
+        self.assertEqual(wiki.sensitive_hits("연락처kim.a+b@example.com\n"), [("이메일", 1)])
+        self.assertEqual(wiki.sensitive_hits("(kim@example.com)\n"), [("이메일", 1)])
 
     def test_home_path_route_placeholders(self):
         # 라우트 자리표시자({id}, :id)는 사람 이름이 아니다. /home/<이름>은 그 아래 경로가 더 있을 때만 홈 디렉터리다
