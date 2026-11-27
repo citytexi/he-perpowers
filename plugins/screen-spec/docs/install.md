@@ -71,6 +71,34 @@
 - HTTPS: `gh auth login` 뒤 `gh auth setup-git`을 실행한다. SSH 키가 없으면 `export CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1`도 설정한다.
 - SSH: 키가 `ssh-agent`에 로드돼 있고(passphrase 입력 없음), `github.com`이 `known_hosts`에 있어야 한다.
 
+## 화면 뷰어 (render)
+
+```bash
+screen-spec render [--root <경로>] [--screen <화면ID>]... [--check] [--format html-viewer]
+```
+
+`raw/`의 화면 모델을 검증하고 읽기 전용 뷰어로 그린다. 모델은 읽기만 하고 고치지 않는다.
+
+- 출력: `build/screens/<앱>/<화면ID>_<화면이름>/<화면 모델 stem>.html`. 화면 모델 버전 하나에 파일 하나이고, 그 버전의 모든 상태가 들어 있다. stem은 모델 파일명에서 `.screen.yaml`을 뗀 것이다. 목록은 `build/screens/index.html`이다.
+- 출력 줄은 한 줄에 하나이고 칸은 탭이다: `종류	경로(	메시지)`. 종류는 `생성`, `갱신`, `유지`, `삭제`, `오류`, `경고`, `갱신 필요` 중 하나다. 모델 검증 오류는 lint와 같은 4칸 줄(`규칙	수준	경로	메시지`) 그대로 나온다.
+- 내용이 같은 파일은 쓰지 않는다(`유지`). 같은 입력은 같은 바이트를 낸다.
+- 삭제: `build/screens/` 아래 `.html` 중 `screen-spec-renderer` meta가 있고 이번 실행이 만들지 않은 파일만 지운다(`삭제`). meta가 없는 파일은 손대지 않는다.
+- 오류가 난 모델의 기존 출력은 지우지 않는다. 모델에 오타가 나도 그 버전의 뷰어가 사라지지 않는다. 오류 줄과 종료 코드 1이 갱신되지 않았음을 알린다. 다른 모델은 계속 그린다.
+- `--screen <화면ID>`는 그 화면만 그린다. 여러 번 줄 수 있다. `build/screens/index.html`을 쓰지 않고 지우기도 하지 않는다. 걸러낸 목록으로 다시 쓰면 다른 화면이 목록에서 빠지기 때문이다. `raw/`에 없는 ID는 `오류\t--screen\t<ID>는 raw/에 없는 화면 ID다` 줄을 낸다.
+- `--check`: 쓰지도 지우지도 않고, 달라질 파일마다 `갱신 필요` 줄을 낸다. `build.commit: true` 저장소의 CI에서 커밋된 `build/screens/`가 최신인지 확인하는 데 쓴다.
+- `--format`: 출력 형식. 지금은 `html-viewer`(기본값) 하나다. 형식을 더하는 방법은 [screen-model.md](screen-model.md)의 "출력 형식 더하기"다.
+- 설정 파일을 읽을 수 없으면 `오류\tscreen-spec.config.yaml\t<이유>` 한 줄만 내고, 쓰기와 삭제 없이 종료 코드 1이다.
+- `build/screens/` 밖을 가리키는 심볼릭 링크로는 쓰지 않는다(init·sync와 같은 경로 검사).
+- 종료 코드: `오류` 줄이나 수준이 `오류`인 lint 줄이 있으면 1이다. `--check`에서는 `갱신 필요`가 있어도 1이다. `경고`는 영향이 없다.
+
+### 뷰어 열기
+
+- 출력 HTML 파일을 브라우저로 직접 연다. 서버가 필요 없다.
+- 상태는 URL 해시로 바로 연다: `…/A-001-스플래시-기획-v0.1.0.html#check-failed`. 해시가 없거나 모르는 값이면 `kind: default` 상태가 열린다.
+- 외부 리소스(스크립트, 스타일, 폰트, 이미지)를 쓰지 않는다. 파일 하나가 전부라서 아티팩트나 메신저로 그대로 공유할 수 있다.
+- 이미지 요소는 종류와 에셋 이름을 적은 자리표시 상자로 그린다. 에셋 파일은 넣지 않는다.
+- 렌더러 버전은 `renderer`, 화면 모델 형식 버전은 `schema` meta에 적힌다([storage-rules.md](storage-rules.md) §5).
+
 ## 검사
 
 ```bash

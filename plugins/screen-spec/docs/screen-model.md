@@ -267,4 +267,34 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 2. `schema_version`을 올리고, 직전 버전에서 오는 변환기를 더한다. 새 종류만 더한 경우 변환기는 아무것도 바꾸지 않는다.
 3. 옛 변환기의 종류 목록은 고치지 않는다. `0.1→0.2` 변환은 0.2 종류 목록(`model/migrate.py`의 `TYPES_0_2`)으로 `legacy` 여부를 정한다. 최신 목록을 쓰면 종류를 더할 때마다 기존 0.1 데이터의 변환 결과가 바뀐다.
 
-렌더러 쪽 단계(그리기 함수, 속성 라벨, 디자인 준비 검사, 스냅샷 fixture, `renderer_version`)는 렌더러를 더하는 PR에서 이 절에 채운다.
+4. 렌더러에 그리기 함수를 더한다. `scripts/screen_spec/render/elements.py`에 `@drawer("<종류>")` 함수를 하나 둔다. 정규화 요소와 `Draw`(상태, 노출 계산 결과)를 받아 HTML 조각을 돌려준다. 모델의 문자열은 모두 `esc`를 거쳐 넣는다. 종류를 더하고 그리기 함수를 빠뜨리면 `test_drawers_cover_types`가 실패한다.
+5. 새 `props` 키가 있으면 속성 라벨(한국어)을 `render/html_viewer.py`의 `PROP_LABELS`에 더한다. 기존 키의 라벨은 바꾸지 않는다.
+6. 디자인 준비 검사(DS) 규칙이 있으면 더한다. DS 규칙은 PR 3 이후에 생긴다.
+7. 스냅샷을 더한다. `tests/screen-spec/snapshots/elements/<종류>.html`이다. `test_render_elements.py`의 `PROPS`에 그 종류의 예시 `props`를 더하고, 아래 명령으로 스냅샷을 만든다. 만들어진 파일을 읽고 의도한 마크업인지 확인한 뒤 커밋한다.
+
+   ```bash
+   SCREEN_SPEC_UPDATE_SNAPSHOTS=1 python3 -m unittest discover -s tests/screen-spec -p 'test_render_elements.py'
+   ```
+
+8. `render/__init__.py`의 `RENDERER_VERSION`을 올리고 `tests/screen-spec/renderer-versions.txt` 끝에 `<새 버전> <원본 해시>` 줄을 더한다. 해시는 `test_renderer_version.py`가 실패 메시지에 알려 준다. 지난 줄은 고치지 않는다. 출력 바이트가 바뀌는 변경(그리기 함수, 자산, 템플릿, 패널 데이터 키)은 모두 같은 규칙이다.
+
+## 출력 형식 더하기
+
+렌더러는 두 단계다. 정규화 모델과 기획 문서 정보에서 패널 데이터를 만드는 단계는 형식과 무관하다. 패널 데이터를 파일로 쓰는 단계가 백엔드다.
+
+1. `scripts/screen_spec/render/<이름>.py`에 백엔드를 구현한다. 화면 하나를 그리는 함수 `(ScreenInput) -> str`과 목록을 그리는 함수 `(list[IndexEntry]) -> str`이 필요하다.
+2. 같은 모듈 끝에서 `render.BACKENDS["<이름>"] = Backend("<이름>", "<확장자>", screen, index)`로 등록한다. 확장자는 점을 포함한다(`.html`). `Backend`는 `render/__init__.py`에 있다.
+3. `render/__init__.py` 끝의 import 줄에 그 모듈을 더한다. 등록은 import 때 일어난다.
+4. 사용자는 `screen-spec render --format <이름>`으로 고른다. `--format`의 선택지는 `BACKENDS`의 키에서 오고 기본값은 `html-viewer`다.
+5. 출력 경로는 확장자만 다르다: `build/screens/<앱>/<화면ID>_<화면이름>/<stem><확장자>`. 삭제 대상 판정은 그 확장자 파일 중 `screen-spec-renderer` meta가 있는 것이다. 백엔드의 출력 머리에 이 meta를 둔다.
+6. 렌더러 원본이 바뀌므로 `RENDERER_VERSION`을 올린다.
+
+## 패널 더하기
+
+뷰어의 각 영역은 `render/panels.py`의 `PANELS` 목록에 든 `Panel`이다. `Panel(id, slot, title, build)`이고, `build(ScreenInput, 노출 계산 결과)`가 그 패널의 데이터 값을 돌려준다.
+
+- 자리(`slot`)는 네 가지다: `mode`(모드 탭), `left`(왼쪽), `center-bottom`(가운데 아래), `right-tab`(오른쪽 탭). `center-bottom`은 지금 비어 있다.
+- 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `props`, `history`, `inspect`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
+- 마크업이 필요하면 `render/html_viewer.py`의 `PANEL_BODIES`에 패널 `id`로 본문 함수를 더한다. 없으면 빈 몸통(`data-panel-body`)만 나온다.
+- 동작이 필요하면 `renderer/assets/viewer.js`가 그 몸통을 채운다. 와이어프레임 마크업은 Python이 만들고 JS는 만들지 않는다.
+- 패널을 더하면 출력 바이트가 바뀌므로 `RENDERER_VERSION`을 올린다.

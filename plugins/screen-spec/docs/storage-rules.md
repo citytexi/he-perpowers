@@ -163,7 +163,7 @@ H-001: {name: 홈, app: sample}
 문서 버전과 따로 관리한다.
 
 - `schema_version`: 화면 모델 파일 안에 따옴표 친 문자열로 적는다(`"0.2"`). 따옴표가 없으면 YAML이 숫자로 읽어 `0.10`과 `0.1`이 같아진다. 화면 모델 형식([screen-model.md](screen-model.md))이 바뀔 때 올린다. 새로 저장하는 모델은 `"0.2"`이고, 플러그인은 `"0.1"`도 읽는다.
-- `renderer_version`: 렌더러가 갖고, 렌더링 결과(`build/screens/`)에 적는다. 어떤 렌더러가 만든 결과인지 기록한다.
+- `renderer_version`: 렌더러가 갖고, 렌더링 결과(`build/screens/`)에 적는다. 어떤 렌더러가 만든 결과인지 기록한다. 각 출력 파일 `<head>`의 `<meta name="screen-spec-renderer" content="<renderer_version>">`에 적힌다. 원본 `schema_version`은 `screen-spec-schema` meta에 적힌다.
 
 ## 6. 정본
 
