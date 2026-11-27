@@ -1,0 +1,259 @@
+# 화면 모델 형식
+
+화면 모델(`.screen.yaml`)의 형식을 정한다. 지금 형식은 `schema_version: "0.2"`다.
+
+- 저장 위치, 파일명, 버전, 필수 필드는 [storage-rules.md](storage-rules.md)가 정한다. 이 문서는 그 필드를 지우거나 뜻을 바꾸지 않고 확장한다.
+- 형식의 정본은 동봉 스키마 [`schema/screen-model-0.2.schema.json`](../schema/screen-model-0.2.schema.json)이다. lint SS-09가 이 스키마로 0.2 모델을 검증한다.
+- 플러그인은 0.1과 0.2를 모두 읽는다. 새로 저장하는 모델은 0.2로 쓴다.
+
+---
+
+## 예시
+
+스플래시 v0.1.0 모델이다. v0.0.1(0.1) 모델에서 요소를 브랜드·안내 영역으로 묶고, 노출·전이·기획 속성과 이동 방식을 더했다. 이 예시는 테스트 fixture `tests/screen-spec/fixtures/model-0.2/`와 같은 내용이고, 짝이 되는 기획 문서도 거기에 있다.
+
+```yaml
+schema_version: "0.2"
+screen:
+  id: A-001
+  name: 스플래시
+  title: 스플래시
+  app: sample
+version: v0.1.0
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+  - when: 푸시 알림이나 딥링크로 실행
+    from: [external]
+next:
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 유효함
+    to: [H-001]
+    transition: replace
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 없거나 만료됨
+    to: [A-002]
+    transition: replace
+elements:
+  - id: brand-area
+    type: container
+    name: 브랜드 영역
+    layout: {direction: vertical, align: center}
+    children:
+      - id: logo
+        type: image
+        description: 앱 로고 애니메이션. 화면 중앙
+        visible_in: [default, loading, check-failed, offline]
+        props:
+          asset: splash_logo.json
+          alt: 앱 이름 로고
+          dark_asset: splash_logo_dark.json
+          animation: {kind: lottie, duration_ms: 3500, loop: false}
+  - id: feedback-area
+    type: container
+    visible_in: [check-failed, offline]
+    children:
+      - id: status-message
+        type: text
+        description: 확인 실패 이유 안내. 로고 아래
+        visible_in: [check-failed, offline]
+        a11y: {role: status, live: polite}
+        props:
+          text:
+            check-failed: 연결을 확인하지 못했어요. 다시 시도해 주세요.
+            offline: 인터넷에 연결되어 있지 않아요.
+          max_length: {chars: 40, lines: 2}
+          i18n_key: splash.status
+      - id: retry-button
+        type: button
+        description: 토큰·버전 확인 다시 시도. 안내 문구 아래
+        visible_in: [check-failed, offline]
+        a11y: {label: 다시 시도}
+        props:
+          label: 다시 시도
+          max_length: {chars: 10, lines: 1}
+states:
+  - id: default
+    kind: default
+    description: 로고 애니메이션 1회 재생(3.5초) 중에 토큰·버전 확인
+    transitions:
+      - when: 애니메이션과 확인이 모두 끝남
+        to: next
+      - when: 애니메이션이 끝났는데 확인 중
+        to: loading
+      - when: 확인 실패. 애니메이션이 끝난 뒤
+        to: check-failed
+      - when: 네트워크 없음. 애니메이션이 끝난 뒤
+        to: offline
+  - id: loading
+    kind: loading
+    description: 확인 중. 로고 마지막 프레임 유지
+    transitions:
+      - when: 확인 끝남
+        to: next
+      - when: 확인 실패
+        to: check-failed
+      - when: 네트워크 끊김
+        to: offline
+      - when: 시간 제한(미확정)
+        to: check-failed
+  - id: check-failed
+    kind: error-recoverable
+    description: 서버 오류, 둘 중 하나만 확인됨, 시간 초과로 확인 실패. 안내 문구와 재시도 버튼
+    transitions:
+      - when: 탭
+        by: retry-button
+        to: loading
+  - id: offline
+    kind: offline
+    description: 네트워크 없음. 안내 문구와 재시도 버튼
+    transitions:
+      - when: 탭
+        by: retry-button
+        to: loading
+```
+
+## 0.1에서 그대로인 것
+
+`schema_version`, `screen`(`id`, `name`, `title`, `app`), `version`, `entry`(`when`, `from`), `next`(`when`, `to`), `elements`(`id`, `type`, `description`), `states`(`id`, `kind`, `description`)의 형식과 뜻은 0.1과 같다. 예약어, ID 규칙, 상태 종류 표도 같다([storage-rules.md](storage-rules.md) §7). `description`만 선택이고 나머지는 필수라는 점도 같다.
+
+0.1과 다른 점은 `type`이다. 0.1의 `type`은 아무 문자열이나 받았다. 0.2의 `type`은 아래 "요소 종류" 표의 값만 받는다.
+
+## 0.2에서 더하는 필드
+
+모두 선택이다. 스키마에 없는 키는 SS-09 오류다. 모르는 키를 받아 주면 오타가 조용히 사라지기 때문이다.
+
+### 모든 요소 공통
+
+| 필드 | 형식 | 뜻 |
+|---|---|---|
+| `name` | 문자열 | 레이어 이름. 없으면 ID를 보여 준다 |
+| `visible_in` | 상태 ID 목록(1개 이상) | 이 요소가 보이는 상태. 없으면 노출 미지정이다(아래 "노출 미지정") |
+| `a11y` | 매핑: `role`(문자열), `label`(문자열), `live`(`polite`·`assertive`) | 접근성 |
+| `props` | 매핑. 종류별 키("요소 종류" 표) | 기획 속성 |
+
+- 최상위 `elements`는 화면 직속 자식이다. 목록 순서가 배치 순서다.
+- 컨테이너에 `visible_in`이 있으면 자식은 그 상태들 안에서만 보인다. 자식의 `visible_in`이 컨테이너의 것을 벗어나면 SS-22 오류다.
+- 컨테이너에 `visible_in`이 없으면 컨테이너 노출은 자식 노출의 합집합으로 본다. 그릴 때만 쓰는 규칙이다. 노출 미지정인 자식이 있으면 컨테이너도 미지정이다.
+
+### `next[]`
+
+| 필드 | 형식 | 뜻 |
+|---|---|---|
+| `transition` | `push` · `replace` · `modal` · `reset` | 다음 화면으로 가는 방식. `reset`은 스택을 비우고 이동한다. 없으면 이동 방식 미지정이다 |
+
+- 이동 방식만 더하거나 바꾸면 마이너 올림이다. 메이저 기준인 화면 흐름은 어디로 가는지(조건과 도착 화면)이고, 이동 방식은 같은 곳으로 가는 방법이기 때문이다.
+- 기획 문서 프론트매터의 `entry`·`next`에는 `transition`을 적지 않는다. `when`·`from`·`to`만 적는다(흐름 투영). SS-11이 모델의 흐름 투영과 비교한다.
+- 이동 방식이 바뀌면 개정 이력의 바뀐 ID에 `~next`를 적는다(SS-15).
+
+### `states[]`
+
+| 필드 | 형식 | 뜻 |
+|---|---|---|
+| `transitions` | 목록. 항목은 `when`(문자열, 필수), `to`(필수), `by`(요소 ID, 선택) | 이 상태에서 나가는 전이 |
+
+- `by`가 있으면 사용자 행동(그 요소를 조작)이다. 없으면 자동 전이다.
+- `to` 값은 아래 "상태 전이의 `to`"를 따른다.
+- 요소에는 "탭 동작" 같은 필드를 따로 두지 않는다. 동작의 정본은 상태 전이 하나다. 요소별 동작은 `by`로 모아서 본다.
+
+### 컨테이너 전용
+
+| 필드 | 형식 | 뜻 |
+|---|---|---|
+| `layout` | 매핑: `direction`(`vertical`·`horizontal`·`stack`), `align`(`start`·`center`·`end`) | 자식 배치 |
+| `scroll` | 불리언 | 스크롤 여부 |
+| `children` | 요소 목록(1개 이상, 필수) | 자식 요소. 목록 순서가 배치 순서다 |
+
+`children`은 `container`에만 있다. `list`는 `children` 대신 `item`을 둔다.
+
+## 요소 종류
+
+| `type` | `props` 키 | 비고 |
+|---|---|---|
+| `container` | (없음) | 전용 필드 `layout`, `scroll`, `children`(필수) |
+| `text` | `text`, `max_length`, `i18n_key` | |
+| `button` | `label`, `max_length`, `i18n_key`, `disabled_in` | `disabled_in`: 보이지만 누를 수 없는 상태 ID 목록(로딩 중 중복 탭 막기 등) |
+| `link` | `label`, `max_length`, `i18n_key`, `disabled_in` | |
+| `input` | `label`, `placeholder`, `input_kind`(`text`·`number`·`email`·`password`·`phone`·`multiline`), `max_length`, `validation`(문자열), `i18n_key` | |
+| `image` | `asset`, `alt`, `dark_asset`, `animation: {kind: none·gif·lottie·video, duration_ms, loop}` | 로고는 `image`다 |
+| `list` | `count_hint`(문자열), `empty_state`(상태 ID) | `children` 대신 `item`(요소 하나, 항목 템플릿)을 둔다(필수) |
+| `loading` | `indicator`(`spinner`·`skeleton`·`progress`) | |
+| `icon` | `name`(문자열) | |
+| `custom` | `html`(필수), `reason`(필수) | 예외 요소. `props`가 필수다 |
+
+- 문구 값(`text`, `label`, `placeholder`)은 문자열이거나 `{상태 ID: 문자열}` 매핑이다. 매핑 키는 그 요소가 보이는 상태여야 한다(SS-22). `visible_in`이 없으면 모든 상태다.
+- `max_length`는 `{chars: 정수 ≥1, lines: 정수 ≥1}`이다. 둘 중 하나만 써도 된다.
+- 종류에 없는 `props` 키는 SS-09 오류다.
+
+## ID 규칙 보충
+
+- 요소 ID와 상태 ID를 합친 집합 안에서 고유하다는 규칙(storage-rules §7)은 `children`, `item` 안의 요소까지 포함한다. 항목 템플릿 안 ID도 화면 전체에서 고유하다.
+- `visible_in`, `disabled_in`, `empty_state`, 문구 매핑 키, `transitions[].to`(상태), `transitions[].by`가 가리키는 ID는 그 모델에 있어야 한다(SS-22).
+- `by`는 요소 ID만 가리킨다. `visible_in`, `disabled_in`, `empty_state`, 문구 매핑 키는 상태 ID만 가리킨다.
+- 기획 문서 "화면 구성 요소" 표에는 컨테이너와 중첩 요소를 포함한 모델의 모든 요소를 한 번씩 적는다(SS-18).
+
+## 노출 미지정
+
+`visible_in`이 없는 요소는 노출 미지정이다. 미지정은 "모든 상태에서 보인다"는 뜻이 아니다. 아직 정하지 않았다는 뜻이다.
+
+- 뷰어는 미지정 요소를 모든 상태에 그리되, 점선 테두리와 "노출 미지정" 표시를 붙인다.
+- 모든 상태에서 보이는 요소는 `visible_in`에 상태를 모두 적는다. 예시의 `logo`가 그렇다.
+- 문구 매핑 키 검사(SS-22)에서는 미지정 요소를 모든 상태에서 보이는 것으로 본다.
+
+## 상태 전이의 `to`
+
+`transitions[].to`에는 다음 중 하나를 쓴다.
+
+| 값 | 뜻 |
+|---|---|
+| 같은 모델의 상태 ID | 그 상태로 바뀐다 |
+| `next` | 다음 화면으로 간다. 어느 화면인지는 `next`의 조건대로다 |
+| `back` | 이전 화면으로 돌아간다 |
+| `external` | 앱 밖으로 나간다 |
+| 그 모델 `next[].to`에 있는 화면 ID | 그 화면으로 바로 간다 |
+
+새 예약어는 없다. `next`, `back`, `external`은 이미 예약어다(storage-rules §7). 이 밖의 값은 SS-22 오류다.
+
+## 예외 요소 `custom`
+
+아는 종류로 그릴 수 없는 부분을 자유 HTML로 적는다.
+
+- `props.html`에 HTML을, `props.reason`에 왜 예외인지 쓴다. 둘 다 필수다.
+- 뷰어는 이 HTML을 스크립트·폼·이동이 막힌 `<iframe sandbox>` 안에 넣는다. 부모 문서에서는 실행되지 않는다.
+- 버전 비교(#9)는 이 요소의 내용을 비교하지 못한다고 표시한다.
+- 예외 요소가 많으면 모델이 기획 속성을 잃는다. 되도록 아는 종류로 적는다.
+
+## 0.1 → 0.2 변환
+
+플러그인은 0.1 모델을 읽을 때 메모리에서 0.2로 바꾼다. 파일은 고치지 않는다(`raw/`는 고칠 수 없다).
+
+- 0.1의 필드는 그대로 0.2의 같은 필드가 된다. 0.1에는 0.2 선택 필드가 없으므로 모두 없음이다. 노출 미지정, 이동 방식 미지정, 전이 없음이 된다.
+- 0.1의 `type`이 "요소 종류" 표에 있는 값이면 그대로 쓴다.
+- 표에 없는 값이면 내부 종류 `legacy`로 바꾸고, 원래 문자열을 `legacy_type`에 보존한다. 0.1 파일이 새 오류를 얻지 않게 하기 위해서다.
+- `legacy`는 변환 결과에만 있다. 0.2 파일에는 쓸 수 없다. 뷰어는 원래 이름을 적은 회색 상자로 그린다.
+- 변환기는 버전마다 하나씩 잇는다(`0.1→0.2`, 나중에 `0.2→0.3`). 옛 버전을 읽기 목록에서 빼려면 변환기가 있어야 한다.
+
+## 정규화 모델
+
+lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 읽는다. 정규화는 최신 형식으로 변환한 뒤 요소 트리를 펼친다.
+
+| 부분 | 형식 | 뜻 |
+|---|---|---|
+| `elements` | `요소 ID → 요소 고유 필드` | 고유 필드에 `parent`(부모 요소 ID, 최상위는 `null`)를 넣고 `children`·`item`은 뺀다. 순서 정보는 없다 |
+| `siblings` | `부모 ID(최상위는 null) → 자식 ID 목록` | 자식 ID 목록은 모델 순서다. `list`의 `item`은 그 목록의 유일한 항목이다 |
+| `states` | `상태 ID → 상태` | |
+| `entry`, `next` | 목록 | 원본 그대로다 |
+
+`siblings`는 순서를 요소와 따로 둔다.
+
+- 자식이 바뀌어도 부모는 바뀌지 않은 것으로 본다. 요소를 다른 부모로 옮기면 그 요소의 `parent`가 바뀐다.
+- 순서 변경은 `siblings` 목록을 비교해서 잡는다. 요소 하나를 끼워 넣어도 뒤 형제가 모두 바뀐 것으로 잡히지 않는다.
+- 버전 비교(#9)는 `siblings`로 순서 변경을 판정한다. 어떤 요소가 옮겨졌는지 판정하는 방법은 #9가 정한다.
+- lint SS-14는 패치 올림에서 `elements`와 `siblings`를 둘 다 비교한다. SS-15는 `elements`의 ID별 필드만 비교하고 `siblings`는 보지 않는다.
+
+## 요소 종류 더하기
+
+새 종류는 기존 종류의 키를 지우거나 뜻을 바꾸지 않고 더하기만 한다.
+
+1. 스키마 `$defs`에 종류의 `props` 정의를 더하고, `type` enum과 종류별 분기에 이름을 더한다. 플러그인 코드의 종류 목록(`model/schema.py`의 `ELEMENT_TYPES`)과 이 문서의 "요소 종류" 표에도 더한다.
+2. `schema_version`을 올리고, 직전 버전에서 오는 변환기를 더한다. 새 종류만 더한 경우 변환기는 아무것도 바꾸지 않는다.
+
+렌더러 쪽 단계(그리기 함수, 속성 라벨, 디자인 준비 검사, 스냅샷 fixture, `renderer_version`)는 렌더러를 더하는 PR에서 이 절에 채운다.

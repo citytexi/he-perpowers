@@ -394,7 +394,10 @@ screen-spec render [--root <경로>] [--screen <화면ID>]... [--check]
 
 ## 9. 함께 고칠 것
 
-- 예시 `docs/examples/raw/sample/A-001_스플래시/`: v0.0.1은 고치지 않는다. 0.2 모델로 v0.1.0(마이너: 컨테이너 추가, 노출·전이·속성 추가)을 더하고, 위키 sources·개념 페이지를 갱신해 lint 0건을 유지한다. 0.1 → 0.2 버전 간 SS-14·SS-15도 이 예시로 검증된다.
+- 예시 `docs/examples/`는 v0.0.1(0.1) 그대로 둔다. 0.1 읽기 회귀의 기준으로 남긴다. `docs/examples`는 lint 테스트의 기준 트리(`lintcase.make_repo`, `BASE_OUT`)여서, 버전을 하나 더하면 모든 사례의 기준 출력과 `bump()`의 부모 버전이 바뀌기 때문이다.
+  - 0.2 예시 한 쌍(v0.1.0 문서와 모델. 마이너: 컨테이너 추가, 노출·전이·속성·이동 방식 추가)은 `tests/screen-spec/fixtures/model-0.2/`에 둔다. 테스트는 예시 트리 위에 이 쌍을 얹어 lint 0건과 0.1 → 0.2 버전 간 SS-14·SS-15를 검사한다.
+  - 같은 모델 전문을 `docs/screen-model.md`에 예시로 싣는다. 테스트가 둘이 같은지 본다.
+  - PR 2는 이 쌍을 얹은 트리로 렌더링을 검증한다.
 - 시나리오 `tests/screen-spec/scenarios/ingest-query/result/`의 0.1 파일은 그대로 둔다(0.1 읽기 회귀 확인용).
 - GitHub 이슈 #7·#10 본문의 `entry: true`를 "`entry`의 `from`에 `external`"로 고친다. 이슈 편집은 사용자 확인 뒤에 한다.
 - #3 체크리스트의 #6을 `[x]`로 고친다(이미 닫힘). 사용자 확인 뒤에 한다.
