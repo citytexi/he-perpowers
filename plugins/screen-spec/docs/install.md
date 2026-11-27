@@ -333,6 +333,7 @@ screen-spec sync
 - 이런 저장소는 이 업데이트 뒤 `screen-spec init`을 한 번 실행한다. 기존 설정은 바꾸지 않고(`--app`·`--prefixes`는 기존 설정을 따른다), 없는 소유 파일(`wiki/index.md`, `wiki/overview.md`, `wiki/log.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격)과 생성 파일, 목록 파일을 만든다. sync는 소유 파일을 만들지 않는다.
 - 새 버전이 소유 골격 파일을 더했으면 `screen-spec init`을 다시 실행한다. 없는 파일만 더하고 기존 파일은 그대로 둔다.
 - 플러그인 버전은 `plugins/screen-spec/.claude-plugin/plugin.json`의 `version` 한 곳에만 둔다(마켓플레이스 항목에는 두지 않는다). 이 값이 바뀌어야 설치된 사람에게 업데이트가 간다. 플러그인을 바꾼 릴리스에서는 반드시 올린다.
+- 마켓플레이스는 `develop`을 배포한다. 그래서 생성 원본(`docs/wiki-conventions.md`, `templates/wiki-claude.md`, `templates/wiki/*.md`, `templates/retired.yaml`, `scripts/screen_spec/wikigen.py`)을 바꾸는 `develop` 머지마다 패치 버전 이상을 올린다. 같은 버전 표기로 다른 내용을 받은 팀원끼리는 sync가 서로의 생성 파일을 되돌리고, 목록 항목의 `plugin_version` 비교(sync 행 1)가 막지 못하기 때문이다. `tests/screen-spec/test_generated_version.py`가 생성 원본 해시를 `tests/screen-spec/generated-versions.txt`의 마지막 줄과 비교해 강제한다.
 - 설정 키를 바꾸는 릴리스는 플러그인 마이너 버전(`plugin.json`의 `version`)을 올린다. `claude plugin update`는 같은 버전 문자열이면 캐시를 새로 받지 않기 때문이다.
 
 ### 릴리스 노트
@@ -425,4 +426,4 @@ claude --plugin-dir plugins/screen-spec   # 설치 없이 작업 중인 플러�
 
 `plugins/screen-spec/scripts/_vendor/`의 PyYAML을 바꾸면 `SHA256SUMS`도 고친다(`VENDOR.md`).
 
-생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").
+생성 원본(`docs/wiki-conventions.md`, `templates/wiki*.md`, `templates/wiki/`)을 바꾸면 `screen-spec sync --root tests/screen-spec/scenarios/ingest-query/result`를 실행한다. 그리고 `plugin.json`의 `version`을 올리고 `tests/screen-spec/generated-versions.txt` 끝에 `<새 버전> <해시>` 줄을 더한다(해시는 테스트 실패 메시지에 나온다). 스킬이나 운영 규칙(`docs/wiki-rules.md`)을 바꾸면 시나리오를 다시 실행한다(`tests/screen-spec/scenarios/ingest-query/README.md` "결과 갱신").
