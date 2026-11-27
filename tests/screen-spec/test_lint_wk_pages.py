@@ -388,6 +388,29 @@ class WikiModuleTest(Base):
         got = wiki.links("```\n<!-- 예시\n```\n[[after]]\n")
         self.assertEqual([(l.target, l.line) for l in got], [("after", 4)])
 
+    def test_links_indented_code(self):
+        # 빈 줄 뒤 4칸 이상 들여쓴 줄은 코드 블록이다(#16). 목록 안의 들여쓰기와 문단 이어짐은 코드가 아니다
+        def targets(text):
+            return [(l.target, l.line) for l in wiki.links(text)]
+        self.assertEqual(targets("a\n\n    [[code]]\n\t[[code2]]\n\n[[real]]\n"), [("real", 6)])
+        self.assertEqual(targets("a\n    [[cont]]\n"), [("cont", 2)])
+        self.assertEqual(targets("- a\n    - [[sub]]\n"), [("sub", 2)])
+        self.assertEqual(targets("- a\n\n    - [[sub]]\n"), [("sub", 3)])
+        self.assertEqual(targets("1. a\n\n    [[cont]]\n"), [("cont", 3)])
+        self.assertEqual(targets("- a\n\n문단\n\n    [[code]]\n"), [])
+        self.assertEqual(targets("- a\n## 제목\n\n    [[code]]\n"), [])
+        # 프론트매터 안의 들여쓰기는 코드가 아니다
+        self.assertEqual(targets("---\nsources:\n\n    - \"[[fm]]\"\n---\n[[b]]\n"), [("fm", 4), ("b", 6)])
+
+    def test_links_fence_in_quote(self):
+        # 인용 안의 펜스도 코드다. 인용이 끝나면 펜스도 닫힌다(#16)
+        def targets(text):
+            return [(l.target, l.line) for l in wiki.links(text)]
+        self.assertEqual(targets("> ```\n> [[q]]\n> ```\n[[real]]\n"), [("real", 4)])
+        self.assertEqual(targets("> > ~~~\n> > [[q]]\n> > ~~~\n"), [])
+        self.assertEqual(targets("> ```\n> [[q]]\n\n[[real]]\n"), [("real", 4)])
+        self.assertEqual(targets("> 참고 [[q]]\n"), [("q", 1)])
+
     def test_links_multiline_comment(self):
         text = "[[a]] <!-- [[b]]\n[[c]]\n`x` --> [[d]] `[[e]]`\n<!-- [[f]] --> [[g]] <!-- [[h]]\n"
         got = [(l.target, l.line) for l in wiki.links(text)]

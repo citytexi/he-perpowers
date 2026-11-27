@@ -109,7 +109,7 @@ WK 규칙은 `wiki/` 아래 검사 대상 `.md`(위키 페이지)를 다섯 가�
 | WK-05 | 고아: 인바운드 링크가 없는 `sources/`·`concepts/`·`entities/`·`synthesis/` 페이지(open-questions, 보고서 제외). 인바운드가 하나면 `참고`(약연결) | 오류/참고 |
 | WK-06 | raw↔sources: `raw/`(하위 폴더 포함, `raw/assets/` 제외)의 `.md`마다 같은 stem의 `wiki/sources/` 페이지가 있고, 그 반대도 있다. sources 페이지는 `wiki/sources/` 바로 아래에 둔다. 하위 폴더 안 페이지는 짝짓지 않고 오류로 알린다. sources 페이지의 `sources:`는 `raw/` 안 파일명(경로 없이, `.md`나 `.screen.yaml`) 목록이고 자기 원본 파일명을 포함한다 | 오류 |
 | WK-07 | 출처 추적: `concepts/`·`entities/` 본문이 링크한 sources 페이지가 프론트매터 `sources:`에 있다 | 오류 |
-| WK-08 | 판본 상태: `status`·`superseded_by`·`supersedes`·`scope`, 체인이 `current`에서 끝남, 짝 맞춤, `wiki/index.md` 표기. 화면 기획 판본은 `current`·`superseded`만, `current`가 가장 큰 버전. index 줄은 코드 펜스·HTML 주석·인라인 코드 밖의 줄만 센다. sources 페이지가 있는데 `wiki/index.md`를 읽지 못하면 오류 한 줄 | 오류/경고 |
+| WK-08 | 판본 상태: `status`·`superseded_by`·`supersedes`·`scope`, 체인이 `current`에서 끝남, 짝 맞춤, `wiki/index.md` 표기. 화면 기획 판본은 `current`·`superseded`만, `current`가 가장 큰 버전. index 줄은 코드 펜스(인용 안 펜스 포함)·들여쓴 코드 블록·HTML 주석·인라인 코드 밖의 줄만 센다. sources 페이지가 있는데 `wiki/index.md`를 읽지 못하면 오류 한 줄 | 오류/경고 |
 | WK-09 | 생성 파일 상태. 아래 [WK-09](#wk-09) | 경고/오류 |
 | WK-10 | `wiki.private_pages`나 `wiki.mask_names`가 켜져 있는데 `wiki/personal-private/`가 저장소 `.gitignore`(하위 폴더의 `.gitignore` 포함)로 무시되지 않는다. 사용자 전역 `core.excludesFile`과 `.git/info/exclude`는 사람마다 달라 세지 않는다. 폴더 안 대표 이름(`x`, `x.md`, `x.yaml`, `d/x.md`)이 모두 무시되어야 무시되는 것으로 보고, 아니면 무시되지 않는 이름을 메시지에 적는다. 그 폴더 안에 추적되는 파일이나 무시되지 않는 추적 전 파일이 있으면 파일마다 오류. git 저장소가 아니면 경고 하나로 생략한다 | 오류 |
 | WK-11 | stem 고유성: `raw/` 안 `.md` stem이 겹치거나, 위키 페이지 stem이 겹친다(템플릿 제외) | 오류 |
