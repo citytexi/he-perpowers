@@ -8,7 +8,7 @@ from ..model.normal import all_element_ids, flow
 from . import screens
 from .core import Issue, guarded, non_nfc
 from .specdoc import FRONT_KEYS, HEADERS, SECTIONS, STATE_LABELS, first_table, load_doc
-from .ss_model import KINDS, load_model
+from .ss_model import KINDS, load_model, schema_checked
 
 NA, TBD = "해당 없음", "미확정"
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -95,7 +95,11 @@ def _front(ctx, sf, v, rel, doc, model, bad):
 
 
 def _v02(model):
-    return model.get("schema_version") == "0.2"
+    """흐름 투영·중첩 요소로 비교하는 형식 버전인가. SS-09·SS-22와 같은 기준(ss_model.schema_checked)을 쓴다.
+
+    0.2 다음 형식 버전도 SCHEMA_CHECKED에 더하면 원본 비교로 돌아가지 않는다.
+    """
+    return schema_checked(model)
 
 
 def _sections(doc, bad):

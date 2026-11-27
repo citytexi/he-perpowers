@@ -1,4 +1,4 @@
-# expect: elements[0].type: 'legacy'은 허용 값이 아니다(container, text, button, link, input, image, list, loading, icon, custom)
+# expect: elements[0].type: 'legacy'는 허용 값이 아니다(container, text, button, link, input, image, list, loading, icon, custom)
 schema_version: "0.2"
 screen:
   id: A-001

@@ -116,7 +116,8 @@ class _Validator:
             out.append((path, f"{lit}{_ieoya(lit)} 한다"))
         if "enum" in s and not any(_equal(inst, e) for e in s["enum"]):
             allowed = ", ".join(e if isinstance(e, str) else _lit(e) for e in s["enum"])
-            out.append((path, f"{_lit(inst)}은 허용 값이 아니다({allowed})"))
+            lit = _lit(inst)
+            out.append((path, f"{lit}{_eunneun(lit)} 허용 값이 아니다({allowed})"))
         if isinstance(inst, dict):
             self._object(inst, s, path, ctx, out)
         if isinstance(inst, list):
@@ -251,6 +252,10 @@ def _has_final(text):
 
 def _iga(word):
     return "이" if _has_final(word) else "가"
+
+
+def _eunneun(word):
+    return "은" if _has_final(word) else "는"
 
 
 def _ieoya(word):
