@@ -1,7 +1,7 @@
 """SS-09·SS-10의 화면 모델 0.2 처리와 SS-22(0.2 참조) 사례 테스트.
 
 실행: python3 -m unittest discover -s tests/screen-spec -k model02
-SS-11·SS-14·SS-18의 0.2 처리는 따로 다룬다. 그래서 사례마다 그 사례가 겨누는 규칙의 줄만 비교한다.
+SS-11·SS-14·SS-15·SS-18의 0.2와 0.1·0.2 섞인 쌍 처리도 다룬다(v0.1.0 위에 v0.2.0·v0.1.1을 얹는 사례).
 """
 import sys
 import tempfile
@@ -13,12 +13,19 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, M2, fixture02, only, with_v010  # noqa: E402
+from lintcase import BASE_OUT, DOC2, FIXTURE02, M2, MODEL_DIR, STEM02, bump, fixture02, only, with_v010  # noqa: E402
 
 ERR = "오류"
 BASE2 = BASE_OUT + Counter({("SS-20", "경고", M2): 2})
 MODEL_RULES = ("SS-09", "SS-10", "SS-22")
 SS22 = Counter({("SS-22", ERR, M2): 1})
+HISTORY_RULES = ("SS-13", "SS-14", "SS-15")
+V001_MODEL = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
+DOC2_TEXT = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
+TRANSITION = ("to: [H-001]\n    transition: replace", "to: [H-001]\n    transition: push")
+RETRY = ("      - id: retry-button\n        type: button\n        description: 토큰·버전 확인 다시 시도. 안내 문구 아래\n"
+         "        visible_in: [check-failed, offline]\n        a11y: {label: 다시 시도}\n        props:\n"
+         "          label: 다시 시도\n          max_length: {chars: 10, lines: 1}\n")
 
 # 각 변경은 SS-22 한 줄을 낸다: (fixture의 옛 문자열, 새 문자열, 기대 메시지)
 REFS = {
@@ -114,11 +121,84 @@ class Model02Test(unittest.TestCase):
     def test_refs_skipped_on_schema_error(self):
         _, text = fixture02("to: [H-001]\n    transition: replace", "to: [H-001]\n    transition: jump")
         old, new, _ = REFS["visible_in_unknown"]
-        assert text.count(old) == 1
+        self.assertEqual(text.count(old), 1)
         code, got = self.run_lint(with_v010({M2: text.replace(old, new)}))
         self.assertEqual(only(got, "SS-09"), Counter({("SS-09", ERR, M2): 1}))
         self.assertEqual(only(got, "SS-22"), Counter())
         self.assertEqual(code, 1)
+
+    def test_fixture_clean_all(self):
+        """v0.0.1(0.1) 위의 v0.1.0(0.2) fixture는 SS-* 전체가 BASE2와 같다(SS-11·14·15·18 포함)."""
+        _, got = self.run_lint(with_v010())
+        self.assertEqual(got, BASE2)
+
+    def bumped(self, version, row, **kw):
+        """with_v010() 위에 version을 얹고 lint한다. (Counter, 새 기획 문서 경로, 새 모델 경로)."""
+        edits = bump(version, f"| {version} | 2026-11-28 | 변경 | `{row}` |", date="2026-11-28",
+                     base=with_v010(), **kw)
+        doc, model = list(edits)[-2:]
+        _, got = self.run_lint(edits)
+        return got, doc, model
+
+    def history_messages(self, doc):
+        _, text = lintcase._lint_in_process(self.root, self.sha)
+        return sorted(tuple(line.split("\t")[::3]) for line in text.splitlines()
+                      if line.startswith(HISTORY_RULES) and line.split("\t")[2] == doc)
+
+    def assert_clean_bump(self, got, model):
+        """새 버전이 더하는 줄은 새 모델의 SS-20 두 줄뿐이다."""
+        self.assertEqual(got, BASE2 + Counter({("SS-20", "경고", model): 2}))
+
+    def test_transition_only_minor(self):
+        got, _, model = self.bumped("v0.2.0", "~next", model_sub=(TRANSITION,))
+        self.assert_clean_bump(got, model)
+
+    def test_transition_only_patch_rejected(self):
+        _, doc, _ = self.bumped("v0.1.1", "~next", model_sub=(TRANSITION,))
+        self.assertEqual(self.history_messages(doc), [("SS-14", "패치 올림인데 next가 부모 v0.1.0와 다르다")])
+
+    def test_transition_missing_tilde_next(self):
+        _, doc, _ = self.bumped("v0.2.0", "~logo", model_sub=(
+            TRANSITION, ("description: 앱 로고 애니메이션. 화면 중앙", "description: 앱 로고. 화면 중앙")))
+        self.assertEqual(self.history_messages(doc), [("SS-15", "바뀐 ID가 실제와 다르다: 변경된 ID가 빠졌다: next")])
+
+    def test_move_child_is_parent_change(self):
+        top = RETRY.replace("\n    ", "\n").replace("    - id", "- id", 1)
+        got, _, model = self.bumped("v0.2.0", "~retry-button",
+                                    model_sub=((RETRY, ""), ("states:\n", top + "states:\n")))
+        self.assert_clean_bump(got, model)
+
+    def test_insert_sibling_no_cascade(self):
+        hint = "      - id: hint\n        type: text\n        visible_in: [check-failed, offline]\n"
+        got, _, model = self.bumped(
+            "v0.2.0", "+hint",
+            model_sub=(("      - id: status-message\n", hint + "      - id: status-message\n"),),
+            doc_sub=(("| feedback-area |", "| hint | 안내 영역 첫 줄 힌트 |\n| feedback-area |"),))
+        self.assert_clean_bump(got, model)
+
+    def test_mixed_legacy_parent(self):
+        """0.1 부모의 모르는 type(lottie)은 legacy로 바뀌고, 0.2에서 image로 바꾸면 logo 변경이다."""
+        old = lintcase.replace(V001_MODEL, "  - id: logo\n    type: image", "  - id: logo\n    type: lottie")
+        for row, want in (("~logo, ", []),
+                          ("", [("SS-15", "바뀐 ID가 실제와 다르다: 변경된 ID가 빠졌다: logo")])):
+            with self.subTest(row=row):
+                doc = DOC2_TEXT.replace("+feedback-area, ~logo, ", "+feedback-area, " + row)
+                self.run_lint(with_v010(dict([old, (DOC2, doc)])))
+                self.assertEqual(self.history_messages(DOC2), want)
+
+    def test_frontmatter_without_transition(self):
+        _, got = self.run_lint(with_v010())
+        self.assertEqual(only(got, "SS-11"), Counter())
+        self.assertEqual(DOC2_TEXT.count("    to: [H-001]\n"), 1)
+        doc = DOC2_TEXT.replace("    to: [H-001]\n", "    to: [H-001]\n    transition: replace\n")
+        self.assertEqual(self.messages(with_v010({DOC2: doc}), "SS-11"),
+                         ["next가 화면 모델과 다르다(순서까지 같아야 한다)"])
+
+    def test_ss18_nested(self):
+        row = "| brand-area | 브랜드 영역. `logo`를 담는다 |\n"
+        self.assertEqual(DOC2_TEXT.count(row), 1)
+        msgs = self.messages(with_v010({DOC2: DOC2_TEXT.replace(row, "")}), "SS-18")
+        self.assertEqual(msgs, ["모델 요소 brand-area이 표에 없다"])
 
     def test_v01_unchanged(self):
         code, got = self.run_lint(None)

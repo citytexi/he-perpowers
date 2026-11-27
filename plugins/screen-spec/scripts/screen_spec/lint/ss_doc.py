@@ -4,6 +4,7 @@ import re
 from collections import Counter
 
 from ..compat import ERROR
+from ..model.normal import all_element_ids, flow
 from . import screens
 from .core import Issue, guarded, non_nfc
 from .specdoc import FRONT_KEYS, HEADERS, SECTIONS, STATE_LABELS, first_table, load_doc
@@ -84,9 +85,17 @@ def _front(ctx, sf, v, rel, doc, model, bad):
         if not isinstance(got, str) or ctx.nfc(got) != ctx.nfc(want):
             bad(f"{key} {got!r}이 문자열 {want}와 같지 않다")
     if model is not None:
-        for key in ("entry", "next"):
-            if key in fm and fm[key] != model.get(key):
+        for key, end in (("entry", "from"), ("next", "to")):
+            want = model.get(key)
+            # 0.2 모델은 흐름 투영(when·from/to)과 비교한다. 프론트매터에는 transition을 적지 않는다(설계 5.3)
+            if _v02(model) and isinstance(want, list):
+                want = flow(want, end)
+            if key in fm and fm[key] != want:
                 bad(f"{key}가 화면 모델과 다르다(순서까지 같아야 한다)")
+
+
+def _v02(model):
+    return model.get("schema_version") == "0.2"
 
 
 def _sections(doc, bad):
@@ -183,8 +192,11 @@ def _elements(doc, model, bad):
     rows = _table(doc, "화면 구성 요소", bad)
     if rows is None:
         return
-    items = model.get("elements") if isinstance(model.get("elements"), list) else []
-    want = [e["id"] for e in items if isinstance(e, dict) and isinstance(e.get("id"), str)]
+    if _v02(model):
+        want = all_element_ids(model)          # 중첩 요소와 컨테이너까지 모두(설계 5.6)
+    else:
+        items = model.get("elements") if isinstance(model.get("elements"), list) else []
+        want = [e["id"] for e in items if isinstance(e, dict) and isinstance(e.get("id"), str)]
     got = Counter(r[0] for r in rows)
     for i in want:
         if got[i] == 0:
