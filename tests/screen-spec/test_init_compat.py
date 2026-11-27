@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True  # 테스트가 플러그인 폴더에 __pycache_
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 sys.path.insert(0, str(PLUGIN / "scripts"))
 
+import lintcase  # noqa: E402
 from screen_spec import compat, init_cmd, yamlio  # noqa: E402
 
 CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
@@ -185,6 +186,15 @@ class InitTest(Tmp):
                     (root / ".gitignore").write_text(existing)
                     init_cmd.run(root, "sample", ["A"], base_ref="origin/develop")
                     self.assertEqual((root / ".gitignore").read_text(), existing)
+
+    def test_personal_exclude_does_not_cover_build(self):
+        """.git/info/exclude로만 무시되면 팀원 컴퓨터에서는 커밋되므로 저장소 .gitignore에 줄을 더한다(#16)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "-C", tmp, "init", "-q"], check=True, env=lintcase._ENV)
+            (root / ".git/info/exclude").write_text("build/screens/\n")
+            init_cmd.run(root, "sample", ["A"], base_ref="origin/develop")
+            self.assertEqual((root / ".gitignore").read_text(), "# screen-spec\nbuild/screens/\n")
 
     def test_crlf_gitignore_keeps_crlf(self):
         (self.root / ".gitignore").write_bytes(b"node_modules/\r\n")

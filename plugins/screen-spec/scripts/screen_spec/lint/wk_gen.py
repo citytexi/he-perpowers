@@ -109,7 +109,9 @@ def _private(ctx):
         yield Issue("WK-10", compat.ERROR, rel,
                     f"wiki.private_pages나 wiki.mask_names가 켜져 있는데 git이 이 폴더의 파일(예: {probe})을 무시하지 않는다. "
                     f".gitignore에 `{rel}` 줄을 더한다(`screen-spec sync`)")
-    others = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--others", "--exclude-standard", "--", rel)
+    # --exclude-standard는 전역 excludesFile과 .git/info/exclude도 읽는다. 저장소 .gitignore만 본다(is_ignored와 같은 기준)
+    others = ctx.git("-c", "core.quotePath=false", "ls-files", "-z", "--others",
+                     "--exclude-per-directory=.gitignore", "--", rel)
     if others.returncode == 0:
         for name in sorted(n for n in others.stdout.split("\0") if n):
             yield Issue("WK-10", compat.ERROR, name,

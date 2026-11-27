@@ -234,6 +234,33 @@ class PrivateTest(Base):
         _, got = lintcase.lint(root, sha, rules=None)
         self.assertEqual(only(got, "WK-10"), hit("WK-10", ERR, PRIVATE) + hit("WK-10", ERR, PRIVATE + "notes.txt"))
 
+    def test_personal_excludes_not_counted(self):
+        # 전역 excludesFile이나 .git/info/exclude는 사람마다 달라 팀원 컴퓨터에서는 무시되지 않는다(#16).
+        # 저장소 .gitignore로 무시되지 않으면 오류다
+        for where in ("excludesFile", "info/exclude"):
+            with self.subTest(where=where):
+                edits = with_settings(private_pages=True)
+                edits[".gitignore"] = read(".gitignore")
+                root, sha = lintcase.make_repo(self.new_dir(), edits)
+                if where == "excludesFile":
+                    personal = root.parent / f"{root.name}-personal-ignore"
+                    personal.write_text("wiki/personal-private/\n", encoding="utf-8")
+                    git(root, "config", "core.excludesFile", str(personal))
+                else:
+                    (root / ".git/info/exclude").write_text("wiki/personal-private/\n", encoding="utf-8")
+                (root / PRIVATE / "notes.md").parent.mkdir(parents=True, exist_ok=True)
+                (root / PRIVATE / "notes.md").write_text("비공개\n", encoding="utf-8")
+                _, got = lintcase.lint(root, sha, rules=None)
+                self.assertEqual(only(got, "WK-10"),
+                                 hit("WK-10", ERR, PRIVATE) + hit("WK-10", ERR, PRIVATE + "notes.md"))
+
+    def test_nested_gitignore_counts(self):
+        # 하위 폴더의 .gitignore도 저장소에 커밋되므로 무시로 센다
+        edits = with_settings(private_pages=True)
+        edits[".gitignore"] = read(".gitignore")
+        edits["wiki/.gitignore"] = "personal-private/\n"
+        self.assertEqual(self.wk(edits), Counter())
+
     def test_tracked(self):
         root, sha = lintcase.make_repo(self.new_dir(), with_settings(mask_names=True))
         (root / SECRET).parent.mkdir(parents=True, exist_ok=True)
