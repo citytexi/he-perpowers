@@ -36,7 +36,7 @@ def _model(ctx, rel):
     scope = {}
     for el, parent in elements:
         near, eff = scope[id(parent)] if parent is not None else (None, None)
-        for msg in _element(el, near, eff, state_ids):
+        for msg in _element(el, parent, near, eff, state_ids):
             yield Issue("SS-22", ERROR, rel, f"{el['id']}: {msg}")
         own = el.get("visible_in")
         if own is not None:
@@ -56,10 +56,12 @@ def _model(ctx, rel):
                             "next[].to의 화면 ID 중 하나가 아니다")
 
 
-def _element(el, near, eff, state_ids):
+def _element(el, parent, near, eff, state_ids):
     """요소 하나의 SS-22 메시지(앞의 `<ID>: ` 없이).
 
-    near: visible_in이 있는 가장 가까운 조상(없으면 None). 노출 포함 검사는 이 조상과 한다. 메시지의 `부모`는 이 조상이다.
+    parent: 바로 위 요소(최상위면 None).
+    near: visible_in이 있는 가장 가까운 조상(없으면 None). 노출 포함 검사는 이 조상과 한다.
+    메시지는 near가 parent면 `부모`, 더 위 조상이면 `조상`으로 적는다.
     조상마다 자기의 near와 비교하므로 사슬 전체가 검사된다. eff: 조상 visible_in의 교집합(없으면 None).
     """
     visible = el.get("visible_in")
@@ -69,7 +71,8 @@ def _element(el, near, eff, state_ids):
     if visible is not None and near is not None:
         outside = [x for x in _unique(visible) if x in state_ids and x not in near["visible_in"]]
         if outside:
-            yield f"visible_in이 부모 {near['id']}의 visible_in 밖이다: {', '.join(outside)}"
+            who = "부모" if near is parent else "조상"
+            yield f"visible_in이 {who} {near['id']}의 visible_in 밖이다: {', '.join(outside)}"
     props = el.get("props") or {}
     for x in _unique(props.get("disabled_in") or []):
         if x not in state_ids:

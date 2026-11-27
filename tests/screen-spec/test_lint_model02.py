@@ -65,7 +65,7 @@ REFS = {
         "  - id: outer\n    type: container\n    visible_in: [default]\n    children:\n"
         "      - id: middle\n        type: container\n        children:\n"
         "          - id: inner\n            type: text\n            visible_in: [check-failed]\nstates:\n",
-        "inner: visible_in이 부모 outer의 visible_in 밖이다: check-failed"),
+        "inner: visible_in이 조상 outer의 visible_in 밖이다: check-failed"),
     # visible_in이 없는 요소는 조상의 visible_in 안에서만 보인다
     "copy_key_outside_ancestor": (
         "      - id: retry-button\n",
