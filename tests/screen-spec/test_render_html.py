@@ -139,6 +139,40 @@ class RenderScreenTest(unittest.TestCase):
         b = render.BACKENDS["html-viewer"]
         self.assertEqual((b.name, b.suffix, b.screen, b.index), ("html-viewer", ".html", render_screen, html_viewer.render_index))
 
+    def test_layer_badge(self):
+        out = render_screen(collect({}).inputs[0])
+        line = lambda marker: next(l for l in out.split("<li ") if marker in l and "ss-layer" in l)
+        self.assertIn('<span class="ss-badge">⚠4</span>', line('data-el="retry-button"'))
+        self.assertIn('<span class="ss-badge">⚠2</span>', line('data-el="logo"'))
+        self.assertIn('<span class="ss-badge">⚠1</span>', line("is-screen"))
+        self.assertNotIn('class="ss-badge"', self.out)
+
+    def test_checks_summary(self):
+        out = render_screen(collect({}).inputs[0])
+        self.assertIn("경고 10 · 통과", out)
+        self.assertIn('data-kind="element" data-target="retry-button"', out)
+        self.assertIn("예외 요소 ", out)
+        self.assertIn("경고 없음", self.out)
+        self.assertNotIn('class="ss-check-none"', out)
+
+    def test_checks_panel_left(self):
+        out = self.out
+        left = out[out.index('data-slot="left"'):out.index('<main class="ss-center">')]
+        self.assertIn('data-panel="checks"', left)
+        self.assertLess(left.index('data-panel="states"'), left.index('data-panel="checks"'))
+
+    def test_checks_escape(self):
+        evil = '<script>alert(1)</script>"&'
+        d = {"checks": {
+            "items": [{"rule": evil, "level": "참고", "kind": evil, "target": evil, "passed": False, "title": evil, "message": evil}],
+            "summary": {"failed": 1, "passed": 0}, "custom": {"count": 0, "total": 1, "max_percent": 20}}}
+        out = html_viewer._checks_body(None, None, d)
+        self.assertNotIn("<script", out)
+        esc = "&lt;script&gt;alert(1)&lt;/script&gt;&quot;&amp;"
+        self.assertEqual(out.count(esc), 5)   # data-kind, data-target, 버튼 글의 rule·target·message
+        self.assertIn(f'data-kind="{esc}" data-target="{esc}"', out)
+        self.assertIn(f": {esc}</button>", out)
+
     def test_escape(self):
         out = render_screen(second_input(evil_model()))
         self.assertEqual(out.count("<script"), 2)                  # ss-data JSON + viewer.js

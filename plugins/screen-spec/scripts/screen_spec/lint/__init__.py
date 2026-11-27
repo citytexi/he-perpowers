@@ -11,7 +11,7 @@ from .core import Context, Issue, build_context, format_issue, internal_error, s
 # 규칙 함수: Context를 받아 Issue를 낸다. 각 규칙 모듈이 여기에 더한다.
 RULES = []
 
-from . import ss_doc, ss_drafts, ss_git, ss_history, ss_layout, ss_model, ss_refs, wk_gen, wk_links, wk_pages, wk_sources  # noqa: E402
+from . import ds_ready, ss_doc, ss_drafts, ss_git, ss_history, ss_layout, ss_model, ss_refs, wk_gen, wk_links, wk_pages, wk_sources  # noqa: E402
 
 RULES.append(ss_layout.check)
 RULES.append(ss_model.check)
@@ -24,6 +24,7 @@ RULES.append(wk_pages.check)
 RULES.append(wk_links.check)
 RULES.append(wk_sources.check)
 RULES.append(wk_gen.check)
+RULES.append(ds_ready.check)
 
 
 def run(root, base=None, notes=False):

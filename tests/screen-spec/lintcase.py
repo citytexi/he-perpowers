@@ -18,6 +18,10 @@ if str(PLUGIN / "scripts") not in sys.path:
     sys.path.insert(0, str(PLUGIN / "scripts"))
 MODEL_DIR = "raw/sample/A-001_스플래시/"
 BASE_OUT = Counter({("SS-20", "경고", MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"): 2})
+V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
+# 예시 v0.0.1 모델의 디자인 준비 검사 참고 줄(--notes일 때만 나온다)
+DS_EXAMPLE = Counter({("DS-01", "참고", V001): 3, ("DS-02", "참고", V001): 2, ("DS-03", "참고", V001): 2,
+                      ("DS-04", "참고", V001): 1, ("DS-05", "참고", V001): 1, ("DS-06", "참고", V001): 1})
 
 # 사용자 전역·시스템 git 설정이 테스트 저장소에 끼어들지 않게 한다. 임시 폴더 위의 저장소도 찾지 않는다
 _TMP = tempfile.gettempdir()

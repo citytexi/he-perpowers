@@ -158,15 +158,47 @@ def _props_body(panel, inp, d):
     return f'<div data-panel-body="props" data-labels="{esc(labels)}"></div>'
 
 
+def _badge(n):
+    return f' <span class="ss-badge">⚠{n}</span>' if n else ""
+
+
+def _fail_counts(d):
+    """(화면 실패 수, {요소 ID: 실패 수})."""
+    screen, per = 0, {}
+    for c in d["checks"]["items"]:
+        if c["passed"]:
+            continue
+        if c["kind"] == "screen":
+            screen += 1
+        elif c["kind"] == "element":
+            per[c["target"]] = per.get(c["target"], 0) + 1
+    return screen, per
+
+
+def _checks_body(panel, inp, d):
+    chk = d["checks"]
+    sm, cu = chk["summary"], chk["custom"]
+    fails = [c for c in chk["items"] if not c["passed"]]
+    rows = "".join(
+        f'<li><button type="button" class="ss-check" data-kind="{esc(c["kind"])}" data-target="{esc(c["target"])}">'
+        f'⚠ {esc(c["rule"])} {esc(c["target"])}: {esc(c["message"])}</button></li>' for c in fails
+    ) or '<li class="ss-check-none">경고 없음</li>'
+    return (f'<div data-panel-body="checks">'
+            f'<p class="ss-check-sum">경고 {sm["failed"]} · 통과 {sm["passed"]}</p>'
+            f'<p class="ss-check-custom">예외 요소 {cu["count"]}/{cu["total"]} (기준 {cu["max_percent"]}%)</p>'
+            f'<ul class="ss-check-list">{rows}</ul></div>')
+
+
 def _layers_body(panel, inp, d):
-    rows = ['<li class="ss-layer is-screen" data-depth="0">화면</li>']
+    screen_fails, el_fails = _fail_counts(d)
+    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
     for layer in d["layers"]:
         name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
         fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
                 if layer["has_children"] else "")
         parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
         rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
-                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small></li>')
+                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
     return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}</ul>'
 
 
@@ -227,7 +259,7 @@ def _states_body(panel, inp, d):
     return "".join(out)
 
 
-PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "props": _props_body}
+PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body}
 
 
 def render_index(entries):

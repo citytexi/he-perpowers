@@ -269,7 +269,7 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 
 4. 렌더러에 그리기 함수를 더한다. `scripts/screen_spec/render/elements.py`에 `@drawer("<종류>")` 함수를 하나 둔다. 정규화 요소와 `Draw`(상태, 노출 계산 결과)를 받아 HTML 조각을 돌려준다. 모델의 문자열은 모두 `esc`를 거쳐 넣는다. 종류를 더하고 그리기 함수를 빠뜨리면 `test_drawers_cover_types`가 실패한다.
 5. 새 `props` 키가 있으면 속성 라벨(한국어)을 `render/html_viewer.py`의 `PROP_LABELS`에 더한다. 기존 키의 라벨은 바꾸지 않는다.
-6. 디자인 준비 검사(DS) 규칙이 있으면 더한다. DS 규칙은 PR 3 이후에 생긴다.
+6. 디자인 준비 검사(DS) 규칙이 있으면 더한다. `model/readiness.py`에 `@_rule("<새 ID>", <수준>, "<제목>", "<대상 종류>")`를 붙인 규칙 함수 하나만 더한다. 대상 종류는 `screen`·`element`·`state`다. 함수는 `(입력, 대상)`을 받아 통과면 `None`, 실패면 메시지, 그 대상에 적용되지 않으면 `SKIP`을 돌려준다(요소 종류 거르기도 함수 안에서 한다). 등록 목록 `REGISTRY`와 `RULES`는 이 등록에서 만들어지고, `evaluate`가 대상 종류마다 규칙 ID 순으로 돈다. 기존 규칙의 ID와 뜻은 바꾸지 않는다. 뷰어와 lint는 `RULES`와 `evaluate`를 읽으므로 따로 고치지 않는다. 규칙 ID는 [storage-rules.md](storage-rules.md) "디자인 준비 검사" 표에도 더한다. 표에 빠진 ID는 `test_docs_model.py`가 잡는다.
 7. 스냅샷을 더한다. `tests/screen-spec/snapshots/elements/<종류>.html`이다. `test_render_elements.py`의 `PROPS`에 그 종류의 예시 `props`를 더하고, 아래 명령으로 스냅샷을 만든다. 만들어진 파일을 읽고 의도한 마크업인지 확인한 뒤 커밋한다.
 
    ```bash
@@ -277,6 +277,19 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
    ```
 
 8. `render/__init__.py`의 `RENDERER_VERSION`을 올리고 `tests/screen-spec/renderer-versions.txt` 끝에 `<새 버전> <원본 해시>` 줄을 더한다. 해시는 `test_renderer_version.py`가 실패 메시지에 알려 준다. 지난 줄은 고치지 않는다. 출력 바이트가 바뀌는 변경(그리기 함수, 자산, 템플릿, 패널 데이터 키)은 모두 같은 규칙이다.
+
+## 디자인 준비 검사
+
+디자이너가 작업하기 전에 빠진 것을 알리는 검사다. 규칙 목록과 수준은 [storage-rules.md](storage-rules.md) "디자인 준비 검사"(DS-01~DS-09)에 있다.
+
+- 계산은 `model/readiness.py`의 `evaluate(norm, screen_id, max_percent, *, legacy=False)` 하나가 한다. 적용되는 (규칙, 대상)마다 통과나 실패 항목 하나(`Check`)를 돌려준다. 순서는 화면 대상, 요소(모델 순서, 요소마다 규칙 ID 순), 상태다.
+- 규칙은 `@_rule`로 한 곳(`REGISTRY`)에 한 번씩 등록한다. `evaluate`는 등록 목록을 대상 종류마다 규칙 ID 순으로 돌 뿐 규칙별 분기가 없다.
+- `legacy`는 0.1 모델이면 참이다. lint와 뷰어 모두 `ss_model.schema_checked`로 정해 넘긴다. 참이면 DS-08 항목을 만들지 않는다(0.1의 `type: custom`은 예외 요소라는 뜻이 아니다).
+- lint(`lint/ds_ready.py`)와 뷰어 `checks` 패널이 같은 함수를 쓴다. lint는 실패 항목만 줄로 내고, 뷰어는 통과 항목도 `✓`로 보인다.
+- lint는 화면 폴더의 가장 큰 버전에만 DS를 낸다. SS-09·SS-10·SS-22 오류가 있는 모델은 건너뛴다 (render와 같다). 뷰어는 버전마다 그 버전의 검사를 수준과 관계없이 보인다.
+- 뷰어에서는 레이어 행에 실패 수 `⚠n` 배지가, 속성 패널에 그 요소의 "검사" 행(통과 `✓`, 실패 `⚠`)이, 왼쪽 `checks` 패널에 실패 목록과 통과·실패 요약이 나온다.
+- DS-08 기준은 설정 키 `lint.custom_element_max_percent`(기본 20)다. 뷰어는 같은 값으로 계산해 `custom.max_percent`에 담는다. 키가 틀리면 `render`가 `경고` 한 줄(`<SS-00 메시지>. 기본값 20으로 검사했다`)을 내고 기본값으로 계속 그린다.
+- 규칙은 더하기만 한다. 한번 정한 ID의 뜻은 바꾸지 않는다. 더하는 방법은 위 "요소 종류 더하기" 6단계다.
 
 ## 출력 형식 더하기
 
@@ -294,14 +307,14 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 뷰어의 각 영역은 `render/panels.py`의 `PANELS` 목록에 든 `Panel`이다. `Panel(id, slot, title, build)`이고, `build(ScreenInput, 노출 계산 결과)`가 그 패널의 데이터 값을 돌려준다.
 
 - 자리(`slot`)는 네 가지다: `mode`(모드 탭), `left`(왼쪽), `center-bottom`(가운데 아래), `right-tab`(오른쪽 탭). `center-bottom`은 지금 비어 있다.
-- 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `props`, `history`, `inspect`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
+- 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `checks`, `props`, `history`, `inspect`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
 - 패널이 아닌 최상위 키도 같은 규칙이다(더하기만 하고 뜻을 바꾸지 않는다).
   - `screen`: 화면 정보(ID, 이름, 제목, 앱, 버전, 바로 아래 버전, `schema_version`, 원본 경로, `entry`, `next`, `counts`).
   - `default_state`: `kind: default` 상태 ID. 없으면 `null`.
   - `visibility`: 상태 ID → 요소 ID → 노출 계산 결과.
-  - `checks`: 검사 결과 자리. 지금은 빈 매핑 `{}`이고 PR 3가 채운다.
 - `history.error`는 개정 이력을 읽지 못했을 때만 그 이유 문장이고, 아니면 `null`이다. 미확정 사항만 못 읽었으면 `null`이고 이력 행은 그대로 나온다. 개정 이력을 못 읽으면 `rows`는 빈 목록이다. 뷰어는 `error`가 있으면 안내 문구를 보이고 행도 함께 그린다.
 - `screen.counts.open`은 미확정 사항 수다. 미확정 사항 섹션을 읽지 못해 수를 모르면 `null`이고(0이 아니다), 뷰어는 "알 수 없음"으로 보인다.
+- `checks` 패널은 왼쪽 자리에서 `states` 다음에 온다. 데이터는 `{"items": [...], "summary": {"failed", "passed"}, "custom": {"count", "total", "max_percent"}}`이다. `items`의 항목은 `rule`, `level`, `kind`(`screen`·`element`·`state`), `target`, `passed`, `title`, `message`다. `message`는 실패일 때만 문장이고 통과면 `null`이다. 자세한 내용은 아래 "디자인 준비 검사"다.
 - 마크업이 필요하면 `render/html_viewer.py`의 `PANEL_BODIES`에 패널 `id`로 본문 함수를 더한다. 없으면 빈 몸통(`data-panel-body`)만 나온다.
 - 동작이 필요하면 `renderer/assets/viewer.js`가 그 몸통을 채운다. 와이어프레임 마크업은 Python이 만들고 JS는 만들지 않는다.
 - 패널을 더하면 출력 바이트가 바뀌므로 `RENDERER_VERSION`을 올린다.

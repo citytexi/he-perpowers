@@ -115,6 +115,7 @@ screen-spec lint [--root <경로>] [--base <ref>] [--notes]
 - 종료 코드는 `오류`가 하나라도 있을 때만 1이다. `경고`와 `참고`는 종료 코드에 영향을 주지 않는다.
 - `--base`는 `raw/` 변경 검사(SS-16)의 비교 기준이다. 없으면 설정의 `lint.base_ref`, 그것도 없으면 `origin/HEAD`를 쓴다.
 - CI에서는 전체 이력이 필요하다. [CI](#ci)의 `fetch-depth: 0`을 따른다.
+- 디자인 준비 검사(DS-01~DS-09)는 화면 폴더마다 가장 큰 버전의 화면 모델에만 나온다. DS-08만 `경고`이고 나머지는 `참고`라서 `--notes` 없이는 보이지 않으며, 종료 코드를 바꾸지 않는다. DS-08의 기준은 설정 키 `lint.custom_element_max_percent`다. 규칙 목록은 [storage-rules.md](storage-rules.md) "디자인 준비 검사"다.
 
 ### 위키 규칙
 
@@ -260,6 +261,7 @@ init은 문자열 값을 큰따옴표로 감싸 쓴다. YAML이 `ON`을 참으�
 | `apps.<앱>.id_prefixes` | 예 | — | 앱과 화면 ID 접두사. `YES`, `NO`, `ON`, `OFF`, `Y`, `N`은 쓰지 않는다 | storage-rules §1 |
 | `build.commit` | 아니오 | `false` | `build/screens/`를 커밋하는가 | storage-rules §1 |
 | `lint.base_ref` | 아니오 | 원격 기본 브랜치 | `raw/` 변경 검사(SS-16)의 비교 기준. init이 `origin/HEAD`, 없으면 원격 `HEAD`에서 찾고, 둘 다 없으면 `origin/main`을 쓴다 | storage-rules §1 |
+| `lint.custom_element_max_percent` | 아니오 | `20` | 화면 하나에서 예외 요소(custom) 수 / 컨테이너를 뺀 요소 수가 이 비율(%)을 넘으면 DS-08 경고. 정수 1~100. 틀리면 SS-00 | 설계 5.7 |
 | `wiki.impl_paths` | 아니오 | `[]` | 위키 콘텐츠 페이지가 이 경로 아래를 링크하지 않는다(lint WK-04가 검사한다). `wiki/conventions.md`의 의존 방향 절이 이 목록을 적는다. 저장소 루트 기준 경로 접두사 목록. 비면 검사하지 않는다 | #6 |
 | `wiki.private_pages` | 아니오 | `false` | 개인정보 페이지는 `wiki/personal-private/`에만 두고, 그 폴더는 git이 무시한다(lint WK-10이 검사한다). `wiki/conventions.md`의 개인정보 절이 달라진다 | #6 |
 | `wiki.mask_names` | 아니오 | `false` | ingest가 원문의 실명을 역할 코드(예: `PM-A`)로 바꿔 적는다. 코드와 실명 매핑은 `wiki/personal-private/`에 두므로 이 폴더도 git이 무시해야 한다(lint WK-10이 검사한다). `wiki/conventions.md`의 개인정보 절이 달라진다 | #6 |

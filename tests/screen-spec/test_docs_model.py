@@ -13,6 +13,7 @@ PLUGIN = REPO / "plugins" / "screen-spec"
 if str(PLUGIN / "scripts") not in sys.path:
     sys.path.insert(0, str(PLUGIN / "scripts"))
 
+from screen_spec.model import readiness  # noqa: E402
 from screen_spec.model.schema import ELEMENT_TYPES  # noqa: E402
 
 DOC = PLUGIN / "docs" / "screen-model.md"
@@ -60,6 +61,13 @@ class DocsModelTest(unittest.TestCase):
         self.assertIsNotNone(col, f"{TYPES_HEADING} 표가 없다")
         self.assertEqual(len(col), len(set(col)), "요소 종류 표에 같은 종류가 두 번 있다")
         self.assertEqual(set(col), set(ELEMENT_TYPES))
+
+    def test_storage_rules_lists_all_ds_rules(self):
+        text = (PLUGIN / "docs" / "storage-rules.md").read_text(encoding="utf-8")
+        for rule, (level, _title) in readiness.RULES.items():
+            row = re.search(rf"^\| {rule} \| (\S+) \|", text, re.M)
+            self.assertIsNotNone(row, f"storage-rules.md DS 표에 {rule}가 없다")
+            self.assertEqual(row.group(1), level, f"{rule} 수준이 문서와 다르다")
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 class CollectTest(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.1.0", "html-viewer", ["html-viewer"]))
+        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.2.0", "html-viewer", ["html-viewer"]))
 
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
@@ -121,6 +121,21 @@ class CollectTest(unittest.TestCase):
         self.assertIsInstance(col.inputs[1].doc.open_items, list)
         self.assertEqual(col.inputs[1].doc.history_error, "개정 이력 표의 헤더가 양식과 다르다")
 
+    def test_invalid_config_warning(self):
+        rel, text = lintcase.replace(lintcase.CFG, "  base_ref: origin/develop\n",
+                                     "  base_ref: origin/develop\n  custom_element_max_percent: 0\n")
+        col = collect({rel: text})
+        self.assertEqual(col.warnings, [("screen-spec.config.yaml",
+                                         "lint.custom_element_max_percent는 1~100 사이의 정수여야 한다(지금 0). 기본값 20으로 검사했다")])
+        self.assertEqual(col.inputs[0].custom_max_percent, 20)
+        self.assertFalse([i for i in col.issues if i.rule == "SS-00"])
+
+    def test_valid_config_percent(self):
+        rel, text = lintcase.replace(lintcase.CFG, "  base_ref: origin/develop\n",
+                                     "  base_ref: origin/develop\n  custom_element_max_percent: 50\n")
+        col = collect({rel: text})
+        self.assertEqual((col.warnings, col.inputs[0].custom_max_percent), ([], 50))
+
     def test_screen_filter(self):
         self.assertEqual(collect(with_v010(), ["Z-999"]).inputs, [])
         self.assertEqual(len(collect(with_v010(), ["A-001"]).inputs), 2)
@@ -165,6 +180,12 @@ class VisibilityTest(unittest.TestCase):
         self.assertEqual(visibility.compute(n, ["a", "c"])["c"]["box"], "unspecified")
         self.assertEqual(visibility.compute(n, ["a"])["a"]["box"], "unspecified")
 
+    def test_self_nested_duplicate_terminates(self):
+        # x > y > x: siblings에는 y -> x가 생기지만 x의 부모는 최상위다. 실제 자식으로만 내려가야 끝난다
+        n = norm_of(el("x", kids=[el("y", kids=[el("x")])]))
+        self.assertEqual(n.siblings["y"], ["x"])
+        self.assertEqual(visibility.compute(n, ["a"]), {"a": {"x": "unspecified", "y": "unspecified"}})
+
     def test_model_01_all_unspecified(self):
         n = normalize({"schema_version": "0.1", "elements": [
             {"id": "a", "type": "text"}, {"id": "b", "type": "container", "children": [{"id": "c", "type": "text"}]}]})
@@ -183,8 +204,41 @@ class PanelDataTest(unittest.TestCase):
     def test_top_keys(self):
         self.assertEqual(sorted(self.d), ["checks", "default_state", "history", "inspect", "layers",
                                           "props", "screen", "states", "visibility"])
-        self.assertEqual(self.d["checks"], {})
+        self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
         self.assertEqual(self.d["default_state"], "default")
+
+    def test_checks_match_lint(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root, sha = lintcase.make_repo(tmp, {})
+            _, out = lintcase._lint_in_process(root, sha, notes=True)
+        lint_set = set()
+        for line in out.splitlines():
+            parts = line.split("\t")
+            if parts[0].startswith("DS-"):
+                lint_set.add((parts[0], parts[3]))
+        inp = collect({}).inputs[0]
+        items = data.panel_data(inp)["checks"]["items"]
+        got = {(c["rule"], f'{c["target"]}: {c["message"]}') for c in items if not c["passed"]}
+        self.assertEqual(len(got), 10)
+        self.assertEqual(got, lint_set)
+
+    def test_checks_passed_listed(self):
+        items = [c for c in self.d["checks"]["items"] if c["target"] == "retry-button"]
+        self.assertEqual([c["rule"] for c in items], ["DS-01", "DS-02", "DS-03", "DS-05"])
+        self.assertTrue(all(c["passed"] and c["message"] is None and c["kind"] == "element" for c in items))
+        self.assertEqual(items[0]["title"], "노출 상태")
+
+    def test_checks_custom(self):
+        self.assertEqual(self.d["checks"]["custom"], {"count": 0, "total": 3, "max_percent": 20})
+        self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
+
+    def test_checks_legacy_custom_no_ds08(self):
+        # 0.1 모델의 type: custom은 lint와 같이 DS-08 항목을 만들지 않는다. 수는 checks.custom에 그대로 남는다
+        rel, text = lintcase.replace(V001, "  - id: logo\n    type: image\n", "  - id: logo\n    type: custom\n")
+        checks = data.panel_data(collect({rel: text}).inputs[0])["checks"]
+        self.assertEqual([c for c in checks["items"] if c["rule"] == "DS-08"], [])
+        self.assertEqual(checks["custom"], {"count": 1, "total": 3, "max_percent": 20})
 
     def test_layers_order(self):
         self.assertEqual([(l["id"], l["depth"], l["parent"], l["has_children"]) for l in self.d["layers"]],
@@ -267,7 +321,7 @@ class PanelDataTest(unittest.TestCase):
 
     def test_panel_registry(self):
         self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],
-                         [("inspect", "mode", "검사"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"),
+                         [("inspect", "mode", "검사"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"), ("checks", "left", "검사"),
                           ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
 
     def test_json_stable(self):
