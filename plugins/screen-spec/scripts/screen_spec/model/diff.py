@@ -4,6 +4,7 @@
 """
 import json
 
+from ..compat import version_key
 from .compare import same
 from .normal import normalize
 
@@ -112,6 +113,54 @@ def _flow(o, n):
             for k in ("entry", "next") if not same(getattr(o, k), getattr(n, k))]
 
 
+_SIGN = {"added": "+", "removed": "-", "changed": "~"}
+NO_HISTORY = "개정 이력을 읽을 수 없다"
+
+
+def _row_key(version):
+    """"v0.0.1" -> (0, 0, 1). 형식이 아니면 None."""
+    return version_key(version[1:]) if isinstance(version, str) and version.startswith("v") else None
+
+
+def _select_rows(history_rows, from_version, to_version):
+    """(범위 행 목록, 오류 | None). 범위는 from 초과 to 이하. 형식이 아닌 행은 건너뛴다."""
+    if history_rows is None:
+        return [], NO_HISTORY
+    lo, hi = _row_key(from_version), _row_key(to_version)
+    keyed = [(_row_key(r.version), r) for r in history_rows]
+    keyed = [(k, r) for k, r in keyed if k is not None]
+    if lo is None or hi is None or not any(k == lo for k, _ in keyed):
+        return [], "개정 이력에 %s 행이 없다" % from_version
+    return [r for k, r in keyed if lo < k <= hi], None
+
+
+def _reasons(rows, token, sign):
+    """token(ID)에 맞는 항목들. 행이 하나면 부호도 맞아야 한다."""
+    out = []
+    for row in rows:
+        for it in row.items:
+            for t in it.ids:
+                if t[:1] in "+-~" and t[1:] == token and (len(rows) > 1 or t[0] == sign):
+                    out.append({"version": row.version, "sign": t[0], "text": it.text})
+                    break
+    return out
+
+
+def _attach(entries, rows):
+    for e in entries:
+        e["reasons"] = _reasons(rows, e["id"], _SIGN[e["change"]])
+        e["unexplained"] = not e["reasons"]
+
+
+def _custom(o, n, old_model, new_model, elements):
+    """예외 요소(0.2의 type custom) 안 props가 바뀐 항목은 내용을 비교할 수 없다고 표시한다."""
+    if not (_schema_version(old_model) == "0.2" == _schema_version(new_model)):
+        return
+    for e in elements:
+        if e["change"] == "changed" and "props" in e["props"]:
+            e["custom_content"] = o.elements[e["id"]].get("type") == "custom" == n.elements[e["id"]].get("type")
+
+
 def compare(old_model, new_model, history_rows, *, from_version, to_version, screen_id):
     try:
         o, n = normalize(old_model), normalize(new_model)
@@ -119,6 +168,10 @@ def compare(old_model, new_model, history_rows, *, from_version, to_version, scr
         raise DiffRefused(str(exc)) from exc
     elements, states, flow = _elements(o, n), _states(o, n), _flow(o, n)
     entries = elements + states + flow
+    _custom(o, n, old_model, new_model, elements)
+    rows, error = _select_rows(history_rows, from_version, to_version)
+    if error is None:
+        _attach(entries, rows)
     summary = {
         "added": sum(e["change"] == "added" for e in elements + states),
         "removed": sum(e["change"] == "removed" for e in elements + states),
@@ -132,7 +185,7 @@ def compare(old_model, new_model, history_rows, *, from_version, to_version, scr
         "screen_id": screen_id,
         "from": _side(from_version, old_model),
         "to": _side(to_version, new_model),
-        "history": {"available": False, "error": None},
+        "history": {"available": error is None, "error": error},
         "elements": elements,
         "states": states,
         "flow": flow,

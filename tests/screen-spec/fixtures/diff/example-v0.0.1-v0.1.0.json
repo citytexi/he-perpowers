@@ -1,0 +1,204 @@
+{
+  "format": "screen-spec-diff",
+  "format_version": "1",
+  "screen_id": "A-001",
+  "from": {
+    "version": "v0.0.1",
+    "schema_version": "0.1",
+    "migrated": true
+  },
+  "to": {
+    "version": "v0.1.0",
+    "schema_version": "0.2",
+    "migrated": false
+  },
+  "history": {
+    "available": true,
+    "error": null
+  },
+  "elements": [
+    {
+      "id": "brand-area",
+      "change": "added",
+      "props": [],
+      "parent": null,
+      "order": null,
+      "custom_content": false,
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "+",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "logo",
+      "change": "changed",
+      "props": [
+        "props",
+        "visible_in"
+      ],
+      "parent": {
+        "from": null,
+        "to": "brand-area"
+      },
+      "order": null,
+      "custom_content": false,
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "feedback-area",
+      "change": "added",
+      "props": [],
+      "parent": null,
+      "order": null,
+      "custom_content": false,
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "+",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "status-message",
+      "change": "changed",
+      "props": [
+        "a11y",
+        "props",
+        "visible_in"
+      ],
+      "parent": {
+        "from": null,
+        "to": "feedback-area"
+      },
+      "order": null,
+      "custom_content": false,
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "retry-button",
+      "change": "changed",
+      "props": [
+        "a11y",
+        "props",
+        "visible_in"
+      ],
+      "parent": {
+        "from": null,
+        "to": "feedback-area"
+      },
+      "order": null,
+      "custom_content": false,
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    }
+  ],
+  "states": [
+    {
+      "id": "default",
+      "change": "changed",
+      "fields": [
+        "transitions"
+      ],
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "loading",
+      "change": "changed",
+      "fields": [
+        "transitions"
+      ],
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "check-failed",
+      "change": "changed",
+      "fields": [
+        "transitions"
+      ],
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    },
+    {
+      "id": "offline",
+      "change": "changed",
+      "fields": [
+        "transitions"
+      ],
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    }
+  ],
+  "flow": [
+    {
+      "id": "next",
+      "change": "changed",
+      "reasons": [
+        {
+          "version": "v0.1.0",
+          "sign": "~",
+          "text": "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
+        }
+      ],
+      "unexplained": false
+    }
+  ],
+  "summary": {
+    "added": 2,
+    "removed": 0,
+    "changed": 8,
+    "moved": 3,
+    "unexplained": 0
+  }
+}
