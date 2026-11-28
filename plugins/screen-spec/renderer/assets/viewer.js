@@ -8,13 +8,22 @@
   var DEVICE_CLASSES = { phone: "device-phone", small: "device-small", tablet: "device-tablet", font200: "font-200", dark: "dark" };
   var ZOOM_MIN = 25, ZOOM_MAX = 400, ZOOM_STEP = 10;
 
-  var states = Array.prototype.map.call(document.querySelectorAll(".ss-wire"), function (w) { return w.getAttribute("data-state"); });
+  function stateIds(selector) {
+    return Array.prototype.map.call(document.querySelectorAll(selector), function (w) { return w.getAttribute("data-state"); });
+  }
+  var states = stateIds(".ss-wire:not(.is-missing)");   // 지금 버전 상태
+  var compareStates = stateIds(".ss-wire");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
   var wires = document.querySelectorAll(".ss-wire");
-  var frame = document.querySelector(".ss-frame");
+  var beforeWires = document.querySelectorAll(".ss-wire-before");
+  var beforeBox = document.querySelector(".ss-before");
+  var legend = document.querySelector(".ss-legend");
+  var frame = document.querySelector(".ss-frames") || document.querySelector(".ss-frame");   // 확대 대상(비교 모드는 두 프레임)
   var scaler = document.querySelector(".ss-scaler");
   var stage = document.querySelector(".ss-stage");
   var center = document.querySelector(".ss-center");
-  var layerRows = document.querySelectorAll(".ss-layer");
+  var allLayerRows = document.querySelectorAll(".ss-layer");
+  var layerRows = document.querySelectorAll(".ss-layer:not(.is-removed)");   // 지금 버전 줄(키보드 이동 대상)
+  var removedRows = document.querySelectorAll(".ss-layer.is-removed");       // 삭제된 요소 줄. 옛 위치에 있고 비교 모드에서만 보인다
   var propsBody = document.querySelector('[data-panel-body="props"]');
   var historyBody = document.querySelector('[data-panel-body="history"]');
   var labels = {};
@@ -23,6 +32,13 @@
   var current = null;   // 현재 상태 ID
   var selected = null;  // 선택한 요소 ID. null이면 화면
   var zoom = 100;
+  var mode = "inspect"; // inspect | compare. 해시 #compare/<상태>면 비교
+  var COMPARE_PREFIX = "compare/";
+  var cmp = data.compare && data.compare.available === true ? data.compare : null;
+  var cmpOnly = body.getAttribute("data-mode") === "compare";   // 비교 전용 페이지(.diff.html): 해시 없이도 비교 모드, 검사 모드 없음
+  var diffById = {};
+  if (cmp) { (cmp.diff.elements || []).forEach(function (e) { diffById[e.id] = e; }); }
+  var DIFF_CLASSES = ["d-add", "d-mod", "d-mov", "d-del", "d-warn"];
 
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
   function elNodes(id) {
@@ -42,15 +58,35 @@
     return Object.keys(value).map(function (k) { return k + ": " + show(value[k]); }).join(" / ");
   }
 
-  /* 상태 전환 */
-  function stateFromHash() {
-    var id;
-    try { id = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { id = null; }
-    return states.indexOf(id) >= 0 ? id : (data.default_state || states[0] || null);
+  /* 해시: #<상태>(검사) 또는 #compare/<상태>(비교). 상태 ID에는 "/"가 없다 */
+  function readHash() {
+    var raw;
+    try { raw = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { raw = ""; }
+    var m = "inspect";
+    if (raw.indexOf(COMPARE_PREFIX) === 0) {
+      raw = raw.slice(COMPARE_PREFIX.length);
+      if (cmp) { m = "compare"; }
+    }
+    if (cmpOnly && cmp) { m = "compare"; }
+    var pool = m === "compare" ? compareStates : states;
+    return { mode: m, state: pool.indexOf(raw) >= 0 ? raw : (data.default_state || states[0] || null) };
   }
+  function hashFor(m, id) { return (m === "compare" ? COMPARE_PREFIX : "") + (id || ""); }
+  function go(m, id) {
+    var h = hashFor(m, id);
+    if (location.hash.replace(/^#/, "") === h) { applyHash(); } else { location.hash = h; }
+  }
+  function applyHash() {
+    var h = readHash();
+    applyMode(h.mode);
+    applyState(h.state);
+  }
+
+  /* 상태 전환 */
   function applyState(id) {
     current = id;
     each(wires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
+    each(beforeWires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
     each(document.querySelectorAll(".ss-center .ss-tab[data-state]"), function (t) { t.classList.toggle("is-active", t.getAttribute("data-state") === id); });
     each(document.querySelectorAll(".ss-node[data-state]"), function (n) { n.classList.toggle("is-current", n.getAttribute("data-state") === id); });
     var vis = (data.visibility || {})[id] || {};
@@ -58,18 +94,62 @@
       var eid = row.getAttribute("data-el");
       if (eid) { row.classList.toggle("is-dim", vis[eid] === "hidden"); }
     });
+    var oldVis = cmp ? (cmp.before.visibility || {})[id] || {} : {};
+    each(removedRows, function (row) {
+      var eid = row.getAttribute("data-el");
+      if (eid) { row.classList.toggle("is-dim", oldVis[eid] === "hidden"); }
+    });
     renderProps();
     setZoom(zoom);
   }
-  function gotoState(id) {
-    if (location.hash.replace(/^#/, "") === id) { applyState(stateFromHash()); } else { location.hash = id; }
+  function gotoState(id) { go(mode, id); }
+
+  /* 모드 전환. 비교 모드는 직전 버전 프레임·삭제 레이어·범례를 보이고 변경 클래스를 붙인다 */
+  function diffClasses(e) {
+    if (e.unexplained === true) { return ["d-warn"]; }
+    if (e.change === "added") { return ["d-add"]; }
+    if (e.change === "removed") { return ["d-del"]; }
+    var out = [];
+    if (e.props && e.props.length) { out.push("d-mod"); }
+    if (e.parent || e.order) { out.push("d-mov"); }
+    return out;
   }
+  function nodesBy(selector, id) {
+    return Array.prototype.filter.call(document.querySelectorAll(selector), function (n) { return n.getAttribute("data-el") === id; });
+  }
+  function applyMode(m) {
+    var was = mode;
+    mode = m === "compare" && cmp ? "compare" : "inspect";
+    var on = mode === "compare";
+    body.classList.toggle("is-compare", on);
+    each(document.querySelectorAll(".ss-mode[data-mode]"), function (b) { b.classList.toggle("is-active", b.getAttribute("data-mode") === mode); });
+    if (beforeBox) { beforeBox.hidden = !on; }
+    if (legend) { legend.hidden = !on; }
+    applyFold();
+    each(document.querySelectorAll(".ss-tab.is-removed-state"), function (t) { t.hidden = !on; });
+    each(document.querySelectorAll(".ss-el, .ss-layer"), function (n) {
+      DIFF_CLASSES.forEach(function (c) { n.classList.remove(c); });
+    });
+    if (on) {
+      Object.keys(diffById).forEach(function (id) {
+        var e = diffById[id], cls = diffClasses(e);
+        var sel = e.change === "removed" ? ".ss-wire-before .ss-el, .ss-layer.is-removed" : ".ss-wire .ss-el, .ss-layer[data-el]:not(.is-removed)";
+        nodesBy(sel, id).forEach(function (n) { cls.forEach(function (c) { n.classList.add(c); }); });
+      });
+    }
+    if (was !== mode) {
+      if (selected !== null && !canSelect(selected)) { select(null); } else { renderProps(); renderHistory(); }
+    }
+  }
+  each(document.querySelectorAll(".ss-mode[data-mode]"), function (b) {
+    b.addEventListener("click", function () { if (!b.disabled) { go(b.getAttribute("data-mode"), current); } });
+  });
 
   /* 레이어 접기·펼치기 */
   var collapsed = {};
   function parentOf(id) {
     var p = null;
-    each(layerRows, function (row) { if (row.getAttribute("data-el") === id) { p = row.getAttribute("data-parent"); } });
+    each(allLayerRows, function (row) { if (row.getAttribute("data-el") === id) { p = row.getAttribute("data-parent"); } });
     return p;
   }
   function rowCollapsed(row) {
@@ -78,8 +158,8 @@
     return false;
   }
   function applyFold() {
-    each(layerRows, function (row) {
-      row.hidden = rowCollapsed(row);
+    each(allLayerRows, function (row) {
+      row.hidden = (row.classList.contains("is-removed") && mode !== "compare") || rowCollapsed(row);
       var btn = row.querySelector(".ss-fold");
       if (btn) {
         var open = !collapsed[row.getAttribute("data-el")];
@@ -94,9 +174,14 @@
     if (changed) { applyFold(); }
   }
 
-  /* 선택 */
+  /* 선택. 삭제된 요소는 비교 모드에서만 고를 수 있다 */
+  function removedEntry(id) {
+    var e = mode === "compare" ? diffById[id] : null;
+    return e && e.change === "removed" ? e : null;
+  }
+  function canSelect(id) { return !!(id && ((data.props && data.props[id]) || removedEntry(id))); }
   function select(id) {
-    selected = id && data.props && data.props[id] ? id : null;
+    selected = canSelect(id) ? id : null;
     each(document.querySelectorAll(".is-selected"), function (n) { n.classList.remove("is-selected"); });
     var screenRow = document.querySelector(".ss-layer.is-screen");
     if (selected === null) {
@@ -126,7 +211,7 @@
   document.addEventListener("click", function (e) {
     var t = e.target;
     var chip = t.closest(".ss-chip[data-pick]");
-    if (chip) { if (data.props && data.props[chip.getAttribute("data-pick")]) { select(chip.getAttribute("data-pick")); } return; }
+    if (chip) { if (canSelect(chip.getAttribute("data-pick"))) { select(chip.getAttribute("data-pick")); } return; }
     var fold = t.closest(".ss-fold");
     if (fold) {
       var fid = fold.parentNode.getAttribute("data-el");
@@ -142,10 +227,10 @@
     }
     var layer = t.closest(".ss-layer");
     if (layer) { select(layer.getAttribute("data-el")); return; }
-    var el = t.closest(".ss-wire .ss-el[data-el]");
+    var el = t.closest(".ss-wire .ss-el[data-el], .ss-wire-before .ss-el[data-el]");
     if (el) { select(el.getAttribute("data-el")); return; }
     if (t.closest(".ss-frame, .ss-center")) {
-      if (t.closest(".ss-tab, .ss-zoom, .ss-help")) { return; }
+      if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
       select(null);
     }
   });
@@ -157,7 +242,7 @@
   each(document.querySelectorAll(".ss-node[data-state]"), function (n) {
     n.addEventListener("click", function () { gotoState(n.getAttribute("data-state")); });
   });
-  window.addEventListener("hashchange", function () { applyState(stateFromHash()); });
+  window.addEventListener("hashchange", applyHash);
 
   /* 확대·축소 */
   function setZoom(value) {
@@ -267,10 +352,57 @@
         "ss-check-row " + (c.passed ? "is-pass" : "is-fail"));
     });
   }
+  var CHANGE = { added: "추가", removed: "삭제", changed: "변경" };
+  function where(id) { return id === null || id === undefined ? "화면" : id; }
+  function reasonRows(e) {
+    if (e.reasons && e.reasons.length) {
+      e.reasons.forEach(function (r) { row(propsBody, "이유", r.version + " " + r.sign + " " + r.text, "ss-reason"); });
+    } else if (e.unexplained === true) {
+      row(propsBody, "이유", "이력에 없는 변경", "ss-reason is-warn");
+    } else {
+      row(propsBody, "이유", "판정 불가(개정 이력을 쓸 수 없음)", "ss-reason");
+    }
+  }
+  function compareRows(id) {
+    if (mode !== "compare") { return; }
+    propsBody.appendChild(make("div", "ss-prop-head", "비교"));
+    var dv = cmp.diff;
+    if (id === null) {
+      var sm = dv.summary || {};
+      row(propsBody, "버전", (dv.from || {}).version + " → " + (dv.to || {}).version);
+      row(propsBody, "요약", "추가 " + sm.added + " · 삭제 " + sm.removed + " · 변경 " + sm.changed + " · 위치 " + sm.moved + " · 이유 없음 " + sm.unexplained);
+      if (dv.history && dv.history.available === false) { row(propsBody, "이력", "판정 불가: " + show(dv.history.error), "ss-reason is-warn"); }
+      (dv.states || []).forEach(function (st) {
+        row(propsBody, "상태 " + st.id, CHANGE[st.change] + (st.fields && st.fields.length ? " (" + st.fields.join(", ") + ")" : ""),
+          st.unexplained === true ? "ss-reason is-warn" : "");
+      });
+      (dv.flow || []).forEach(function (f) {
+        row(propsBody, f.id === "entry" ? "진입" : "다음 화면", CHANGE[f.change], f.unexplained === true ? "ss-reason is-warn" : "");
+      });
+      return;
+    }
+    var e = diffById[id];
+    if (!e) { row(propsBody, "변경", "바뀌지 않음"); return; }
+    row(propsBody, "변경", CHANGE[e.change] || e.change);
+    if (e.props && e.props.length) { row(propsBody, "바뀐 필드", e.props.join(", ")); }
+    if (e.parent) { row(propsBody, "부모", where(e.parent.from) + " → " + where(e.parent.to)); }
+    if (e.order) { row(propsBody, "순서", where(e.order.parent) + " 안에서 " + (e.order.from_index + 1) + "번째 → " + (e.order.to_index + 1) + "번째"); }
+    if (e.custom_content) { row(propsBody, "내용", "내용 비교 불가", "ss-reason is-warn"); }
+    reasonRows(e);
+  }
+  function renderRemoved() {
+    var layer = (cmp.before.layers || []).filter(function (l) { return l.id === selected; })[0] || {};
+    propsBody.appendChild(make("div", "ss-prop-head", layer.name || selected));
+    row(propsBody, "ID", (data.screen || {}).id + "#" + selected);
+    row(propsBody, "종류", layer.type);
+    row(propsBody, "부모", layer.parent || "-");
+    compareRows(selected);
+  }
   function renderProps() {
     if (!propsBody) { return; }
     propsBody.textContent = "";
     var sc = data.screen || {};
+    if (selected !== null && !(data.props && data.props[selected])) { renderRemoved(); return; }
     if (selected === null) {
       propsBody.appendChild(make("div", "ss-prop-head", "화면"));
       row(propsBody, "ID", sc.id);
@@ -285,6 +417,7 @@
       var c = sc.counts || {};
       row(propsBody, "요약", "요소 " + c.elements + " · 상태 " + c.states + " · 미확정 " + (c.open === null ? "알 수 없음" : c.open));
       checkRows("screen", null);
+      compareRows(null);
       return;
     }
     var p = data.props[selected];
@@ -320,6 +453,7 @@
     hb.appendChild(all);
     row(propsBody, "요소 이력", hb);
     checkRows("element", selected);
+    compareRows(selected);
   }
 
   /* 이력 패널 */
@@ -329,6 +463,7 @@
     historyBody.textContent = "";
     var h = data.history || {};
     if (h.error) { historyBody.appendChild(make("p", "ss-hist-error", "개정 이력을 읽을 수 없음: " + h.error)); }
+    if (mode === "compare") { renderUnexplained(); }
     (h.rows || []).forEach(function (r) {
       var box = make("section", "ss-hist-row");
       box.appendChild(make("h3", "", r.version + " · " + r.kind + (r.bump ? " · " + BUMP[r.bump] : "") + " · " + (r.date || "")));
@@ -343,7 +478,35 @@
     });
   }
 
+  function renderUnexplained() {
+    var dv = cmp.diff, box = make("section", "ss-hist-row is-unexplained");
+    box.appendChild(make("h3", "", "이력에 없는 변경 · " + (dv.from || {}).version + " → " + (dv.to || {}).version));
+    if (dv.history && dv.history.available === false) {
+      box.appendChild(make("div", "ss-hist-item", "판정 불가: " + show(dv.history.error)));
+      historyBody.appendChild(box);
+      return;
+    }
+    var n = 0;
+    (dv.elements || []).forEach(function (e) {
+      if (e.unexplained !== true) { return; }
+      var line = make("div", "ss-hist-item" + (e.id === selected ? " is-related" : ""));
+      line.appendChild(chip(e.id, e.id));
+      line.appendChild(make("span", "", " " + (CHANGE[e.change] || e.change)));
+      box.appendChild(line);
+      n += 1;
+    });
+    [["상태", dv.states || []], ["흐름", dv.flow || []]].forEach(function (pair) {
+      pair[1].forEach(function (e) {
+        if (e.unexplained !== true) { return; }
+        box.appendChild(make("div", "ss-hist-item", pair[0] + " " + e.id + " " + (CHANGE[e.change] || e.change)));
+        n += 1;
+      });
+    });
+    if (!n) { box.appendChild(make("div", "ss-hist-item", "없음")); }
+    historyBody.appendChild(box);
+  }
+
   setZoom(100);
   select(null);
-  applyState(stateFromHash());
+  applyHash();
 })();

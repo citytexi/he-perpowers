@@ -50,7 +50,7 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 class CollectTest(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.2.1", "html-viewer", ["html-viewer"]))
+        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.3.0", "html-viewer", ["html-viewer"]))
 
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
@@ -202,7 +202,7 @@ class PanelDataTest(unittest.TestCase):
         self.d = data.panel_data(fixture_input())
 
     def test_top_keys(self):
-        self.assertEqual(sorted(self.d), ["checks", "default_state", "history", "inspect", "layers",
+        self.assertEqual(sorted(self.d), ["checks", "compare", "default_state", "history", "inspect", "layers",
                                           "props", "screen", "states", "visibility"])
         self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
         self.assertEqual(self.d["default_state"], "default")
@@ -321,7 +321,7 @@ class PanelDataTest(unittest.TestCase):
 
     def test_panel_registry(self):
         self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],
-                         [("inspect", "mode", "검사"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"), ("checks", "left", "검사"),
+                         [("inspect", "mode", "검사"), ("compare", "mode", "비교"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"), ("checks", "left", "검사"),
                           ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
 
     def test_json_stable(self):

@@ -260,6 +260,76 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 - 버전 비교(#9)는 `siblings`로 순서 변경을 판정한다. 어떤 요소가 옮겨졌는지 판정하는 방법은 #9가 정한다.
 - lint SS-14는 패치 올림에서 `elements`와 `siblings`를 둘 다 비교한다. SS-15는 `elements`의 ID별 필드만 비교하고 `siblings`는 보지 않는다.
 
+## 비교
+
+두 버전의 정규화 모델을 비교해 JSON 값을 낸다(#9). 코드는 `scripts/screen_spec/model/diff.py`의 `compare(old_model, new_model, history_rows, *, from_version, to_version, screen_id)`다. 파일을 읽지 않는 순수 함수이고, 같은 입력은 같은 바이트를 낸다. 직렬화는 `json.dumps(..., ensure_ascii=False, indent=2)` 뒤에 줄바꿈 하나다.
+
+- 입력 모델은 원본 dict다. 함수 안에서 정규화한다. 알 수 없는 `schema_version` 등으로 정규화가 실패하면 `DiffRefused(reason)`를 낸다.
+- `history_rows`는 to 버전 기획 문서의 개정 이력 행이다. 읽지 못했으면 `None`이다.
+- 렌더러의 직전 버전은 같은 화면 폴더에서 바로 아래 버전이다([storage-rules.md](storage-rules.md) §5). `screen-spec diff`는 임의의 두 버전을 비교한다.
+
+### 데이터 모양
+
+최상위 키와 순서는 아래와 같다.
+
+| 키 | 값 |
+|---|---|
+| `format` | `"screen-spec-diff"` |
+| `format_version` | `"1"` |
+| `screen_id` | 화면 ID |
+| `from`, `to` | `{"version", "schema_version", "migrated"}`. `migrated`는 그 쪽 모델이 `0.2`가 아니라 변환을 거쳤는가 |
+| `history` | `{"available": true, "error": null}`. 이력을 못 읽으면 `available`이 `false`이고 `error`에 이유 |
+| `elements` | 바뀐 요소 항목 목록 |
+| `states` | 바뀐 상태 항목 목록 |
+| `flow` | 바뀐 `entry`·`next` 항목 목록 |
+| `summary` | `{"added", "removed", "changed", "moved", "unexplained"}` |
+
+- `format_version`은 이 JSON 모양의 버전이다. 키를 더할 때는 올리지 않고, 기존 키의 뜻이나 모양을 바꿀 때만 올린다.
+- `history.error`는 둘 중 하나다: `개정 이력을 읽을 수 없다`, `개정 이력에 <from> 행이 없다`. 둘 다 `available`은 `false`다.
+- `summary`: `added`·`removed`는 요소와 상태 항목 중 그 `change`인 것의 수. `changed`는 요소·상태·흐름 항목 중 `change`가 `changed`인 것의 수. `moved`는 `parent`나 `order`가 있는 요소 수. `unexplained`는 `unexplained`가 `true`인 항목 수다. 이력을 못 읽으면 항목의 `unexplained`가 `null`이라 0이다.
+
+요소 항목:
+
+```json
+{
+  "id": "logo",
+  "change": "changed",
+  "props": ["props", "a11y"],
+  "parent": {"from": "header", "to": "body"},
+  "order": {"parent": "body", "from_index": 2, "to_index": 0},
+  "custom_content": false,
+  "reasons": [{"version": "v0.1.0", "sign": "~", "text": "로고를 로띠로 교체"}],
+  "unexplained": false
+}
+```
+
+- 순서: to 모델의 깊이 우선 순서, 그 뒤에 삭제된 요소를 from 모델의 깊이 우선 순서로 둔다.
+- `change`는 `added`, `removed`, `changed` 중 하나다. `added`·`removed`는 `props`가 빈 목록이다.
+- `props`: `parent`를 뺀 자기 필드 중 값이 다른 필드 이름. 사전순이다. 한쪽에만 있는 키도 넣는다.
+- `parent`: 부모 ID가 다르면 `{"from", "to"}`(최상위는 `null`), 아니면 `null`.
+- `order`: 순서가 바뀐 것으로 판정된 요소의 부모와 양쪽 `siblings` 속 인덱스. 아니면 `null`.
+- `custom_content`: 양쪽 원본 모델의 `schema_version`이 `"0.2"`이고 양쪽 모두 `type: custom`이고 `props`에 `props`가 들어 있으면 `true`. 뷰어는 "내용 비교 불가"로 보인다. 0.1의 `type: custom`은 예외 요소가 아니므로 변환된 모델이 아니라 원본 기준으로 정한다.
+
+상태 항목은 `{"id", "change", "fields", "reasons", "unexplained"}`다. `fields`는 값이 다른 키 이름(사전순)이다. 순서는 to 모델의 상태 순서, 그 뒤에 삭제된 상태를 from 순서로 둔다. 흐름 항목은 `{"id": "entry"|"next", "change": "changed", "reasons", "unexplained"}`이고 값이 다른 것만, `entry`가 먼저다.
+
+### 판정 규칙
+
+- ID가 바뀌면 옛 ID는 삭제, 새 ID는 추가로 낸다. 유사도로 짝짓지 않는다. 기준값이 바뀌면 결과가 달라지고, §7의 "뜻이 바뀌면 새 ID"와도 맞다.
+- 순서 변경: 같은 부모 아래, 양쪽에 모두 있고 부모가 같은 형제 ID만 남긴 두 목록의 최장 공통 부분열(LCS) 밖에 있는 요소가 옮겨진 요소다. 요소 하나를 끼워 넣거나 지워도 남은 형제는 옮겨지지 않는다.
+- LCS가 여럿이면 되짚을 때 같은 길이에서 to 목록 쪽을 먼저 줄인다. 그래서 `[a,b,c]`가 `[b,a,c]`가 되면 옮겨진 요소는 `a`다. 자리를 바꾼 요소의 `~id`는 모두 적어야 한다([storage-rules.md](storage-rules.md) §8).
+- 부모가 바뀐 요소는 `parent` 변경으로만 보고 순서 비교에서 뺀다.
+- `custom_content`는 원본 모델 기준이다(위).
+
+### 이유 연결
+
+1. `history_rows` 중 버전이 `from_version` 초과, `to_version` 이하인 행을 고른다(숫자 비교, 행 순서 그대로). `v<숫자>.<숫자>.<숫자>` 형식이 아닌 행은 건너뛴다.
+2. 행의 항목이 가리키는 부호 붙은 ID를 읽는다. `<br>`가 없는 행은 `바뀐 ID` 전체가 그 항목의 ID다([storage-rules.md](storage-rules.md) §8).
+3. 변경 항목의 ID와 같은 ID가 있으면 `{"version", "sign", "text"}`를 `reasons`에 더한다. 부호는 `added`↔`+`, `removed`↔`-`, `changed`↔`~`다. 범위가 한 버전일 때만 부호를 맞추고, 여러 버전이면 ID만 맞춘다. 흐름은 `~entry`, `~next`다.
+4. `reasons`가 비면 `unexplained`는 `true`다. 이력을 못 읽었으면(`history.available`이 `false`) 모든 `reasons`는 빈 목록이고 `unexplained`는 `null`이다. 판정할 수 없으므로 거짓 경보를 내지 않는다.
+
+- 순서·부모 변경의 이유는 그 요소 자신의 ID 항목이다. 부모 요소의 `~`는 자식 순서 변경의 이유가 아니다.
+- SS-15는 순서를 검사하지 않으므로 lint를 통과해도 순서 변경이 `unexplained`로 나올 수 있다.
+
 ## 요소 종류 더하기
 
 새 종류는 기존 종류의 키를 지우거나 뜻을 바꾸지 않고 더하기만 한다.
@@ -308,11 +378,15 @@ lint(SS-14·SS-15), 렌더러, 버전 비교(#9)는 같은 정규화 모델을 �
 뷰어의 각 영역은 `render/panels.py`의 `PANELS` 목록에 든 `Panel`이다. `Panel(id, slot, title, build)`이고, `build(ScreenInput, 노출 계산 결과)`가 그 패널의 데이터 값을 돌려준다.
 
 - 자리(`slot`)는 네 가지다: `mode`(모드 탭), `left`(왼쪽), `center-bottom`(가운데 아래), `right-tab`(오른쪽 탭). `center-bottom`은 지금 비어 있다.
-- 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `checks`, `props`, `history`, `inspect`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
+- 패널 데이터 JSON은 패널마다 최상위 키 하나(`id`)를 쓴다: `layers`, `states`, `checks`, `props`, `history`, `inspect`, `compare`. 새 패널은 새 키를 더한다. 기존 키의 이름과 값 모양은 바꾸지 않고 필드를 더하기만 한다.
 - 패널이 아닌 최상위 키도 같은 규칙이다(더하기만 하고 뜻을 바꾸지 않는다).
   - `screen`: 화면 정보(ID, 이름, 제목, 앱, 버전, 바로 아래 버전, `schema_version`, 원본 경로, `entry`, `next`, `counts`).
   - `default_state`: `kind: default` 상태 ID. 없으면 `null`.
   - `visibility`: 상태 ID → 요소 ID → 노출 계산 결과.
+- `compare` 패널(`mode` 자리, 제목 "비교")은 직전 버전과의 비교다. 값은 둘 중 하나다.
+  - `{"available": false, "reason": "<이유>"}`. 이유는 `첫 버전이다`, `직전 버전 v… 모델에 검증 오류가 있다`, `직전 버전 v… 모델이 없다`, 또는 `DiffRefused`의 이유다. 뷰어는 비교 탭을 비활성으로 그리고 `title`에 이유를 둔다.
+  - `{"available": true, "diff": <위 "비교" 절의 결과>, "before": {"version", "default_state", "states", "layers", "visibility"}}`. `before`는 직전 버전의 상태 ID 목록, `layers` 패널 값, `visibility`다. 직전 버전의 `compare`·`props`·`checks`·`history`는 넣지 않는다.
+- 비교 모드는 URL 해시 `#compare/<상태ID>`로 연다. 해시에 모드가 없으면 검사 모드다. 삭제된 요소는 레이어 목록의 옛 위치에 흐린 줄로 나온다.
 - `history.error`는 개정 이력을 읽지 못했을 때만 그 이유 문장이고, 아니면 `null`이다. 미확정 사항만 못 읽었으면 `null`이고 이력 행은 그대로 나온다. 개정 이력을 못 읽으면 `rows`는 빈 목록이다. 뷰어는 `error`가 있으면 안내 문구를 보이고 행도 함께 그린다.
 - `screen.counts.open`은 미확정 사항 수다. 미확정 사항 섹션을 읽지 못해 수를 모르면 `null`이고(0이 아니다), 뷰어는 "알 수 없음"으로 보인다.
 - `checks` 패널은 왼쪽 자리에서 `states` 다음에 온다. 데이터는 `{"items": [...], "summary": {"failed", "passed"}, "custom": {"count", "total", "max_percent"}}`이다. `items`의 항목은 `rule`, `level`, `kind`(`screen`·`element`·`state`), `target`, `passed`, `title`, `message`다. `message`는 실패일 때만 문장이고 통과면 `null`이다. 자세한 내용은 아래 "디자인 준비 검사"다.

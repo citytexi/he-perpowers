@@ -26,7 +26,8 @@ def renderer_sources():
     out += ["scripts/screen_spec/model/normal.py", "scripts/screen_spec/model/migrate.py", "scripts/screen_spec/lint/specdoc.py",
             "scripts/screen_spec/render_cmd.py", "scripts/screen_spec/lint/screens.py",
             "scripts/screen_spec/model/visibility.py", "scripts/screen_spec/model/readiness.py",
-            "scripts/screen_spec/levels.py"]
+            "scripts/screen_spec/levels.py", "scripts/screen_spec/model/diff.py", "scripts/screen_spec/model/compare.py",
+            "scripts/screen_spec/diff_cmd.py", "scripts/screen_spec/outfile.py", "scripts/screen_spec/compat.py"]
     return sorted(out)
 
 

@@ -27,12 +27,13 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .ss-placeholder, .ss-field, .ss-btn { display: inline-block; background: #e6e6e6; padding: 4px 8px; }
 .ss-btn.is-disabled, .ss-link-text.is-disabled { opacity: .5; }
 .ss-missing { color: #b33; font-style: italic; }
-.ss-frame { width: 360px; margin: 0; border: 1px solid #999; min-height: 640px; background: #fff; transform-origin: top left; }
-.ss-frame iframe { width: 100%; border: 1px dashed #999; }
-body.device-phone .ss-frame { width: 360px; }
-body.device-small .ss-frame { width: 320px; }
-body.device-tablet .ss-frame { width: 768px; }
-body.font-200 .ss-frame { font-size: 200%; }
+.ss-frames { display: flex; gap: 24px; align-items: flex-start; width: max-content; transform-origin: top left; }
+.ss-frame, .ss-before { width: 360px; margin: 0; border: 1px solid #999; min-height: 640px; background: #fff; transform-origin: top left; }
+.ss-frame iframe, .ss-before iframe { width: 100%; border: 1px dashed #999; }
+body.device-phone .ss-frame, body.device-phone .ss-before { width: 360px; }
+body.device-small .ss-frame, body.device-small .ss-before { width: 320px; }
+body.device-tablet .ss-frame, body.device-tablet .ss-before { width: 768px; }
+body.font-200 .ss-frame, body.font-200 .ss-before { font-size: 200%; }
 
 /* 숨은 요소 보기, ID 핀 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
@@ -45,7 +46,7 @@ body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: 
 body.dark { background: #111; color: #ddd; }
 body.dark .ss-top, body.dark .ss-left, body.dark .ss-right { border-color: #444; }
 body.dark .ss-center { background: #1b1b1b; }
-body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
+body.dark .ss-frame, body.dark .ss-before { filter: invert(1) hue-rotate(180deg); }
 body.dark button, body.dark select { background: #333; color: #ddd; border: 1px solid #555; }
 body.dark .ss-layer:hover, body.dark .ss-layer.is-hover { background: #333; }
 body.dark .ss-layer.is-selected { background: #234; }
@@ -100,3 +101,37 @@ body.ss-index { display: block; height: auto; padding: 16px; }
 .ss-check-row.is-fail { color: #8a4b00; }
 .ss-fold { border: 0; background: none; padding: 0 4px 0 0; cursor: pointer; font-size: 11px; color: inherit; }
 .ss-flow { display: block; width: 100%; height: auto; max-width: 100%; }
+
+/* 비교 모드: as-is(직전)·to-be(지금) 두 프레임, 변경 배지. 색은 목업 viewer-v6과 같다 */
+.ss-before[hidden], .ss-legend[hidden], .ss-wire-before[hidden], .ss-wire.is-missing[hidden] { display: none; }
+body.is-compare .ss-before::before, body.is-compare .ss-frame::before { display: block; padding: 2px 6px; border-bottom: 1px solid #ddd; background: #f7f7f7; color: #666; font-size: 11px; }
+body.is-compare .ss-before::before { content: "as-is · " attr(data-version); }
+body.is-compare .ss-frame::before { content: "to-be · " attr(data-version); }
+.ss-wire.is-missing, .ss-wire-before.is-missing { display: flex; align-items: center; justify-content: center; min-height: 600px; color: #888; font-style: italic; }
+.ss-legend { margin: 4px 0 0; font-size: 11px; color: #666; }
+.ss-dk { display: inline-block; min-width: 1em; padding: 0 4px; border-radius: 3px; color: #000; font-weight: 700; text-align: center; }
+.ss-dk.d-add, .ss-layer.d-add::after { background: #2fbf71; }
+.ss-dk.d-mod, .ss-layer.d-mod::after { background: #f5a623; }
+.ss-dk.d-mov, .ss-layer.d-mov::after { background: #b07cff; }
+.ss-dk.d-del, .ss-layer.d-del::after { background: #ff5c5c; }
+.ss-dk.d-warn, .ss-layer.d-warn::after { background: #ff8a3d; }
+.ss-layer.d-add::after, .ss-layer.d-mod::after, .ss-layer.d-mov::after, .ss-layer.d-del::after, .ss-layer.d-warn::after {
+  display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 3px; color: #000; font-size: 10px; font-weight: 700; }
+.ss-layer.d-add::after { content: "+"; }
+.ss-layer.d-mod::after { content: "~"; }
+.ss-layer.d-mov::after { content: "\2195"; }
+.ss-layer.d-mod.d-mov::after { content: "~ \2195"; }
+.ss-layer.d-del::after { content: "\2212"; }
+.ss-layer.d-warn::after { content: "!"; }
+body.is-compare .ss-layer > .ss-badge { display: none; }
+.ss-layer.is-removed { opacity: .6; text-decoration: line-through; }
+.ss-el.d-add { outline: 2px solid #2fbf71; outline-offset: 2px; }
+.ss-el.d-mod { outline: 2px solid #f5a623; outline-offset: 2px; }
+.ss-el.d-mov { outline: 2px solid #b07cff; outline-offset: 2px; }
+.ss-el.d-del { outline: 2px solid #ff5c5c; outline-offset: 2px; opacity: .6; }
+.ss-el.d-warn { outline: 2px solid #ff8a3d; outline-offset: 2px; }
+.ss-el.is-hover { outline-color: #f90; }
+.ss-el.is-selected { outline-color: #36c; }
+.ss-reason { border-left: 3px solid #2fbf71; padding-left: 4px; }
+.ss-reason.is-warn { border-left-color: #ff8a3d; }
+.ss-hist-row.is-unexplained { border-left-color: #ff8a3d; }

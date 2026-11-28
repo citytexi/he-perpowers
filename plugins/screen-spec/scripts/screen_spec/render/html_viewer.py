@@ -4,6 +4,7 @@
 패널 자리는 panels.PANELS를 자리별로 돌며 만든다. 마크업이 필요한 패널은 PANEL_BODIES에 이름으로 더하고,
 없는 패널은 빈 몸통(data-panel-body)만 둔다.
 """
+import dataclasses
 import json
 from typing import NamedTuple
 from urllib.parse import quote
@@ -54,9 +55,25 @@ def _version_label(version):
 
 
 def render_screen(inp):
+    return _page(inp, data.panel_data(inp), _version_label(inp.version), "screen-spec-renderer", "device-phone", "")
+
+
+def render_diff_page(new_inp, old_inp, result):
+    """비교 전용 페이지(설계 8절): 같은 CSS·JS·마크업에 처음부터 비교 모드, 모드 탭 없음.
+
+    old_inp는 --from 버전, new_inp는 --to 버전의 입력(둘이 바로 이웃이 아니어도 된다). result는 diff_cmd가 이미 낸 비교 결과다.
+    표식은 screen-spec-diff라서 render의 _stale이 이 파일을 지우지 않는다.
+    """
+    from_label = _version_label(old_inp.version)
+    inp = dataclasses.replace(new_inp, parent=old_inp, parent_failed=False, parent_version=from_label)
     d = data.panel_data(inp)
-    label = _version_label(inp.version)
-    title = f"{inp.screen_id} {inp.screen_name} {label}"
+    d["compare"] = {"available": True, "diff": result, "before": panels.compare_before(old_inp, from_label)}
+    return _page(inp, d, f"{from_label} → {_version_label(inp.version)}", "screen-spec-diff",
+                 "device-phone is-compare", ' data-mode="compare"', title_extra=f"비교 {from_label} → {_version_label(inp.version)}")
+
+
+def _page(inp, d, label, marker, body_class, body_attrs, title_extra=None):
+    title = f"{inp.screen_id} {inp.screen_name} {title_extra or label}"
     parts = [
         "<!DOCTYPE html>",
         '<html lang="ko">',
@@ -64,15 +81,15 @@ def render_screen(inp):
         '<meta charset="utf-8">',
         CSP_META,
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
+        f'<meta name="{marker}" content="{esc(RENDERER_VERSION)}">',
         f'<meta name="screen-spec-schema" content="{esc(inp.schema_version)}">',
         f'<meta name="screen-spec-source" content="{esc(inp.model_rel)}">',
         f"<title>{esc(title)}</title>",
         "<style>",
         _asset("viewer.css") + "</style>",
         "</head>",
-        '<body class="device-phone">',
-        _top(inp, label),
+        f'<body class="{body_class}"{body_attrs}>',
+        _top(inp, label, d, modes=marker == "screen-spec-renderer"),
         '<div class="ss-main">',
         _left(inp, d),
         _center(inp, d),
@@ -87,11 +104,10 @@ def render_screen(inp):
     return "\n".join(parts) + "\n"
 
 
-def _top(inp, label):
-    modes = [p for p in panels.PANELS if p.slot == "mode"]
-    tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}">{esc(p.title)}</button>'
-            for n, p in enumerate(modes)]
-    tabs.append('<button type="button" class="ss-mode" data-mode="compare" disabled>비교</button>')
+def _top(inp, label, d, modes=True):
+    modes = [p for p in panels.PANELS if p.slot == "mode"] if modes else []
+    tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}"'
+            f'{_disabled(d.get(p.id))}>{esc(p.title)}</button>' for n, p in enumerate(modes)]
     devices = "".join(f'<option value="{k}">{esc(v)}</option>' for k, v in DEVICES)
     return "\n".join([
         '<header class="ss-top">',
@@ -107,6 +123,13 @@ def _top(inp, label):
     ])
 
 
+def _disabled(value):
+    """패널 값이 available False면 그 이유를 title로 단 disabled 속성."""
+    if isinstance(value, dict) and value.get("available") is False:
+        return f' disabled title="{esc(value.get("reason") or "")}"'
+    return ""
+
+
 def _slot_panels(slot, d, inp):
     return [(p, PANEL_BODIES.get(p.id, _empty_body)(p, inp, d)) for p in panels.PANELS if p.slot == slot]
 
@@ -118,11 +141,18 @@ def _left(inp, d):
 
 
 def _center(inp, d):
+    cmp = _compare_value(d)
+    now = {st["id"] for st in inp.states}
+    gone = [st for st in (inp.parent.states if cmp and inp.parent is not None else []) if st["id"] not in now]   # 직전 버전에만 있는 상태
     tabs = "".join(f'<button type="button" class="ss-tab" data-state="{esc(st["id"])}">{esc(st["id"])}'
                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in inp.states)
+    tabs += "".join(f'<button type="button" class="ss-tab is-removed-state" data-state="{esc(st["id"])}" hidden>{esc(st["id"])}'
+                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in gone)
     wires = "\n".join(
-        f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
-        f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states)
+        [f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
+         f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states]
+        + [f'<section class="ss-wire is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>' for st in gone])
+    before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
     zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
             '<button type="button" data-zoom="in">+</button>'
             '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button>'
@@ -132,12 +162,97 @@ def _center(inp, d):
     return "\n".join([
         '<main class="ss-center">',
         f'<div class="ss-tabs" role="tablist">{tabs}</div>',
-        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frame">\n{wires}\n</div></div></div>',
+        *([LEGEND] if cmp else []),
+        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frames">\n{before}'
+        f'<div class="ss-frame" data-version="{esc(_version_label(inp.version))}">\n{wires}\n</div></div></div></div>',
         zoom,
         '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])
+
+
+MISSING_STATE = "이 버전에 없는 상태"
+# 비교 모드 범례. 글자는 설계 7절 배지와 같다(JS가 같은 글자를 레이어 배지로 쓴다).
+LEGEND = ('<p class="ss-legend" hidden><span class="ss-dk d-add">+</span> 추가 · <span class="ss-dk d-mod">~</span> 속성 · '
+          '<span class="ss-dk d-mov">↕</span> 위치 · <span class="ss-dk d-del">−</span> 삭제 · '
+          '<span class="ss-dk d-warn">!</span> 이유 없음</p>')
+
+
+def _compare_value(d):
+    """비교할 수 있으면 compare 패널 값, 아니면 None."""
+    value = d.get("compare")
+    return value if isinstance(value, dict) and value.get("available") is True else None
+
+
+def compare_center(inp, d):
+    """직전 버전 프레임(.ss-before). 직전 버전 상태마다 와이어프레임 한 장, 지금 버전에만 있는 상태는 '이 버전에 없는 상태'.
+
+    비교할 수 없으면 빈 문자열. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다.
+    """
+    cmp = _compare_value(d)
+    if cmp is None or inp.parent is None:
+        return ""
+    old, before = inp.parent, cmp["before"]
+    old_ids = [st["id"] for st in old.states]
+    rows = [f'<section class="ss-wire-before" data-state="{esc(sid)}" hidden>'
+            f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' for sid in old_ids]
+    rows += [f'<section class="ss-wire-before is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>'
+             for st in inp.states if st["id"] not in old_ids]
+    return "\n".join([f'<div class="ss-before" data-version="{esc(before["version"])}" hidden>', *rows, "</div>"])
+
+
+def _removed_after(d):
+    """{앞 줄 요소 ID(None이면 맨 위): [그 뒤에 끼울 삭제된 직전 버전 레이어]}. 비교할 수 없으면 빈 사전.
+
+    직전 버전 레이어를 깊이 우선 순서로 돌며, 삭제된 요소를 바로 앞에 있던 지금도 있는 레이어(또는 앞선 삭제 요소) 뒤에 둔다.
+    """
+    cmp = _compare_value(d)
+    if cmp is None:
+        return {}
+    gone = {e["id"] for e in cmp["diff"]["elements"] if e["change"] == "removed"}
+    now = {layer["id"] for layer in d["layers"]}
+    out, anchor = {}, None
+    for layer in cmp["before"]["layers"]:
+        if layer["id"] in gone:
+            out.setdefault(anchor, []).append(layer)
+            anchor = layer["id"]
+        elif layer["id"] in now:
+            anchor = layer["id"]
+    return out
+
+
+def _removed_row(layer):
+    name = layer["name"] if isinstance(layer.get("name"), str) and layer["name"] else layer["id"]
+    parent = f' data-parent="{esc(layer["parent"])}"' if layer.get("parent") else ""
+    return (f'<li class="ss-layer is-removed" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}" hidden>'
+            f'{esc(name)} <small>{esc(layer.get("type") or "")}</small></li>')
+
+
+def layer_rows(d):
+    """레이어 목록의 <li> 줄 전부: 화면 줄, 지금 버전 레이어, 그리고 비교할 수 있으면 삭제된 요소 줄을 옛 위치에(설계 7절).
+
+    삭제된 요소 줄은 hidden으로 넣고 비교 모드에서만 JS가 보인다. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다.
+    """
+    screen_fails, el_fails = _fail_counts(d)
+    after = _removed_after(d)
+    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
+
+    def removed(anchor):
+        for layer in after.get(anchor, []):
+            rows.append(_removed_row(layer))
+            removed(layer["id"])
+
+    removed(None)
+    for layer in d["layers"]:
+        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
+        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
+                if layer["has_children"] else "")
+        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
+        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
+                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
+        removed(layer["id"])
+    return "".join(rows)
 
 
 def _right(inp, d):
@@ -190,16 +305,7 @@ def _checks_body(panel, inp, d):
 
 
 def _layers_body(panel, inp, d):
-    screen_fails, el_fails = _fail_counts(d)
-    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
-    for layer in d["layers"]:
-        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
-        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
-                if layer["has_children"] else "")
-        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
-        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
-                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
-    return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}</ul>'
+    return f'<ul class="ss-layers" data-panel-body="layers">{layer_rows(d)}</ul>'
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6

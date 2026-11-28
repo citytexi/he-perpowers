@@ -27,6 +27,15 @@ REMOTE_IMG = '<img src="https://example.invalid/p.png">'
 SS_DATA = re.compile(r'<script type="application/json" id="ss-data">(.*?)</script>', re.S)
 
 
+EXTERNAL_PATTERNS = (r'(?i)\b(src|href)\s*=\s*["\']?\s*(https?:|//)', r'(?i)url\(\s*["\']?\s*(https?:|//)',
+                     r'(?i)@import', r'(?i)<link\b', r'fetch\(', r'XMLHttpRequest', r'localStorage')
+
+
+def external_refs(out):
+    """out에서 바깥 자원을 부르는 패턴 목록. 비어 있어야 한다."""
+    return [pat for pat in EXTERNAL_PATTERNS if re.search(pat, out)]
+
+
 def second_input(edits=None):
     return collect(with_v010(edits)).inputs[1]
 
@@ -98,7 +107,7 @@ class RenderScreenTest(unittest.TestCase):
             self.assertIn(f'data-slot="{slot}"', out)
         for p in (p for p in panels.PANELS if p.slot != "mode"):
             self.assertIn(f'data-panel="{p.id}"', out)
-        self.assertIn('data-mode="compare" disabled', out)
+        self.assertIn('data-mode="compare">비교', out)   # 직전 버전이 있어 켜져 있다
         self.assertEqual(out.count("<svg"), 1)
         self.assertIn('data-from="check-failed" data-to="loading"', out)
 
@@ -123,9 +132,7 @@ class RenderScreenTest(unittest.TestCase):
         self.assertEqual(self.out, render_screen(second_input()))
 
     def test_no_external_refs(self):
-        for pat in (r'(?i)\b(src|href)\s*=\s*["\']?\s*(https?:|//)', r'(?i)url\(\s*["\']?\s*(https?:|//)',
-                    r'(?i)@import', r'(?i)<link\b', r'fetch\(', r'XMLHttpRequest', r'localStorage'):
-            self.assertIsNone(re.search(pat, self.out), pat)
+        self.assertEqual(external_refs(self.out), [])
 
     def test_csp_blocks_custom_remote_loads(self):
         """custom html의 바깥 이미지는 CSP가 막는다. srcdoc iframe은 부모 문서의 정책을 물려받는다."""
@@ -145,7 +152,8 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn('<span class="ss-badge">⚠4</span>', line('data-el="retry-button"'))
         self.assertIn('<span class="ss-badge">⚠2</span>', line('data-el="logo"'))
         self.assertIn('<span class="ss-badge">⚠1</span>', line("is-screen"))
-        self.assertNotIn('class="ss-badge"', self.out)
+        # v0.1.0 레이어에는 경고 배지가 없다(비교용 직전 프레임의 '노출 미지정' 배지는 레이어 밖이다)
+        self.assertNotIn('class="ss-badge"', re.search(r'<ul class="ss-layers".*?</ul>', self.out, re.S).group(0))
 
     def test_checks_summary(self):
         out = render_screen(collect({}).inputs[0])
