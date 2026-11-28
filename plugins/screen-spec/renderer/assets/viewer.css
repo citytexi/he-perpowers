@@ -124,7 +124,6 @@ body.is-compare .ss-frame::before { content: "to-be · " attr(data-version); }
 .ss-layer.d-del::after { content: "\2212"; }
 .ss-layer.d-warn::after { content: "!"; }
 body.is-compare .ss-layer > .ss-badge { display: none; }
-.ss-layer.is-removed-head { margin-top: 6px; border-top: 1px solid #ddd; color: #888; font-size: 11px; cursor: default; }
 .ss-layer.is-removed { opacity: .6; text-decoration: line-through; }
 .ss-el.d-add { outline: 2px solid #2fbf71; outline-offset: 2px; }
 .ss-el.d-mod { outline: 2px solid #f5a623; outline-offset: 2px; }

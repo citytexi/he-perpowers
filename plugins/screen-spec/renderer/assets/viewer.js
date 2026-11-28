@@ -21,8 +21,9 @@
   var scaler = document.querySelector(".ss-scaler");
   var stage = document.querySelector(".ss-stage");
   var center = document.querySelector(".ss-center");
-  var layerRows = document.querySelectorAll(".ss-layer:not(.is-removed):not(.is-removed-head)");
-  var removedRows = document.querySelectorAll(".ss-layer.is-removed, .ss-layer.is-removed-head");
+  var allLayerRows = document.querySelectorAll(".ss-layer");
+  var layerRows = document.querySelectorAll(".ss-layer:not(.is-removed)");   // 지금 버전 줄(키보드 이동 대상)
+  var removedRows = document.querySelectorAll(".ss-layer.is-removed");       // 삭제된 요소 줄. 옛 위치에 있고 비교 모드에서만 보인다
   var propsBody = document.querySelector('[data-panel-body="props"]');
   var historyBody = document.querySelector('[data-panel-body="history"]');
   var labels = {};
@@ -122,7 +123,7 @@
     each(document.querySelectorAll(".ss-mode[data-mode]"), function (b) { b.classList.toggle("is-active", b.getAttribute("data-mode") === mode); });
     if (beforeBox) { beforeBox.hidden = !on; }
     if (legend) { legend.hidden = !on; }
-    each(removedRows, function (row) { row.hidden = !on; });
+    applyFold();
     each(document.querySelectorAll(".ss-tab.is-removed-state"), function (t) { t.hidden = !on; });
     each(document.querySelectorAll(".ss-el, .ss-layer"), function (n) {
       DIFF_CLASSES.forEach(function (c) { n.classList.remove(c); });
@@ -146,7 +147,7 @@
   var collapsed = {};
   function parentOf(id) {
     var p = null;
-    each(layerRows, function (row) { if (row.getAttribute("data-el") === id) { p = row.getAttribute("data-parent"); } });
+    each(allLayerRows, function (row) { if (row.getAttribute("data-el") === id) { p = row.getAttribute("data-parent"); } });
     return p;
   }
   function rowCollapsed(row) {
@@ -155,8 +156,8 @@
     return false;
   }
   function applyFold() {
-    each(layerRows, function (row) {
-      row.hidden = rowCollapsed(row);
+    each(allLayerRows, function (row) {
+      row.hidden = (row.classList.contains("is-removed") && mode !== "compare") || rowCollapsed(row);
       var btn = row.querySelector(".ss-fold");
       if (btn) {
         var open = !collapsed[row.getAttribute("data-el")];

@@ -134,21 +134,38 @@ class CompareTest(SnapshotCase):
         self.assertSnapshot("compare/before-frame.html", block + "\n")
 
     def test_removed_layers_snapshot(self):
+        """삭제된 요소 줄은 옛 위치(직전 버전에서 바로 앞이던 feedback-area 뒤)에 옛 부모·깊이로 들어간다."""
         inputs = collect(removed_status()).inputs
         self.assertEqual([("v%d.%d.%d" % i.version) for i in inputs], ["v0.0.1", "v0.1.0", "v0.1.1"])
         third = inputs[2]
         d = data.panel_data(third)
         self.assertTrue(d["compare"]["available"])
-        rows = html_viewer.removed_layers(d)
-        self.assertTrue(rows.startswith('<li class="ss-layer is-removed-head" hidden>삭제됨</li>'))
-        self.assertIn('<li class="ss-layer is-removed" data-el="status-message" hidden>', rows)
-        html = html_of(third)
-        self.assertIn(rows + "</ul>", html)
+        rows = html_viewer.layer_rows(d)
+        removed = '<li class="ss-layer is-removed" data-el="status-message" data-parent="feedback-area" data-depth="2" hidden>'
+        self.assertIn(removed, rows)
+        order = re.findall(r'<li class="ss-layer[^"]*" data-el="([^"]+)"', rows)
+        self.assertEqual(order, ["brand-area", "logo", "feedback-area", "status-message", "retry-button"])
+        self.assertIn(f'<ul class="ss-layers" data-panel-body="layers">{rows}</ul>', html_of(third))
         self.assertSnapshot("compare/layers-removed.html", rows + "\n")
+
+    def test_removed_rows_follow_old_order(self):
+        """맨 앞에서 지운 요소는 맨 위에, 부모도 지운 요소는 그 부모 뒤에 온다. 지금 레이어 순서는 그대로다."""
+        def layer(eid, parent, depth):
+            return {"id": eid, "parent": parent, "depth": depth, "name": None, "type": "text", "has_children": False}
+        before = [layer("a", None, 0), layer("a1", "a", 1), layer("b", None, 0), layer("c", None, 0), layer("c1", "c", 1)]
+        now = [layer("b", None, 0), layer("x", None, 0)]
+        gone = ["a", "a1", "c", "c1"]
+        d = {"layers": now, "checks": {"items": []},
+             "compare": {"available": True, "before": {"layers": before},
+                         "diff": {"elements": [{"id": i, "change": "removed"} for i in gone]}}}
+        rows = html_viewer.layer_rows(d)
+        self.assertEqual(re.findall(r'data-el="([^"]+)"', rows), ["a", "a1", "b", "c", "c1", "x"])
+        self.assertIn('data-el="a1" data-parent="a" data-depth="2" hidden', rows)
+        self.assertIn('data-el="c" data-depth="1" hidden', rows)
 
     def test_no_removed_rows_without_removals(self):
         second = collect(with_v010()).inputs[1]
-        self.assertEqual(html_viewer.removed_layers(data.panel_data(second)), "")
+        self.assertNotIn("is-removed", html_viewer.layer_rows(data.panel_data(second)))
         self.assertNotIn("is-removed", markup_of(html_of(second)))
 
     def test_first_version_has_no_before(self):

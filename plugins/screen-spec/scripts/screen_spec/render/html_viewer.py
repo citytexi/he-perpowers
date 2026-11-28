@@ -185,20 +185,56 @@ def compare_center(inp, d):
     return "\n".join([f'<div class="ss-before" data-version="{esc(before["version"])}" hidden>', *rows, "</div>"])
 
 
-def removed_layers(d):
-    """레이어 목록 끝에 붙일 삭제된 요소 줄. 비교할 수 없거나 삭제가 없으면 빈 문자열. 비교 모드에서만 JS가 보인다."""
+def _removed_after(d):
+    """{앞 줄 요소 ID(None이면 맨 위): [그 뒤에 끼울 삭제된 직전 버전 레이어]}. 비교할 수 없으면 빈 사전.
+
+    직전 버전 레이어를 깊이 우선 순서로 돌며, 삭제된 요소를 바로 앞에 있던 지금도 있는 레이어(또는 앞선 삭제 요소) 뒤에 둔다.
+    """
     cmp = _compare_value(d)
     if cmp is None:
-        return ""
-    gone = [e["id"] for e in cmp["diff"]["elements"] if e["change"] == "removed"]
-    if not gone:
-        return ""
-    info = {layer["id"]: layer for layer in cmp["before"]["layers"]}
-    rows = ['<li class="ss-layer is-removed-head" hidden>삭제됨</li>']
-    for eid in gone:
-        layer = info.get(eid, {})
-        name = layer.get("name") if isinstance(layer.get("name"), str) and layer.get("name") else eid
-        rows.append(f'<li class="ss-layer is-removed" data-el="{esc(eid)}" hidden>{esc(name)} <small>{esc(layer.get("type") or "")}</small></li>')
+        return {}
+    gone = {e["id"] for e in cmp["diff"]["elements"] if e["change"] == "removed"}
+    now = {layer["id"] for layer in d["layers"]}
+    out, anchor = {}, None
+    for layer in cmp["before"]["layers"]:
+        if layer["id"] in gone:
+            out.setdefault(anchor, []).append(layer)
+            anchor = layer["id"]
+        elif layer["id"] in now:
+            anchor = layer["id"]
+    return out
+
+
+def _removed_row(layer):
+    name = layer["name"] if isinstance(layer.get("name"), str) and layer["name"] else layer["id"]
+    parent = f' data-parent="{esc(layer["parent"])}"' if layer.get("parent") else ""
+    return (f'<li class="ss-layer is-removed" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}" hidden>'
+            f'{esc(name)} <small>{esc(layer.get("type") or "")}</small></li>')
+
+
+def layer_rows(d):
+    """레이어 목록의 <li> 줄 전부: 화면 줄, 지금 버전 레이어, 그리고 비교할 수 있으면 삭제된 요소 줄을 옛 위치에(설계 7절).
+
+    삭제된 요소 줄은 hidden으로 넣고 비교 모드에서만 JS가 보인다. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다.
+    """
+    screen_fails, el_fails = _fail_counts(d)
+    after = _removed_after(d)
+    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
+
+    def removed(anchor):
+        for layer in after.get(anchor, []):
+            rows.append(_removed_row(layer))
+            removed(layer["id"])
+
+    removed(None)
+    for layer in d["layers"]:
+        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
+        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
+                if layer["has_children"] else "")
+        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
+        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
+                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
+        removed(layer["id"])
     return "".join(rows)
 
 
@@ -252,16 +288,7 @@ def _checks_body(panel, inp, d):
 
 
 def _layers_body(panel, inp, d):
-    screen_fails, el_fails = _fail_counts(d)
-    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
-    for layer in d["layers"]:
-        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
-        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
-                if layer["has_children"] else "")
-        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
-        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
-                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
-    return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}{removed_layers(d)}</ul>'
+    return f'<ul class="ss-layers" data-panel-body="layers">{layer_rows(d)}</ul>'
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6
