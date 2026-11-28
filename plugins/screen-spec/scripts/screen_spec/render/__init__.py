@@ -2,7 +2,7 @@
 from typing import Callable, NamedTuple
 
 # 출력 바이트를 바꾸는 변경은 이 값을 올리고 tests/screen-spec/renderer-versions.txt에 줄을 더한다.
-RENDERER_VERSION = "0.2.1"
+RENDERER_VERSION = "0.3.0"
 DEFAULT_FORMAT = "html-viewer"
 
 

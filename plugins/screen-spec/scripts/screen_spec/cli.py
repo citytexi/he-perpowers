@@ -7,6 +7,7 @@
   screen-spec check [--root .]
   screen-spec lint [--root .] [--base <ref>] [--notes]
   screen-spec render [--root .] [--screen <화면ID>]... [--check] [--format html-viewer]
+  screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root .] [--check]
   screen-spec version
 """
 import argparse
@@ -14,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, init_cmd, lint, render, render_cmd, sync_cmd
+from . import compat, diff_cmd, init_cmd, lint, render, render_cmd, sync_cmd
 from .gitenv import git_env
 
 
@@ -68,6 +69,13 @@ def main(argv=None):
     p_render.add_argument("--screen", action="append", help="이 화면 ID만 그린다. 여러 번 줄 수 있다. 목록과 삭제는 건너뛴다")
     p_render.add_argument("--check", action="store_true", help="쓰지 않고 달라질 파일이 있으면 종료 코드 1")
     p_render.add_argument("--format", choices=sorted(render.BACKENDS), default=render.DEFAULT_FORMAT)
+
+    p_diff = sub.add_parser("diff", help="한 화면의 두 버전을 비교해 build/screens/ 에 비교 산출물을 쓴다")
+    p_diff.add_argument("screen_id")
+    p_diff.add_argument("--root")
+    p_diff.add_argument("--from", dest="v_from", required=True, metavar="vX.Y.Z")
+    p_diff.add_argument("--to", dest="v_to", required=True, metavar="vX.Y.Z")
+    p_diff.add_argument("--check", action="store_true", help="쓰지 않고 달라질 파일이 있으면 종료 코드 1")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -136,6 +144,16 @@ def main(argv=None):
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
         lines, code = render_cmd.run(root, args.screen, args.check, args.format)
+        for line in lines:
+            print(line)
+        return code
+
+    if args.command == "diff":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        lines, code = diff_cmd.run(root, args.screen_id, args.v_from, args.v_to, args.check)
         for line in lines:
             print(line)
         return code
