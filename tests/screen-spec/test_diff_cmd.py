@@ -91,6 +91,30 @@ class DiffCmdCase(unittest.TestCase):
         self.assertTrue(any(l.startswith("경고\t" + DOC2 + "\t") for l in out), out)
         self.assertTrue((root / J).exists())
 
+    def test_unreadable_open_items_no_warning(self):
+        doc = (self.root / DOC2).read_text(encoding="utf-8")
+        self.assertEqual(doc.count("## 미확정 사항"), 1)
+        root, _ = make_repo(Path(self.tmp) / "o", with_v010({DOC2: doc.replace("## 미확정 사항", "## 미정")}))
+        code, out = self.diff(*ARGS, root=root)
+        self.assertEqual(code, 0, out)
+        self.assertFalse(any(l.startswith("경고\t") for l in out), out)
+        self.assertTrue((root / J).exists())
+
+    def test_non_error_model_issue_still_writes(self):
+        from screen_spec.lint import ss_model
+        from screen_spec.lint.core import Issue
+        real = ss_model.check
+        rel = MODEL_DIR + "A-001-스플래시-기획-v0.1.0.screen.yaml"
+        fake = lambda ctx: [*real(ctx), Issue("SS-09", "경고", rel, "비오류 시험")]
+        ss_model.check = fake
+        try:
+            lines, code = diff_cmd.run(self.root, "A-001", "v0.0.1", "v0.1.0", False)
+        finally:
+            ss_model.check = real
+        self.assertEqual(code, 0, lines)
+        self.assertTrue(any(l.startswith("SS-09\t경고\t") for l in lines), lines)
+        self.assertTrue((self.root / J).exists())
+
     def test_render_keeps_diff_outputs(self):
         self.diff(*ARGS)
         code, out, _ = run_cli(self.root, "render")

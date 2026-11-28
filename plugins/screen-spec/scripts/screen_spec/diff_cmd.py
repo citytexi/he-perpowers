@@ -65,23 +65,25 @@ def run(root, screen_id, v_from, v_to, check):
     issues = [i for i in [*ss_model.check(ctx), *ss_refs.check(ctx)] if i.rule in source.MODEL_RULES and i.path in rels]
     lines = [format_issue(i) for i in sorted(issues, key=lambda i: (rels.index(i.path), i.rule, i.message))]
     models = []
+    failed = any(i.level == levels.ERROR for i in issues)   # 경고·참고 수준 이슈는 줄만 내고 비교는 계속한다
     for rel in rels:
         model, err = ss_model.load_model(ctx, rel)
         if model is None or err is not None:
             lines.append(outfile.line(levels.ERROR, rel, err or "화면 모델을 읽을 수 없다"))
+            failed = True
         models.append(model)
-    if lines or any(i.level == levels.ERROR for i in issues):
+    if failed:
         return lines, 1
 
     doc_rel = sf.versions[keys[1]].get("md")
     if doc_rel is None:
         doc_path = rels[1][:-len(source.MODEL_SUFFIX)] + ".md" if rels[1].endswith(source.MODEL_SUFFIX) else rels[1]
-        info, reason = source.DocInfo(history_error=source.MISSING_DOC), source.MISSING_DOC
+        info = source.DocInfo(history_error=source.MISSING_DOC)
     else:
         doc_path = doc_rel
-        info, reason = source._doc_info(ctx, doc_rel)
-    if info.history is None or reason is not None:
-        lines.append(outfile.line(levels.WARNING, _nfc(doc_path), reason or info.history_error or "개정 이력을 읽을 수 없다"))
+        info, _reason = source._doc_info(ctx, doc_rel)
+    if info.history is None:   # 미확정 사항만 못 읽은 경우는 비교에 쓰지 않으므로 알리지 않는다
+        lines.append(outfile.line(levels.WARNING, _nfc(doc_path), info.history_error or "개정 이력을 읽을 수 없다"))
     try:
         result = diff.compare(models[0], models[1], info.history, from_version=v_from, to_version=v_to,
                               screen_id=_nfc(screen_id))
