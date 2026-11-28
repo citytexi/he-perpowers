@@ -102,6 +102,27 @@ screen-spec render [--root <경로>] [--screen <화면ID>]... [--check] [--forma
 - 이미지 요소는 종류와 에셋 이름을 적은 자리표시 상자로 그린다. 에셋 파일은 넣지 않는다.
 - 화면 페이지의 `<head>`에는 meta 세 개가 이 순서로 있다: `screen-spec-renderer`(렌더러 버전), `screen-spec-schema`(원본 화면 모델의 `schema_version`), `screen-spec-source`(모델 경로 `raw/…`, NFC). 목록 페이지에는 `screen-spec-renderer`만 있다([storage-rules.md](storage-rules.md) §5).
 
+## 버전 비교 (diff)
+
+```bash
+screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root <경로>] [--check]
+```
+
+한 화면의 임의의 두 버전을 비교해 `build/screens/`에 쓴다. `render`는 뷰어의 "비교" 모드에 직전 버전과의 비교를 넣는다. 그 밖의 쌍은 이 명령으로 만든다. 데이터 모양과 판정 규칙은 [screen-model.md](screen-model.md)의 "비교"다.
+
+- 출력(화면 폴더는 `render`와 같다):
+  - `build/screens/<앱>/<화면 폴더>/<화면ID>-비교-vA-vB.diff.json`
+  - `build/screens/<앱>/<화면 폴더>/<화면ID>-비교-vA-vB.diff.html`: 비교 전용 페이지다. 비교 모드로 열리고 모드 탭이 없다. 뷰어와 같은 자산을 쓰고 외부 리소스가 없다.
+- HTML `<head>`의 표식은 `<meta name="screen-spec-diff" content="<렌더러 버전>">`이다. `screen-spec-renderer`가 아니다. JSON의 표식은 `format: "screen-spec-diff"`다.
+- 출력 줄은 `render`와 같은 형식이다(한 줄에 하나, 탭 구분, 첫 칸이 종류).
+  - 파일마다 `생성`, `갱신`, `유지`, `갱신 필요`, `오류` 한 줄.
+  - 이유 없는 변경이 있으면 `참고	<json 경로>	이유 없는 변경 n건`.
+  - to 버전 기획 문서의 개정 이력을 읽을 수 없으면 `경고	<문서 경로>	<이유>`. 미확정 사항만 못 읽은 경우는 알리지 않는다.
+  - 모델 검증 이슈는 lint와 같은 줄로 나온다. 수준이 `오류`가 아닌 이슈는 줄만 내고 비교는 계속한다.
+- 종료 코드: `오류` 줄이 있거나, `--check`에서 `갱신 필요`가 있으면 1이다. `참고`와 `경고`는 영향이 없다. 화면 ID나 버전이 없거나 `--from`이 `--to`보다 작지 않거나 모델에 `오류` 이슈가 있으면 `오류`다. 알 수 없는 `schema_version`이면 `비교할 수 없다: <이유>` 오류다.
+- `--check`: 쓰지 않고 달라질 파일마다 `갱신 필요` 줄을 낸다.
+- 이 명령은 파일을 지우지 않는다. 비교하던 버전이 사라진 산출물은 사람이 지운다. `render`도 `.diff.html`, `.diff.json`은 지우지 않고, `index.html` 목록에도 넣지 않는다.
+
 ## 검사
 
 ```bash
