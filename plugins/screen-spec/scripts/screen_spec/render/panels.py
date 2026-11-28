@@ -6,7 +6,8 @@ import re
 from typing import Callable, NamedTuple
 
 from ..lint import ss_model
-from ..model import readiness
+from ..model import diff, readiness
+from . import visibility
 
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
 ELEMENT_FIELDS = ("name", "type", "legacy_type", "parent", "visible_in", "a11y", "props", "layout", "scroll", "description")
@@ -104,8 +105,31 @@ def _history(inp, vis):
     return {"rows": _rows(inp), "error": inp.doc.history_error}
 
 
+def _compare(inp, vis):
+    """직전 버전과의 비교. 비교할 수 없으면 available False와 이유(설계 7절)."""
+    old = inp.parent
+    if old is None:
+        if inp.parent_failed:
+            return {"available": False, "reason": "직전 버전 %s 모델에 검증 오류가 있다" % inp.parent_version}
+        if inp.parent_version is not None:
+            return {"available": False, "reason": "직전 버전 %s 모델이 없다" % inp.parent_version}
+        return {"available": False, "reason": "첫 버전이다"}
+    label = "v%d.%d.%d" % inp.version
+    try:
+        result = diff.compare(old.model, inp.model, inp.doc.history, from_version=inp.parent_version,
+                              to_version=label, screen_id=inp.screen_id)
+    except diff.DiffRefused as exc:
+        return {"available": False, "reason": exc.reason}
+    before_vis = visibility.compute(old.norm, [st["id"] for st in old.states])
+    return {"available": True, "diff": result,
+            "before": {"version": inp.parent_version,
+                       "default_state": next((st["id"] for st in old.states if st.get("kind") == "default"), None),
+                       "states": _states(old, before_vis), "layers": _layers(old, before_vis), "visibility": before_vis}}
+
+
 PANELS = [
     Panel("inspect", "mode", "검사", _inspect),
+    Panel("compare", "mode", "비교", _compare),
     Panel("layers", "left", "레이어", _layers),
     Panel("states", "left", "상태 전이", _states),
     Panel("checks", "left", "검사", _checks),

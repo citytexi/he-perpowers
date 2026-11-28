@@ -43,6 +43,9 @@ class ScreenInput:
     norm: Normalized
     states: list                      # 모델 순서의 상태 dict
     doc: DocInfo = field(default_factory=DocInfo)
+    model: dict | None = None         # 읽은 그대로의 모델(비교가 원본 schema_version을 본다)
+    parent: "ScreenInput | None" = None   # 같은 폴더 바로 아래 버전의 입력. 없거나 그릴 수 없으면 None
+    parent_failed: bool = False       # 바로 아래 버전이 검증 오류로 그려지지 않았다
     parent_version: str | None = None   # 같은 폴더에서 바로 아래 버전의 라벨("v0.0.1")
     custom_max_percent: int = readiness.DEFAULT_MAX_PERCENT   # 설정 lint.custom_element_max_percent
 
@@ -70,6 +73,7 @@ def collect(ctx, screen_ids):
     for sf in folders:
         if screen_ids is not None and sf.screen_id not in screen_ids:
             continue
+        built, failed = {}, set()   # 이 폴더의 버전별 입력과 그릴 수 없었던 버전
         for v in sf.sorted_versions():
             rel = sf.versions[v].get("model")
             if rel is None:
@@ -80,7 +84,15 @@ def collect(ctx, screen_ids):
                 # NFC 경로까지 같을 때만 건너뛴다. 다른 경로에 하드링크로 둔 파일은 그 경로의 모델로 따로 검사한다
                 continue
             seen.add(ident)
-            _one(ctx, sf, v, rel, by_path.get(rel, []), out, percent)
+            inp = _one(ctx, sf, v, rel, by_path.get(rel, []), out, percent)
+            if inp is None:
+                failed.add(v)
+            else:
+                built[v] = inp
+        for v, inp in built.items():
+            below = sf.parent(v)
+            inp.parent = built.get(below)
+            inp.parent_failed = below in failed
     out.issues.sort(key=sort_key)
     return out
 
@@ -99,7 +111,7 @@ def _one(ctx, sf, v, rel, issues, out, percent):
     model, err = ss_model.load_model(ctx, rel)
     if model is None or err is not None or any(i.level == levels.ERROR for i in issues):
         out.failed.append(rel)
-        return
+        return None
     norm = normalize(model)
     doc_rel = sf.versions[v].get("md")
     doc = DocInfo()
@@ -113,10 +125,12 @@ def _one(ctx, sf, v, rel, issues, out, percent):
     if reason is not None:
         out.warnings.append((doc_path, DOC_WARNING + reason))
         doc.error = reason
-    out.inputs.append(ScreenInput(
+    inp = ScreenInput(
         app=sf.app, screen_id=sf.screen_id, screen_name=sf.screen_name, title=model["screen"]["title"], version=v, model_rel=ctx.nfc(rel),
         doc_rel=doc_rel, schema_version=model["schema_version"], norm=norm,
-        states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v)), custom_max_percent=percent))
+        states=list(norm.states.values()), doc=doc, parent_version=_label(sf.parent(v)), custom_max_percent=percent, model=model)
+    out.inputs.append(inp)
+    return inp
 
 
 def _label(v):

@@ -72,7 +72,7 @@ def render_screen(inp):
         _asset("viewer.css") + "</style>",
         "</head>",
         '<body class="device-phone">',
-        _top(inp, label),
+        _top(inp, label, d),
         '<div class="ss-main">',
         _left(inp, d),
         _center(inp, d),
@@ -87,11 +87,10 @@ def render_screen(inp):
     return "\n".join(parts) + "\n"
 
 
-def _top(inp, label):
+def _top(inp, label, d):
     modes = [p for p in panels.PANELS if p.slot == "mode"]
-    tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}">{esc(p.title)}</button>'
-            for n, p in enumerate(modes)]
-    tabs.append('<button type="button" class="ss-mode" data-mode="compare" disabled>비교</button>')
+    tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}"'
+            f'{_disabled(d.get(p.id))}>{esc(p.title)}</button>' for n, p in enumerate(modes)]
     devices = "".join(f'<option value="{k}">{esc(v)}</option>' for k, v in DEVICES)
     return "\n".join([
         '<header class="ss-top">',
@@ -105,6 +104,13 @@ def _top(inp, label):
         f'<span class="ss-versions">renderer {esc(RENDERER_VERSION)} · schema {esc(inp.schema_version)}</span>',
         "</header>",
     ])
+
+
+def _disabled(value):
+    """패널 값이 available False면 그 이유를 title로 단 disabled 속성."""
+    if isinstance(value, dict) and value.get("available") is False:
+        return f' disabled title="{esc(value.get("reason") or "")}"'
+    return ""
 
 
 def _slot_panels(slot, d, inp):
