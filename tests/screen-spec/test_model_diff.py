@@ -60,6 +60,7 @@ class StructureTest(unittest.TestCase):
         new = m([el("g1", "container"), el("g2", "container", [el("x")])])
         e = only_change(old, new)
         self.assertEqual((e["id"], e["parent"], e["order"], e["props"]), ("x", {"from": "g1", "to": "g2"}, None, []))
+        self.assertEqual(cmp(old, new)["summary"]["moved"], 1)
 
     def test_insert_does_not_move_siblings(self):
         r = cmp(m([el("a"), el("b"), el("c")]), m([el("a"), el("n"), el("b"), el("c")]))
@@ -69,6 +70,7 @@ class StructureTest(unittest.TestCase):
         r = cmp(m([el("a"), el("b"), el("c")]), m([el("b"), el("a"), el("c")]))
         self.assertEqual([(e["id"], e["order"]) for e in r["elements"]],
                          [("a", {"parent": None, "from_index": 0, "to_index": 1})])
+        self.assertEqual(r["summary"], {"added": 0, "removed": 0, "changed": 1, "moved": 1, "unexplained": 0})
 
     def test_id_rename_is_remove_plus_add(self):
         r = cmp(m([el("logo")]), m([el("brand-logo")]))
@@ -84,6 +86,7 @@ class StructureTest(unittest.TestCase):
         self.assertEqual([(s["id"], s["change"], s["fields"]) for s in r["states"]],
                          [("default", "changed", ["description"]), ("loading", "removed", [])])
         self.assertEqual([f["id"] for f in r["flow"]], ["next"])
+        self.assertEqual(r["summary"], {"added": 0, "removed": 1, "changed": 2, "moved": 0, "unexplained": 0})
 
     def test_schema_01_migrated(self):
         old = {"schema_version": "0.1", "elements": [{"id": "a", "type": "lottie"}], "states": [], "entry": [], "next": []}

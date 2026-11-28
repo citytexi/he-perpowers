@@ -118,12 +118,13 @@ def compare(old_model, new_model, history_rows, *, from_version, to_version, scr
     except ValueError as exc:
         raise DiffRefused(str(exc)) from exc
     elements, states, flow = _elements(o, n), _states(o, n), _flow(o, n)
+    entries = elements + states + flow
     summary = {
-        "added": sum(e["change"] == "added" for e in elements),
-        "removed": sum(e["change"] == "removed" for e in elements),
-        "changed": sum(e["change"] == "changed" for e in elements) + len(states),
+        "added": sum(e["change"] == "added" for e in elements + states),
+        "removed": sum(e["change"] == "removed" for e in elements + states),
+        "changed": sum(e["change"] == "changed" for e in entries),
         "moved": sum(bool(e["parent"] or e["order"]) for e in elements),
-        "unexplained": 0,
+        "unexplained": sum(e["unexplained"] is True for e in entries),
     }
     return {
         "format": FORMAT,
