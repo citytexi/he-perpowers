@@ -35,6 +35,7 @@
   var mode = "inspect"; // inspect | compare. 해시 #compare/<상태>면 비교
   var COMPARE_PREFIX = "compare/";
   var cmp = data.compare && data.compare.available === true ? data.compare : null;
+  var cmpOnly = body.getAttribute("data-mode") === "compare";   // 비교 전용 페이지(.diff.html): 해시 없이도 비교 모드, 검사 모드 없음
   var diffById = {};
   if (cmp) { (cmp.diff.elements || []).forEach(function (e) { diffById[e.id] = e; }); }
   var DIFF_CLASSES = ["d-add", "d-mod", "d-mov", "d-del", "d-warn"];
@@ -66,6 +67,7 @@
       raw = raw.slice(COMPARE_PREFIX.length);
       if (cmp) { m = "compare"; }
     }
+    if (cmpOnly && cmp) { m = "compare"; }
     var pool = m === "compare" ? compareStates : states;
     return { mode: m, state: pool.indexOf(raw) >= 0 ? raw : (data.default_state || states[0] || null) };
   }

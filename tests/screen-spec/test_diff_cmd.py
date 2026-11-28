@@ -13,11 +13,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
-from lintcase import CLI, DOC2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
+from lintcase import CLI, DOC2, MODEL_DIR, bump, fixture02, make_repo, with_v010  # noqa: E402
 from screen_spec import diff_cmd  # noqa: E402
+import test_render_html  # noqa: E402
 
 APP = "build/screens/sample/A-001_스플래시/"
 J = APP + "A-001-비교-v0.0.1-v0.1.0.diff.json"
+H = APP + "A-001-비교-v0.0.1-v0.1.0.diff.html"
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 ARGS = ("A-001", "--from", "v0.0.1", "--to", "v0.1.0")
 
@@ -151,6 +153,48 @@ class DiffCmdCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(any(l.startswith(("SS-09\t", "SS-10\t")) for l in out), out)
         self.assertFalse((root / "build").exists())
+
+    def test_writes_html_with_diff_marker(self):
+        code, out = self.diff(*ARGS)
+        self.assertEqual(code, 0, out)
+        self.assertIn(["생성", H], [l.split("\t")[:2] for l in out])
+        text = (self.root / H).read_text("utf-8")
+        self.assertIn('<meta name="screen-spec-diff" content="', text)
+        self.assertNotIn('name="screen-spec-renderer"', text)
+        self.assertIn('class="ss-before"', text)
+        self.assertIn('<body class="device-phone is-compare" data-mode="compare">', text)
+        self.assertNotIn('data-mode="inspect"', text)
+        self.assertNotIn('class="ss-mode ', text)
+        self.assertEqual(test_render_html.external_refs(text), [])
+
+    def test_render_never_deletes_diff_html(self):
+        self.diff(*ARGS)
+        before = (self.root / H).read_bytes()
+        for _ in range(2):
+            code, out, _ = run_cli(self.root, "render")
+            self.assertEqual(code, 0, out)
+            self.assertFalse(any(l.startswith("삭제\t") for l in out), out)
+        self.assertEqual((self.root / H).read_bytes(), before)
+
+    def test_non_adjacent_pair(self):
+        edits = bump("v0.1.1", "| v0.1.1 | 2026-11-28 | 로고를 다시 손봄 | `~logo` |", date="2026-11-28",
+                     base=with_v010())
+        root, _ = make_repo(Path(self.tmp) / "n", edits)
+        code, out = self.diff("A-001", "--from", "v0.0.1", "--to", "v0.1.1", root=root)
+        self.assertEqual(code, 0, out)
+        stem = APP + "A-001-비교-v0.0.1-v0.1.1"
+        self.assertIn(["생성", stem + ".diff.html"], [l.split("\t")[:2] for l in out])
+        text = (root / (stem + ".diff.html")).read_text("utf-8")
+        self.assertIn('data-version="v0.0.1"', text)
+        elements = json.loads((root / (stem + ".diff.json")).read_text("utf-8"))["elements"]
+        versions = {r["version"] for e in elements for r in e["reasons"]}
+        self.assertTrue({"v0.1.0", "v0.1.1"} <= versions, versions)
+
+    def test_html_deterministic(self):
+        self.diff(*ARGS)
+        code, out = self.diff(*ARGS)
+        self.assertEqual(code, 0)
+        self.assertTrue(any(l.startswith("유지\t" + H) for l in out), out)
 
 
 if __name__ == "__main__":

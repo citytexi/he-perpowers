@@ -120,11 +120,15 @@ def _compare(inp, vis):
                               to_version=label, screen_id=inp.screen_id)
     except diff.DiffRefused as exc:
         return {"available": False, "reason": exc.reason}
+    return {"available": True, "diff": result, "before": compare_before(old, inp.parent_version)}
+
+
+def compare_before(old, version):
+    """비교 패널의 `before`: 옛 버전 입력의 상태·레이어·가시성. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다."""
     before_vis = visibility.compute(old.norm, [st["id"] for st in old.states])
-    return {"available": True, "diff": result,
-            "before": {"version": inp.parent_version,
-                       "default_state": next((st["id"] for st in old.states if st.get("kind") == "default"), None),
-                       "states": _states(old, before_vis), "layers": _layers(old, before_vis), "visibility": before_vis}}
+    return {"version": version,
+            "default_state": next((st["id"] for st in old.states if st.get("kind") == "default"), None),
+            "states": _states(old, before_vis), "layers": _layers(old, before_vis), "visibility": before_vis}
 
 
 PANELS = [

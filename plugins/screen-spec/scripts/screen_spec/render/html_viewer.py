@@ -4,6 +4,7 @@
 패널 자리는 panels.PANELS를 자리별로 돌며 만든다. 마크업이 필요한 패널은 PANEL_BODIES에 이름으로 더하고,
 없는 패널은 빈 몸통(data-panel-body)만 둔다.
 """
+import dataclasses
 import json
 from typing import NamedTuple
 from urllib.parse import quote
@@ -54,9 +55,25 @@ def _version_label(version):
 
 
 def render_screen(inp):
+    return _page(inp, data.panel_data(inp), _version_label(inp.version), "screen-spec-renderer", "device-phone", "")
+
+
+def render_diff_page(new_inp, old_inp, result):
+    """비교 전용 페이지(설계 8절): 같은 CSS·JS·마크업에 처음부터 비교 모드, 모드 탭 없음.
+
+    old_inp는 --from 버전, new_inp는 --to 버전의 입력(둘이 바로 이웃이 아니어도 된다). result는 diff_cmd가 이미 낸 비교 결과다.
+    표식은 screen-spec-diff라서 render의 _stale이 이 파일을 지우지 않는다.
+    """
+    from_label = _version_label(old_inp.version)
+    inp = dataclasses.replace(new_inp, parent=old_inp, parent_failed=False, parent_version=from_label)
     d = data.panel_data(inp)
-    label = _version_label(inp.version)
-    title = f"{inp.screen_id} {inp.screen_name} {label}"
+    d["compare"] = {"available": True, "diff": result, "before": panels.compare_before(old_inp, from_label)}
+    return _page(inp, d, f"{from_label} → {_version_label(inp.version)}", "screen-spec-diff",
+                 "device-phone is-compare", ' data-mode="compare"', title_extra=f"비교 {from_label} → {_version_label(inp.version)}")
+
+
+def _page(inp, d, label, marker, body_class, body_attrs, title_extra=None):
+    title = f"{inp.screen_id} {inp.screen_name} {title_extra or label}"
     parts = [
         "<!DOCTYPE html>",
         '<html lang="ko">',
@@ -64,15 +81,15 @@ def render_screen(inp):
         '<meta charset="utf-8">',
         CSP_META,
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
+        f'<meta name="{marker}" content="{esc(RENDERER_VERSION)}">',
         f'<meta name="screen-spec-schema" content="{esc(inp.schema_version)}">',
         f'<meta name="screen-spec-source" content="{esc(inp.model_rel)}">',
         f"<title>{esc(title)}</title>",
         "<style>",
         _asset("viewer.css") + "</style>",
         "</head>",
-        '<body class="device-phone">',
-        _top(inp, label, d),
+        f'<body class="{body_class}"{body_attrs}>',
+        _top(inp, label, d, modes=marker == "screen-spec-renderer"),
         '<div class="ss-main">',
         _left(inp, d),
         _center(inp, d),
@@ -87,8 +104,8 @@ def render_screen(inp):
     return "\n".join(parts) + "\n"
 
 
-def _top(inp, label, d):
-    modes = [p for p in panels.PANELS if p.slot == "mode"]
+def _top(inp, label, d, modes=True):
+    modes = [p for p in panels.PANELS if p.slot == "mode"] if modes else []
     tabs = [f'<button type="button" class="ss-mode{" is-active" if n == 0 else ""}" data-mode="{esc(p.id)}"'
             f'{_disabled(d.get(p.id))}>{esc(p.title)}</button>' for n, p in enumerate(modes)]
     devices = "".join(f'<option value="{k}">{esc(v)}</option>' for k, v in DEVICES)
@@ -126,7 +143,7 @@ def _left(inp, d):
 def _center(inp, d):
     cmp = _compare_value(d)
     now = {st["id"] for st in inp.states}
-    gone = [st for st in (inp.parent.states if cmp else []) if st["id"] not in now]   # 직전 버전에만 있는 상태
+    gone = [st for st in (inp.parent.states if cmp and inp.parent is not None else []) if st["id"] not in now]   # 직전 버전에만 있는 상태
     tabs = "".join(f'<button type="button" class="ss-tab" data-state="{esc(st["id"])}">{esc(st["id"])}'
                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in inp.states)
     tabs += "".join(f'<button type="button" class="ss-tab is-removed-state" data-state="{esc(st["id"])}" hidden>{esc(st["id"])}'
@@ -135,7 +152,7 @@ def _center(inp, d):
         [f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
          f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states]
         + [f'<section class="ss-wire is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>' for st in gone])
-    before = compare_center(inp, d) + "\n" if cmp else ""
+    before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
     zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
             '<button type="button" data-zoom="in">+</button>'
             '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button>'

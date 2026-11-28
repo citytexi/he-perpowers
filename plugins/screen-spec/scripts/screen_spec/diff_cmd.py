@@ -12,10 +12,11 @@ from . import compat, levels, outfile
 from .lint import format_issue, screens, ss_model, ss_refs
 from .lint.core import build_context
 from .model import diff
-from .render import source
+from .render import html_viewer, source
 
 OUT_DIR = "build/screens/"
 JSON_SUFFIX = ".diff.json"
+HTML_SUFFIX = ".diff.html"
 
 
 def _nfc(s):
@@ -37,6 +38,20 @@ def _version(label, flag):
     if not m:
         return None, f"{flag} {label}: vX.Y.Z 형식이 아니다"
     return tuple(int(g) for g in m.groups()), None
+
+
+def _write_html(ctx, root, rels, keys, screen_id, v_from, v_to, result, check):
+    """비교 전용 페이지 한 줄. 입력은 뷰어와 같은 source.collect로 만들고 두 버전을 모델 경로로 고른다."""
+    html_rel = out_stem(rels[1], screen_id, v_from, v_to) + HTML_SUFFIX
+    try:
+        by_rel = {_nfc(i.model_rel): i for i in source.collect(ctx, [_nfc(screen_id)]).inputs}
+        old_inp, new_inp = (by_rel.get(_nfc(r)) for r in rels)
+        if old_inp is None or new_inp is None:
+            return [outfile.line(levels.ERROR, html_rel, "비교 페이지에 쓸 화면 입력을 만들 수 없다")]
+        page = html_viewer.render_diff_page(new_inp, old_inp, result)
+    except Exception as exc:   # 페이지의 내부 오류로 .diff.json 출력을 잃지 않는다
+        return [outfile.line(levels.ERROR, html_rel, f"비교 페이지 내부 오류: {outfile.exc_line(exc)}. 플러그인 저장소에 이슈를 연다")]
+    return [outfile.write(root, html_rel, page.encode("utf-8"), check)]
 
 
 def run(root, screen_id, v_from, v_to, check):
@@ -94,6 +109,7 @@ def run(root, screen_id, v_from, v_to, check):
 
     json_rel = out_stem(rels[1], screen_id, v_from, v_to) + JSON_SUFFIX
     lines.append(outfile.write(root, json_rel, diff.to_json(result).encode("utf-8"), check))
+    lines += _write_html(ctx, root, rels, keys, screen_id, v_from, v_to, result, check)
     n = result["summary"]["unexplained"]
     if n:
         lines.append(outfile.line(levels.NOTE, json_rel, f"이유 없는 변경 {n}건"))
