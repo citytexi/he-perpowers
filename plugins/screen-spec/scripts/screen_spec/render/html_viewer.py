@@ -124,11 +124,18 @@ def _left(inp, d):
 
 
 def _center(inp, d):
+    cmp = _compare_value(d)
+    now = {st["id"] for st in inp.states}
+    gone = [st for st in (inp.parent.states if cmp else []) if st["id"] not in now]   # 직전 버전에만 있는 상태
     tabs = "".join(f'<button type="button" class="ss-tab" data-state="{esc(st["id"])}">{esc(st["id"])}'
                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in inp.states)
+    tabs += "".join(f'<button type="button" class="ss-tab is-removed-state" data-state="{esc(st["id"])}" hidden>{esc(st["id"])}'
+                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in gone)
     wires = "\n".join(
-        f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
-        f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states)
+        [f'<section class="ss-wire" data-state="{esc(st["id"])}" hidden>'
+         f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>' for st in inp.states]
+        + [f'<section class="ss-wire is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>' for st in gone])
+    before = compare_center(inp, d) + "\n" if cmp else ""
     zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
             '<button type="button" data-zoom="in">+</button>'
             '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button>'
@@ -138,12 +145,61 @@ def _center(inp, d):
     return "\n".join([
         '<main class="ss-center">',
         f'<div class="ss-tabs" role="tablist">{tabs}</div>',
-        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frame">\n{wires}\n</div></div></div>',
+        *([LEGEND] if cmp else []),
+        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frames">\n{before}'
+        f'<div class="ss-frame" data-version="{esc(_version_label(inp.version))}">\n{wires}\n</div></div></div></div>',
         zoom,
         '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])
+
+
+MISSING_STATE = "이 버전에 없는 상태"
+# 비교 모드 범례. 글자는 설계 7절 배지와 같다(JS가 같은 글자를 레이어 배지로 쓴다).
+LEGEND = ('<p class="ss-legend" hidden><span class="ss-dk d-add">+</span> 추가 · <span class="ss-dk d-mod">~</span> 속성 · '
+          '<span class="ss-dk d-mov">↕</span> 위치 · <span class="ss-dk d-del">−</span> 삭제 · '
+          '<span class="ss-dk d-warn">!</span> 이유 없음</p>')
+
+
+def _compare_value(d):
+    """비교할 수 있으면 compare 패널 값, 아니면 None."""
+    value = d.get("compare")
+    return value if isinstance(value, dict) and value.get("available") is True else None
+
+
+def compare_center(inp, d):
+    """직전 버전 프레임(.ss-before). 직전 버전 상태마다 와이어프레임 한 장, 지금 버전에만 있는 상태는 '이 버전에 없는 상태'.
+
+    비교할 수 없으면 빈 문자열. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다.
+    """
+    cmp = _compare_value(d)
+    if cmp is None or inp.parent is None:
+        return ""
+    old, before = inp.parent, cmp["before"]
+    old_ids = [st["id"] for st in old.states]
+    rows = [f'<section class="ss-wire-before" data-state="{esc(sid)}" hidden>'
+            f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' for sid in old_ids]
+    rows += [f'<section class="ss-wire-before is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>'
+             for st in inp.states if st["id"] not in old_ids]
+    return "\n".join([f'<div class="ss-before" data-version="{esc(before["version"])}" hidden>', *rows, "</div>"])
+
+
+def removed_layers(d):
+    """레이어 목록 끝에 붙일 삭제된 요소 줄. 비교할 수 없거나 삭제가 없으면 빈 문자열. 비교 모드에서만 JS가 보인다."""
+    cmp = _compare_value(d)
+    if cmp is None:
+        return ""
+    gone = [e["id"] for e in cmp["diff"]["elements"] if e["change"] == "removed"]
+    if not gone:
+        return ""
+    info = {layer["id"]: layer for layer in cmp["before"]["layers"]}
+    rows = ['<li class="ss-layer is-removed-head" hidden>삭제됨</li>']
+    for eid in gone:
+        layer = info.get(eid, {})
+        name = layer.get("name") if isinstance(layer.get("name"), str) and layer.get("name") else eid
+        rows.append(f'<li class="ss-layer is-removed" data-el="{esc(eid)}" hidden>{esc(name)} <small>{esc(layer.get("type") or "")}</small></li>')
+    return "".join(rows)
 
 
 def _right(inp, d):
@@ -205,7 +261,7 @@ def _layers_body(panel, inp, d):
         parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
         rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
                     f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
-    return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}</ul>'
+    return f'<ul class="ss-layers" data-panel-body="layers">{"".join(rows)}{removed_layers(d)}</ul>'
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6
