@@ -1,6 +1,6 @@
 # 렌더러 버전과 그 버전의 렌더러 원본 해시. test_renderer_version.py가 읽는다.
-# 렌더러 원본(render/*.py, renderer/assets/*, model/normal.py, model/migrate.py, lint/specdoc.py, render_cmd.py, lint/screens.py, model/visibility.py, model/readiness.py, levels.py, model/diff.py, model/compare.py, diff_cmd.py, outfile.py)을 바꾸면 RENDERER_VERSION을 올리고 끝에 한 줄을 더한다. 지난 줄은 고치지 않는다.
+# 렌더러 원본(render/*.py, renderer/assets/*, model/normal.py, model/migrate.py, lint/specdoc.py, render_cmd.py, lint/screens.py, model/visibility.py, model/readiness.py, levels.py, model/diff.py, model/compare.py, diff_cmd.py, outfile.py, compat.py)을 바꾸면 RENDERER_VERSION을 올리고 끝에 한 줄을 더한다. 지난 줄은 고치지 않는다.
 0.1.0 30bedf1a9f4b6b6ebee6d30682e0079a7cb7faabe97d9af26674f38e586d0c2e
 0.2.0 6a304da4ca9fe6d0fd39280ff092376560f17bcb5eeb8e1eb62af8ef0d2a2741
 0.2.1 a538df557a7bcf6d9515e130e362211ad847e0fd43cc7332bde4275be58d83cf
-0.3.0 5fba1b8d1a93306acba90d6b9bb34f798933a7e6f5e41f493874fb9a3ce47238
+0.3.0 b44a1a0a99b4eed5a5fca8cef85ddefbe5d3c2e5fb103f158a2e674abfe26f14

@@ -7,6 +7,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -97,6 +98,19 @@ class CompareTest(SnapshotCase):
     def test_before_has_only_listed_keys(self):
         got = data.panel_data(collect(with_v010()).inputs[1])["compare"]
         self.assertEqual(set(got["before"]), {"version", "default_state", "states", "layers", "visibility"})
+        first = collect(with_v010()).inputs[0]
+        want = [st["id"] for st in data.panel_data(first)["states"]]
+        self.assertEqual(got["before"]["states"], want)
+        self.assertTrue(want and all(isinstance(x, str) for x in got["before"]["states"]))
+
+    def test_internal_error_disables_only_the_tab(self):
+        second = collect(with_v010()).inputs[1]
+        with mock.patch.object(diff, "compare", side_effect=RuntimeError("boom\nsecond line")):
+            got = data.panel_data(second)["compare"]
+            html = html_of(second)
+        self.assertEqual(got, {"available": False, "reason": "비교 중 내부 오류: RuntimeError: boom"})
+        self.assertIn('data-mode="compare" disabled', html)
+        self.assertIn('data-mode="inspect"', html)
 
     def test_parent_failed_disables_compare(self):
         text = (EXAMPLE / V001).read_text(encoding="utf-8")

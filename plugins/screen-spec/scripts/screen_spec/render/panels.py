@@ -7,6 +7,7 @@ from typing import Callable, NamedTuple
 
 from ..lint import ss_model
 from ..model import diff, readiness
+from .. import outfile
 from . import visibility
 
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
@@ -118,9 +119,12 @@ def _compare(inp, vis):
     try:
         result = diff.compare(old.model, inp.model, inp.doc.history, from_version=inp.parent_version,
                               to_version=label, screen_id=inp.screen_id)
+        before = compare_before(old, inp.parent_version)
     except diff.DiffRefused as exc:
         return {"available": False, "reason": exc.reason}
-    return {"available": True, "diff": result, "before": compare_before(old, inp.parent_version)}
+    except Exception as exc:   # 비교의 내부 오류가 잘 그려지던 화면 페이지 전체를 망치지 않게 탭만 끈다
+        return {"available": False, "reason": "비교 중 내부 오류: " + outfile.exc_line(exc)}
+    return {"available": True, "diff": result, "before": before}
 
 
 def compare_before(old, version):
@@ -128,7 +132,7 @@ def compare_before(old, version):
     before_vis = visibility.compute(old.norm, [st["id"] for st in old.states])
     return {"version": version,
             "default_state": next((st["id"] for st in old.states if st.get("kind") == "default"), None),
-            "states": _states(old, before_vis), "layers": _layers(old, before_vis), "visibility": before_vis}
+            "states": [st["id"] for st in old.states], "layers": _layers(old, before_vis), "visibility": before_vis}
 
 
 PANELS = [

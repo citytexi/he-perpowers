@@ -97,7 +97,8 @@ def run(root, screen_id, v_from, v_to, check):
     else:
         doc_path = doc_rel
         info, _reason = source._doc_info(ctx, doc_rel)
-    if info.history is None:   # 미확정 사항만 못 읽은 경우는 비교에 쓰지 않으므로 알리지 않는다
+    warned = info.history is None
+    if warned:   # 미확정 사항만 못 읽은 경우는 비교에 쓰지 않으므로 알리지 않는다
         lines.append(outfile.line(levels.WARNING, _nfc(doc_path), info.history_error or "개정 이력을 읽을 수 없다"))
     try:
         result = diff.compare(models[0], models[1], info.history, from_version=v_from, to_version=v_to,
@@ -106,6 +107,10 @@ def run(root, screen_id, v_from, v_to, check):
         return lines + [outfile.line(levels.ERROR, rels[1], f"비교할 수 없다: {exc.reason}")], 1
     except Exception as exc:   # 비교의 내부 오류로 다른 출력을 잃지 않는다
         return lines + [outfile.line(levels.ERROR, rels[1], f"비교 중 내부 오류: {outfile.exc_line(exc)}. 플러그인 저장소에 이슈를 연다")], 1
+
+    hist = result["history"]
+    if hist["available"] is False and not warned:   # 이력은 읽었지만 from 행이 없다(갈라진 체인 등)
+        lines.append(outfile.line(levels.WARNING, _nfc(doc_path), hist["error"]))
 
     json_rel = out_stem(rels[1], screen_id, v_from, v_to) + JSON_SUFFIX
     lines.append(outfile.write(root, json_rel, diff.to_json(result).encode("utf-8"), check))

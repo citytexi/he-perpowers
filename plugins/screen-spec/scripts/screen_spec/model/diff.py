@@ -140,7 +140,7 @@ def _reasons(rows, token, sign):
     for row in rows:
         for it in row.items:
             for t in it.ids:
-                if t[:1] in "+-~" and t[1:] == token and (len(rows) > 1 or t[0] == sign):
+                if t[:1] in "+-~" and t[1:] == token and (len({r.version for r in rows}) > 1 or t[0] == sign):
                     out.append({"version": row.version, "sign": t[0], "text": it.text})
                     break
     return out

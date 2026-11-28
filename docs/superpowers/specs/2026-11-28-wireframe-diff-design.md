@@ -113,7 +113,7 @@ def compare(old_model: dict, new_model: dict, history_rows: list | None, *, from
 - `format_version`은 이 JSON 모양의 버전이다. 키를 더할 때는 올리지 않고, 뜻·모양을 바꿀 때만 올린다.
 - `migrated`: 그 쪽 모델을 `to_latest`로 바꿨는가.
 - 이력을 읽지 못했거나, to 문서의 이력에 `from_version` 행이 없으면(갈라진 체인) `history.available`은 `false`이고 `error`에 이유를 적는다. `false`면 모든 변경의 `reasons`는 빈 목록이고 `unexplained`는 `null`이다(판정 불가. 거짓 경보를 내지 않는다). `error`는 이유 문장.
-- `summary.changed`는 `props`·`parent`·`order` 중 하나라도 있는 요소 수와 바뀐 상태 수의 합이다. `moved`는 `parent`나 `order`가 있는 요소 수다. `unexplained`는 `unexplained: true`인 항목 수다.
+- `summary.added`·`removed`는 요소와 상태 항목 중 그 `change`인 것의 수다. `changed`는 요소·상태·흐름 항목 중 `change`가 `changed`인 것의 수다. `moved`는 `parent`나 `order`가 있는 요소 수다. `unexplained`는 `unexplained`가 `true`인 모든 항목(요소·상태·흐름)의 수다. 이력을 못 읽으면 항목의 `unexplained`가 `null`이라 세지 않는다.
 
 ### 5.2 요소 변경 항목
 
@@ -209,8 +209,7 @@ screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root <경로>] [--check
 ## 9. 테스트
 
 - 지금 예시 v0.0.1(`plugins/screen-spec/docs/examples/raw/...`)과 v0.1.0(`tests/screen-spec/fixtures/model-0.2/`)은 한 화면 폴더에 함께 있지 않다. 뷰어·명령 테스트는 두 파일을 임시 대상 저장소의 한 화면 폴더에 얹어 만든다(기존 `test_lint_model02.py`와 같은 방식).
-- `tests/screen-spec/fixtures/diff/<경우>/`마다 `old.screen.yaml`, `new.screen.yaml`, (필요하면) `doc.md`(to 버전 개정 이력), `expected.json`. 경우: `added`, `removed`, `props`, `parent`, `order`(끼워 넣기 1개 + 자리 바꾸기 1개), `id-rename`, `unexplained`, `custom`, `schema-0.1-0.2`, `refused`(알 수 없는 schema_version → `DiffRefused`), `multi-version-range`(5.4 부호 규칙), `no-history`.
-- `test_model_diff.py`: 경우마다 `compare` 결과 == `expected.json`. 두 번 실행해 바이트 같음.
+- `test_model_diff.py`: 경우마다 인라인 입력과 인라인 단언(추가, 삭제, 속성, 부모, 순서(끼워 넣기·자리 바꾸기), ID 변경, 이유 연결(부호 규칙, 여러 버전 범위, 같은 버전의 여러 행), 이유 없는 변경, 예외 요소, schema 0.1→0.2, 거부, 이력 없음·from 행 없음). 예시 쌍 v0.0.1 → v0.1.0의 결과는 골든 JSON 하나(`tests/screen-spec/fixtures/diff/example-v0.0.1-v0.1.0.json`)와 바이트까지 같아야 한다. 두 번 실행해 바이트 같음.
 - `test_diff_cmd.py`: 인자 오류, 산출물 쓰기·`유지`·`--check`, `render`가 `diff` 산출물을 지우지 않음, `diff`가 `render` 산출물을 지우지 않음.
 - 뷰어: 지금 페이지 전체 스냅샷 장치는 없다(요소 종류별 `tests/screen-spec/snapshots/elements/`뿐). 비교 모드의 Python 마크업 조각(두 프레임, 배지, 레이어의 삭제 줄)을 `tests/screen-spec/snapshots/compare/`에 스냅샷으로 둔다(예시 v0.0.1 → v0.1.0 쌍), 첫 버전의 비활성 탭, 외부 자원 없음 검사에 비교 페이지 포함.
 - 기존 lint·render 테스트가 그대로 통과(패널 키 모양 불변).

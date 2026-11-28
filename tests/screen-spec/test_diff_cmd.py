@@ -93,6 +93,19 @@ class DiffCmdCase(unittest.TestCase):
         self.assertTrue(any(l.startswith("경고\t" + DOC2 + "\t") for l in out), out)
         self.assertTrue((root / J).exists())
 
+    def test_missing_from_row_warns_once(self):
+        doc = (self.root / DOC2).read_text(encoding="utf-8")
+        rows = [l for l in doc.splitlines() if l.startswith("|") and "v0.0.1" in l]
+        self.assertEqual(len(rows), 1, rows)
+        root, _ = make_repo(Path(self.tmp) / "m", with_v010({DOC2: doc.replace(rows[0] + "\n", "")}))
+        code, out = self.diff(*ARGS, root=root)
+        self.assertEqual(code, 0, out)
+        warns = [l for l in out if l.startswith("경고\t")]
+        self.assertEqual(len(warns), 1, out)
+        self.assertTrue(warns[0].startswith("경고\t" + DOC2 + "\t"), warns)
+        self.assertIn("개정 이력에 v0.0.1 행이 없다", warns[0])
+        self.assertFalse(json.loads((root / J).read_text(encoding="utf-8"))["history"]["available"])
+
     def test_unreadable_open_items_no_warning(self):
         doc = (self.root / DOC2).read_text(encoding="utf-8")
         self.assertEqual(doc.count("## 미확정 사항"), 1)

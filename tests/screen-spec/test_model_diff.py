@@ -162,6 +162,13 @@ class ReasonTest(unittest.TestCase):
         e = only_change(m([]), m([el("n", text="z")]), rows, to_version="v0.0.3")
         self.assertEqual([x["version"] for x in e["reasons"]], ["v0.0.2", "v0.0.3"])
 
+    def test_same_version_rows_count_as_one_version(self):
+        rows = [row("v0.0.1", item("첫", "최초")), row("v0.0.2", item("잘못", "~n")), row("v0.0.2", item("또", "~n"))]
+        self.assertTrue(only_change(m([]), m([el("n")]), rows)["unexplained"])
+        rows[2] = row("v0.0.2", item("추가", "+n"))
+        e = only_change(m([]), m([el("n")]), rows)
+        self.assertEqual([(x["sign"], x["text"]) for x in e["reasons"]], [("+", "추가")])
+
     def test_flow_reason(self):
         rows = [row("v0.0.1", item("첫", "최초")), row("v0.0.2", item("이동", "~next"))]
         r = cmp(m([], next=[{"when": "a", "to": ["B-001"]}]), m([], next=[{"when": "b", "to": ["B-001"]}]), rows)
