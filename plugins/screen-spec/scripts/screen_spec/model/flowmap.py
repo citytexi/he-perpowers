@@ -5,8 +5,9 @@
 import unicodedata
 from dataclasses import dataclass
 
-from .. import levels
+from .. import compat, levels
 from ..lint import screens, ss_model, ss_refs, wk_sources
+from ..lint.core import Issue, sort_key
 from .normal import flow
 
 CURRENT = "current"
@@ -42,6 +43,20 @@ class Edge:
     src: str
     dst: str
     labels: tuple
+
+
+@dataclass(frozen=True)
+class Alert:
+    rule: str
+    level: str
+    path: str
+    screen_id: str
+    text: str
+    message: str
+
+
+def to_issue(alert):
+    return Issue(alert.rule, alert.level, alert.path, alert.message)
 
 
 @dataclass(frozen=True)
@@ -97,7 +112,83 @@ def _build(ctx):
             unknown.append((sid, found))
         else:
             auto[sid] = tuple(t for t in found if t in models)
-    return FlowMap(tuple(nodes), tuple(retired), tuple(edges), entries, auto, tuple(unknown), ())
+    alerts = _alerts(ctx, nodes, edges, entries, models, auto)
+    return FlowMap(tuple(nodes), tuple(retired), tuple(edges), entries, auto, tuple(unknown), alerts)
+
+
+def _alerts(ctx, nodes, edges, entries, models, auto):
+    """알림 목록(설계 5.3~5.7). sort_key 순, 동률은 (화면 ID, 문장) 순."""
+    rels = {n.screen_id: n.model_rel for n in nodes if n.status == CURRENT}
+    out = [*_ss20(ctx, nodes, models, rels), *_mismatch(edges, entries, rels), *_orphans(nodes, edges, entries, rels)]
+    for cycle in cycles(auto):
+        path = " → ".join(cycle)
+        out.append(Alert("SM-03", compat.WARNING, rels[cycle[0]], cycle[0], path,
+                         f"사용자 행동 없이 자동 이동만으로 도는 순환이다: {path}. "
+                         "상태 전이에 사용자 행동(by)을 두거나 next 조건을 나눈다"))
+    out.sort(key=lambda a: (sort_key(to_issue(a)), a.screen_id, a.text))
+    return tuple(out)
+
+
+def _ss20(ctx, nodes, models, rels):
+    """현행 모델의 next.to·entry.from 중 빠진 화면(retired)이거나 기획 없는 화면. 모델·대상마다 한 번."""
+    registry = {ctx.nfc(k): v for k, v in ctx.registry.items() if isinstance(k, str)}
+    unplanned = {n.screen_id for n in nodes if n.status == UNPLANNED}
+    out = []
+    for sid, model in models.items():
+        seen = set()
+        for key, field in (("entry", "from"), ("next", "to")):
+            for item in _items(model, key):
+                for t in _targets(item, field):
+                    b = _norm(t)
+                    if b in seen or b not in registry:
+                        continue
+                    seen.add(b)
+                    entry = registry[b]
+                    if isinstance(entry, dict) and entry.get("retired") is True:
+                        out.append(Alert("SS-20", compat.WARNING, rels[sid], sid, f"{b}: 빠진 화면을 가리킴",
+                                         f"{b}는 등록부에서 retired: true인 화면이다"))
+                    elif b in unplanned:
+                        out.append(Alert("SS-20", compat.WARNING, rels[sid], sid, f"{b}: 기획 없음",
+                                         f"{b}는 등록만 되고 raw/에 아직 없다"))
+    return out
+
+
+def _next_of(edges, rels):
+    nxt = {}
+    for e in edges:
+        if e.src in rels and e.dst in rels:
+            nxt.setdefault(e.src, set()).add(e.dst)
+    return nxt
+
+
+def _mismatch(edges, entries, rels):
+    nxt = _next_of(edges, rels)
+    out = []
+    for a in sorted(rels):
+        for b in sorted(rels):
+            in_next, in_entry = b in nxt.get(a, ()), a in entries[b]
+            if in_next and not in_entry:
+                out.append(Alert("SM-02", compat.WARNING, rels[b], b, f"{a} → {b}: 진입에 없음",
+                                 f"{a}의 다음 화면에 {b}가 있지만 {b}의 진입에 {a}가 없다"))
+            elif in_entry and not in_next:
+                out.append(Alert("SM-02", compat.WARNING, rels[a], a, f"{a} → {b}: 다음 화면에 없음",
+                                 f"{b}의 진입에 {a}가 있지만 {a}의 다음 화면에 {b}가 없다"))
+    return out
+
+
+def _orphans(nodes, edges, entries, rels):
+    nxt = _next_of(edges, rels)
+    out = []
+    for n in nodes:
+        b = n.screen_id
+        if n.status != CURRENT or n.start:
+            continue
+        if entries[b] - {b} or any(b in dsts for a, dsts in nxt.items() if a != b):
+            continue
+        out.append(Alert("SM-01", compat.WARNING, rels[b], b, "고아",
+                         f"{b}로 들어오는 화면이 없다. 다른 화면의 next나 이 화면의 entry.from에 출발 화면을 적거나, "
+                         "앱 밖 진입이면 entry.from에 external을 적는다"))
+    return out
 
 
 def _text(value):

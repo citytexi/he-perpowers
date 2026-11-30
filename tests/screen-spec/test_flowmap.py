@@ -57,7 +57,9 @@ class FlowmapCase(unittest.TestCase):
         self.assertEqual([(e.src, e.dst) for e in fm.edges],
                          [(EXTERNAL, "A-001"), ("A-001", "A-002"), ("A-001", "H-001")])
         self.assertEqual(fm.entries, {"A-001": frozenset()})
-        self.assertEqual((fm.auto, fm.unknown, fm.alerts, fm.retired), ({}, (("A-001", "화면 모델 0.1"),), (), ()))
+        self.assertEqual([(a.rule, a.text) for a in fm.alerts],
+                         [("SS-20", "A-002: 기획 없음"), ("SS-20", "H-001: 기획 없음")])
+        self.assertEqual((fm.auto, fm.unknown, fm.retired), ({}, (("A-001", "화면 모델 0.1"),), ()))
 
     def pending(self, edits):
         n = self.build(edits).nodes[0]
@@ -126,6 +128,115 @@ class FlowmapCase(unittest.TestCase):
 
     def test_registry_none(self):
         self.assertIsNone(self.build({REG: None}))
+
+
+CONFIG = "screen-spec.config.yaml"
+NAMES = {"A-001": "스플래시", "A-002": "로그인", "H-001": "홈", "B-001": "다른앱"}
+ORPHAN = ("{0}로 들어오는 화면이 없다. 다른 화면의 next나 이 화면의 entry.from에 출발 화면을 적거나, "
+          "앱 밖 진입이면 entry.from에 external을 적는다")
+
+
+def screen_files(sid, frm, nxt, app="sample", ver="v0.0.1"):
+    """현행 화면 하나(원본 문서·모델·sources 페이지)를 만드는 edits. frm·nxt는 ID 목록."""
+    name = NAMES[sid]
+    stem = f"{sid}-{name}-기획-{ver}"
+    swap = lambda t: (t.replace("A-001", sid).replace("스플래시", name).replace("v0.0.1", ver)
+                      .replace("raw/sample/", f"raw/{app}/").replace("app: sample", f"app: {app}"))
+    head, rest = swap(read(MODEL)).split("entry:\n", 1)
+    tail = rest[rest.index("elements:\n"):]
+    body = f"entry:\n  - when: 진입\n    from: [{', '.join(frm)}]\n" if frm else "entry: []\n"
+    body += f"next:\n  - when: 이동\n    to: [{', '.join(nxt)}]\n" if nxt else "next: []\n"
+    folder = f"raw/{app}/{sid}_{name}/"
+    return {folder + stem + ".md": swap(read(DOC)), folder + stem + ".screen.yaml": head + body + tail,
+            f"wiki/sources/{stem}.md": swap(read(PAGE))}
+
+
+def reg(*ids, other=(), retired=()):
+    return "".join(f"{sid}: {{name: {NAMES[sid]}, app: {'other' if sid in other else 'sample'}"
+                   f"{', retired: true' if sid in retired else ''}}}\n" for sid in ids)
+
+
+class AlertCase(FlowmapCase):
+    def screens(self, specs, ids=None, extra=None, **kw):
+        """specs: (ID, entry.from, next.to[, 앱]) 목록. 예시 화면은 지우고 다시 만든다."""
+        edits = {MODEL: None, DOC: None, PAGE: None, "wiki/concepts/A-001-스플래시.md": None}
+        for spec in specs:
+            edits.update(screen_files(*spec))
+        edits[REG] = reg(*(ids or [spec[0] for spec in specs]), **kw)
+        edits.update(extra or {})
+        return self.build(edits)
+
+    def tuples(self, fm):
+        return [(a.rule, a.path, a.text, a.message) for a in fm.alerts]
+
+    def rel(self, sid, app="sample", ver="v0.0.1"):
+        return f"raw/{app}/{sid}_{NAMES[sid]}/{sid}-{NAMES[sid]}-기획-{ver}.screen.yaml"
+
+    def test_alert_orphan(self):
+        fm = self.screens([("A-001", ["external"], ["A-002"]), ("A-002", ["A-001"], []), ("H-001", [], [])])
+        self.assertEqual(self.tuples(fm), [("SM-01", self.rel("H-001"), "고아", ORPHAN.format("H-001"))])
+
+    def test_alert_orphan_external_start_excluded(self):
+        fm = self.screens([("A-001", ["external"], []), ("H-001", ["external"], [])])
+        self.assertEqual(self.tuples(fm), [])
+
+    def test_alert_orphan_entry_only_counts_as_inbound(self):
+        fm = self.screens([("A-001", ["external"], []), ("A-002", ["A-001"], [])])
+        self.assertEqual(self.tuples(fm), [("SM-02", self.rel("A-001"), "A-001 → A-002: 다음 화면에 없음",
+                                            "A-002의 진입에 A-001가 있지만 A-001의 다음 화면에 A-002가 없다")])
+
+    def test_alert_self_entry_only_is_orphan(self):
+        fm = self.screens([("A-001", ["external"], []), ("H-001", ["H-001"], ["H-001"])])
+        self.assertEqual(self.tuples(fm), [("SM-01", self.rel("H-001"), "고아", ORPHAN.format("H-001"))])
+
+    def test_alert_mismatch_both_directions(self):
+        fm = self.screens([("A-001", ["external"], ["A-002"]), ("A-002", ["H-001"], []), ("H-001", ["external"], [])])
+        self.assertEqual(self.tuples(fm), [
+            ("SM-02", self.rel("A-002"), "A-001 → A-002: 진입에 없음",
+             "A-001의 다음 화면에 A-002가 있지만 A-002의 진입에 A-001가 없다"),
+            ("SM-02", self.rel("H-001"), "H-001 → A-002: 다음 화면에 없음",
+             "A-002의 진입에 H-001가 있지만 H-001의 다음 화면에 A-002가 없다")])
+
+    def test_alert_mismatch_skipped_when_pending(self):
+        stale = {"wiki/sources/A-002-로그인-기획-v0.0.1.md": read(PAGE).replace("A-001", "A-002")
+                 .replace("스플래시", "로그인").replace("status: current", "status: partial")}
+        fm = self.screens([("A-001", ["external"], ["A-002"]), ("A-002", [], [])], extra=stale)
+        self.assertEqual([n.status for n in fm.nodes], [CURRENT, PENDING])
+        self.assertEqual(self.tuples(fm), [])
+
+    def test_alert_cross_app_same_rules(self):
+        extra = {CONFIG: read(CONFIG).replace("build:", "  other:\n    id_prefixes: [B]\nbuild:")}
+        fm = self.screens([("A-001", ["external"], ["B-001"]), ("B-001", [], [], "other")],
+                          other=("B-001",), extra=extra)
+        self.assertEqual(self.tuples(fm), [
+            ("SM-02", self.rel("B-001", "other"), "A-001 → B-001: 진입에 없음",
+             "A-001의 다음 화면에 B-001가 있지만 B-001의 진입에 A-001가 없다")])
+
+    def test_alert_ss20_variants(self):
+        fm = self.screens([("A-001", ["external"], ["A-002", "A-002", "H-001"]), ("A-002", ["A-001", "H-001"], [])],
+                          ids=["A-001", "A-002", "H-001"], retired=("A-002",))
+        rel = self.rel("A-001")
+        self.assertEqual(self.tuples(fm), [("SS-20", rel, "A-002: 빠진 화면을 가리킴", "A-002는 등록부에서 retired: true인 화면이다"),
+                                           ("SS-20", rel, "H-001: 기획 없음", "H-001는 등록만 되고 raw/에 아직 없다")])
+
+    def test_alert_ss20_current_only(self):
+        # v0.0.1은 지난 판본이라 그 모델의 기획 없는 대상(A-002, H-001)은 알림에 없고, 현행 v0.0.2의 H-001만 있다
+        old = read(PAGE).replace("status: current", "status: superseded")
+        extra = {PAGE: old, **screen_files("A-001", ["external"], ["H-001"], ver="v0.0.2")}
+        fm = self.build({**extra, REG: reg("A-001", "H-001")})
+        self.assertEqual(self.tuples(fm), [("SS-20", self.rel("A-001", ver="v0.0.2"), "H-001: 기획 없음",
+                                            "H-001는 등록만 되고 raw/에 아직 없다")])
+
+    def test_alert_cycle_message(self):
+        auto = {"A-001": ("A-002",), "A-002": ("A-001",), "H-001": ()}
+        with mock.patch.object(flowmap, "auto_targets", side_effect=lambda m: auto[m["screen"]["id"]]):
+            fm = self.screens([("A-001", ["external", "A-002"], ["A-002"]), ("A-002", ["A-001"], ["A-001"]),
+                               ("H-001", ["external"], [])])
+        self.assertEqual(self.tuples(fm), [("SM-03", self.rel("A-001"), "A-001 → A-002 → A-001",
+            "사용자 행동 없이 자동 이동만으로 도는 순환이다: A-001 → A-002 → A-001. "
+            "상태 전이에 사용자 행동(by)을 두거나 next 조건을 나눈다")])
+        self.assertEqual(fm.alerts[0].screen_id, "A-001")
+        self.assertEqual(flowmap.to_issue(fm.alerts[0]).level, "경고")
 
 
 def model(states, nxt=("A-002", "H-001"), version="0.2"):
