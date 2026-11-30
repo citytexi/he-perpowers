@@ -1,0 +1,19 @@
+schema_version: "0.1"
+screen:
+  id: L-001
+  name: 레거시
+  title: 레거시
+  app: shop
+version: v0.0.1
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+next: []
+elements:
+  - id: legacy-text
+    type: text
+    description: 레거시 안내
+states:
+  - id: default
+    kind: default
+    description: 안내를 보임

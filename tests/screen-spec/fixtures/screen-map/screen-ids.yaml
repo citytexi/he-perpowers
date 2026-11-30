@@ -1,0 +1,11 @@
+A-001: {name: 스플래시, app: shop}
+A-002: {name: 로그인, app: shop}
+D-001: {name: 초안, app: shop}
+H-001: {name: 홈, app: shop}
+L-001: {name: 레거시, app: shop}
+M-001: {name: 점검, app: shop}
+P-001: {name: 프로필, app: shop}
+S-001: {name: 설정, app: shop}
+S-002: {name: 알림-설정, app: shop}
+X-001: {name: 옛-화면, app: shop, retired: true}
+Z-001: {name: 관리자, app: admin}

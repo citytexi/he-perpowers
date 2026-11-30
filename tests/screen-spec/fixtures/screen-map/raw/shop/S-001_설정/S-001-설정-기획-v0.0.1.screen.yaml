@@ -1,0 +1,26 @@
+schema_version: "0.2"
+screen:
+  id: S-001
+  name: 설정
+  title: 설정
+  app: shop
+version: v0.0.1
+entry:
+  - when: 로그인 화면에서 이동
+    from: [A-002]
+next:
+  - when: 알림 설정을 탭함
+    to: [S-002]
+elements:
+  - id: notify-row
+    type: button
+    description: 알림 설정 행
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 설정 목록을 보임
+    transitions:
+      - when: 알림 설정을 탭
+        by: notify-row
+        to: S-002

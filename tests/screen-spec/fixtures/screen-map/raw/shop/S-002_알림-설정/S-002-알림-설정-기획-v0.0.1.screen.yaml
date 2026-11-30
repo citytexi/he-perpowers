@@ -1,0 +1,21 @@
+schema_version: "0.2"
+screen:
+  id: S-002
+  name: 알림-설정
+  title: 알림 설정
+  app: shop
+version: v0.0.1
+entry:
+  - when: 설정에서 이동
+    from: [S-001]
+next: []
+elements:
+  - id: push-toggle
+    type: button
+    description: 푸시 알림 켜고 끄기
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 알림 설정을 보임
+    transitions: []
