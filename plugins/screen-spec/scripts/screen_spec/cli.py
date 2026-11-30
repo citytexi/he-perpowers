@@ -7,6 +7,7 @@
   screen-spec check [--root .]
   screen-spec lint [--root .] [--base <ref>] [--notes]
   screen-spec render [--root .] [--screen <화면ID>]... [--check] [--format html-viewer]
+  screen-spec map [--root .] [--check]
   screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root .] [--check]
   screen-spec version
 """
@@ -15,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, diff_cmd, init_cmd, lint, render, render_cmd, sync_cmd
+from . import compat, diff_cmd, init_cmd, lint, map_cmd, render, render_cmd, sync_cmd
 from .gitenv import git_env
 
 
@@ -76,6 +77,10 @@ def main(argv=None):
     p_diff.add_argument("--from", dest="v_from", required=True, metavar="vX.Y.Z")
     p_diff.add_argument("--to", dest="v_to", required=True, metavar="vX.Y.Z")
     p_diff.add_argument("--check", action="store_true", help="쓰지 않고 달라질 파일이 있으면 종료 코드 1")
+
+    p_map = sub.add_parser("map", help="화면 지도 wiki/화면-지도.md를 만든다")
+    p_map.add_argument("--root")
+    p_map.add_argument("--check", action="store_true", help="쓰지 않고 달라질 내용이 있으면 종료 코드 1")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -154,6 +159,16 @@ def main(argv=None):
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
         lines, code = diff_cmd.run(root, args.screen_id, args.v_from, args.v_to, args.check)
+        for line in lines:
+            print(line)
+        return code
+
+    if args.command == "map":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        lines, code = map_cmd.run(root, args.check)
         for line in lines:
             print(line)
         return code

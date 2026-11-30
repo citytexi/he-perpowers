@@ -302,5 +302,18 @@ class ScreenVersionTest(Base):
         self.assertEqual(got, (1, BASE_OUT + hit("SS-20", WARN, model_of("v0.0.2"), 2) + hit("WK-06", ERR, md_of("v0.0.2"))))
 
 
+class LoadPublicTest(unittest.TestCase):
+    def test_load_is_memoized_and_public(self):
+        from screen_spec.lint import wk_sources
+        from screen_spec.lint.core import build_context
+
+        with tempfile.TemporaryDirectory() as d:
+            root, _ = lintcase.make_repo(d)
+            ctx = build_context(root, None)
+            first = wk_sources.load(ctx)
+            self.assertIs(first, wk_sources.load(ctx))
+            self.assertEqual(first[STEM1]["status"], "current")
+
+
 if __name__ == "__main__":
     unittest.main()

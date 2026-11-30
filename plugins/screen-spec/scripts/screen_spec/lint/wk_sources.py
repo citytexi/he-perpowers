@@ -110,7 +110,7 @@ def _refs(fm, key):
     return [wiki.nfc(x) for x in value], None
 
 
-def _load(ctx):
+def _read(ctx):
     """stem → 판본 정보. stem이 겹치면(WK-11) 검사 대상 파일 순으로 첫 페이지만 본다."""
     out = {}
     for rel in _source_pages(ctx):
@@ -133,8 +133,13 @@ def _load(ctx):
     return out
 
 
+def load(ctx):
+    """판본 상태 읽기(공개). 한 실행에서 한 번만 읽는다."""
+    return ctx.memo("wk.sources", "load", lambda: _read(ctx))
+
+
 def _status(ctx):
-    pages = _load(ctx)
+    pages = load(ctx)
     for stem in sorted(pages):
         yield from _fields(stem, pages[stem], pages)
     for stem in sorted(pages):
