@@ -55,11 +55,15 @@ def _run(root, check, today):
         fm = flowmap.build(ctx)
         if fm is None:
             return [outfile.line("오류", "screen-ids.yaml", "등록부를 읽을 수 없어 지도를 만들지 않았다")]
-        apps = list(ctx.config["apps"]) if isinstance(ctx.config.get("apps"), dict) else []
-        data = page(body(fm, apps), today, old).encode("utf-8")
+        data = page(body(fm, config_apps(ctx)), today, old).encode("utf-8")
     except Exception as exc:   # 계산 오류로 기존 지도를 잃지 않는다
         return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
     return [outfile.write(root, MAP_REL, data, check)]
+
+
+def config_apps(ctx):
+    """설정 `apps`의 앱 이름 순서. 설정이 없거나 형식이 다르면 빈 목록."""
+    return list(ctx.config["apps"]) if isinstance(ctx.config.get("apps"), dict) else []
 
 
 def body(fm, apps):
