@@ -46,6 +46,7 @@ flowchart TD
   n_A_002 -->|"알림 설정을 엶"| n_S_002
   n_M_001 -->|"점검 안내를 확인함"| n_A_001
   n_S_001 -->|"알림 설정을 탭함"| n_S_002
+  n_S_002 -->|"설정으로 돌아감"| n_S_001
   classDef unplanned stroke-dasharray: 5 5
   classDef pending stroke-dasharray: 2 2
   classDef other fill:#eee

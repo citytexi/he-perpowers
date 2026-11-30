@@ -78,15 +78,25 @@ class MapExampleTest(unittest.TestCase):
         self.assertEqual(fm.auto, {"A-001": ("A-002", "M-001"), "A-002": (), "M-001": ("A-001",),
                                    "P-001": (), "S-001": (), "S-002": (), "Z-001": ()})
         self.assertEqual(fm.entries["A-001"], frozenset({"M-001"}))
+        self.assertEqual(fm.entries["S-001"], frozenset({"A-002", "S-002"}))
         self.assertEqual(fm.entries["S-002"], frozenset({"S-001"}))
         self.assertEqual(fm.entries["P-001"], frozenset())
         self.assertEqual([(e.src, e.dst) for e in fm.edges],
                          [("external", "A-001"), ("external", "L-001"), ("external", "Z-001"),
                           ("A-001", "A-002"), ("A-001", "M-001"), ("A-002", "H-001"), ("A-002", "S-002"),
-                          ("M-001", "A-001"), ("S-001", "S-002")])
+                          ("M-001", "A-001"), ("S-001", "S-002"), ("S-002", "S-001")])
 
     def test_expected_alerts(self):
         self.assertEqual([(a.rule, a.screen_id, a.text) for a in self.fm.alerts], ALERTS)
+
+    def test_user_action_cycle_not_alerted(self):
+        # S-001 <-> S-002는 두 쪽 모두 by 전이로만 오가므로 자동 순환이 아니다
+        self.assertEqual(self.fm.auto["S-001"], ())
+        self.assertEqual(self.fm.auto["S-002"], ())
+        self.assertIn(("S-002", "S-001"), [(e.src, e.dst) for e in self.fm.edges])
+        self.assertFalse([a for a in self.fm.alerts if a.rule == "SM-03" and ("S-001" in a.text or "S-002" in a.text)])
+        _, out = lintcase.lint(self.root, self.first, rules=("SM-03",))
+        self.assertEqual(sum(out.values()), 1)   # A-001 순환 하나뿐이다
 
     def test_expected_lint(self):
         code, out = lintcase.lint(self.root, self.first, rules=None)

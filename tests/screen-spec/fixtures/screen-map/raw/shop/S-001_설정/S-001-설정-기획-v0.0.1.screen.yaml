@@ -8,6 +8,8 @@ version: v0.0.1
 entry:
   - when: 로그인 화면에서 이동
     from: [A-002]
+  - when: 알림 설정에서 돌아옴
+    from: [S-002]
 next:
   - when: 알림 설정을 탭함
     to: [S-002]
