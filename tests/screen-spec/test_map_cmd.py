@@ -31,7 +31,7 @@ class MapCmdTest(unittest.TestCase):
         return Path(root)
 
     def test_create_then_keep(self):
-        root = self.repo()
+        root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         lines, code = map_cmd.run(root, False, D1)
         self.assertEqual((lines, code), ([f"생성\t{map_cmd.MAP_REL}"], 0))
         first = (root / map_cmd.MAP_REL).read_bytes()
@@ -49,7 +49,7 @@ class MapCmdTest(unittest.TestCase):
         self.assertNotIn("손 편집", path.read_text(encoding="utf-8"))
 
     def test_check_reports_needed(self):
-        root = self.repo()
+        root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         lines, code = map_cmd.run(root, True, D1)
         self.assertEqual((lines, code), ([f"갱신 필요\t{map_cmd.MAP_REL}"], 1))
         self.assertFalse((root / map_cmd.MAP_REL).exists())
@@ -112,7 +112,7 @@ class MapCmdTest(unittest.TestCase):
         self.assertEqual(path.read_bytes(), old)
 
     def test_symlink_refused(self):
-        root = self.repo()
+        root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         target = root / "other.md"
         target.write_text("x", encoding="utf-8")
         os.symlink(target, root / map_cmd.MAP_REL)
@@ -121,12 +121,16 @@ class MapCmdTest(unittest.TestCase):
         self.assertEqual(target.read_text(encoding="utf-8"), "x")
 
     def test_cli_map(self):
-        root = self.repo()
+        root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         res = subprocess.run(lintcase.CLI + ["map", "--root", str(root)], capture_output=True, text=True,
                              encoding="utf-8", env=dict(os.environ, **lintcase.GIT_ISOLATION))
         self.assertEqual(res.stderr, "")
         self.assertEqual(res.stdout, f"생성\t{map_cmd.MAP_REL}\n")
         self.assertEqual(res.returncode, 0)
+
+    def test_example_map_is_current(self):
+        lines, code = map_cmd.run(lintcase.EXAMPLE, True, lintcase.MAP_DATE)
+        self.assertEqual((kinds(lines), code), (["유지"], 0))
 
 
 if __name__ == "__main__":

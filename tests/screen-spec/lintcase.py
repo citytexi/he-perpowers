@@ -1,5 +1,6 @@
 """lint 사례 도우미: 예시 트리를 임시 git 저장소로 복사하고 lint를 실행한다."""
 import atexit
+import datetime
 import json
 import os
 import re
@@ -16,6 +17,7 @@ EXAMPLE = PLUGIN / "docs" / "examples"
 CLI = [sys.executable, str(PLUGIN / "bin" / "screen-spec")]
 if str(PLUGIN / "scripts") not in sys.path:
     sys.path.insert(0, str(PLUGIN / "scripts"))
+MAP_DATE = datetime.date(2026, 11, 30)  # 예시 화면 지도의 updated
 MODEL_DIR = "raw/sample/A-001_스플래시/"
 BASE_OUT = Counter({("SS-20", "경고", MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"): 2})
 V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
@@ -69,11 +71,12 @@ def _template_git():
     return _TEMPLATE
 
 
-def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE):
+def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE, map=True):
     """src(기본은 예시)를 복사하고 edits(str/bytes 쓰기, None 삭제)를 적용한다. (루트, 커밋1 sha).
 
     subdir가 있으면 예시를 그 하위 폴더에 둔다. 반환하는 루트는 git 최상위이고, edits 경로는 예시 기준이다.
     wiki=False면 src 바로 아래 wiki/를 복사하지 않는다.
+    map이고 dest에 wiki/가 있으면 edits 뒤에 화면 지도를 다시 만든다(SM-04가 낡은 지도를 잡으므로). 출력과 실패는 무시한다.
     """
     root = Path(tmp)
     dest = root / subdir if subdir else root
@@ -100,8 +103,22 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE)
             path.write_text(value, encoding="utf-8")
     if git:
         _git(root, "add", "-A")
+    if map and (dest / "wiki").exists():
+        _refresh_map(dest)
+        if git:
+            _git(root, "add", "-A")
+    if git:
         _git(root, "commit", "-q", "-m", "example")
     return root, first
+
+
+def _refresh_map(dest):
+    """화면 지도를 MAP_DATE로 다시 만든다. 도우미가 지도 때문에 테스트를 깨뜨리면 안 되므로 실패는 삼킨다."""
+    try:
+        from screen_spec import map_cmd
+        map_cmd.run(dest, False, MAP_DATE)
+    except Exception:
+        pass
 
 
 def lint(root, base, env=None, *, rules=("SS-", "LINT-ERR"), notes=False):
