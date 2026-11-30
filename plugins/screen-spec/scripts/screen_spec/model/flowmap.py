@@ -19,6 +19,10 @@ REASON_NO_PAGE = "정리 전(sources 페이지 없음)"
 REASON_NO_CURRENT = "현행 판본 없음"
 REASON_MANY_CURRENT = "현행 판본이 둘 이상"
 REASON_BAD_MODEL = "현행 모델을 읽을 수 없음"
+UNKNOWN_V01 = "화면 모델 0.1"
+UNKNOWN_NO_TRANSITIONS = "상태 전이가 없음"
+UNKNOWN_NO_DEFAULT = "kind: default 상태가 없음"
+NEXT = "next"
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,7 @@ def _build(ctx):
     pages = wk_sources.load(ctx)
     broken = _broken_models(ctx)
     nodes, retired, edges, entries = [], [], [], {}
+    models = {}   # 현행 화면 ID -> 모델
     pairs = {}   # (src, dst) -> 라벨 목록
     ids = sorted((ctx.nfc(k), k) for k in registry if isinstance(k, str))
     for sid, key in ids:
@@ -79,12 +84,20 @@ def _build(ctx):
         if status == CURRENT:
             froms, start = _entry(model, sid, pairs)
             entries[sid] = froms
+            models[sid] = model
             _next(model, sid, pairs)
         nodes.append(Node(sid, name, app, status, reason, rel, stem, start))
     for (src, dst), labels in pairs.items():
         edges.append(Edge(src, dst, tuple(labels)))
     edges.sort(key=lambda e: (e.src != EXTERNAL, e.src, e.dst))
-    return FlowMap(tuple(nodes), tuple(retired), tuple(edges), entries, {}, (), ())
+    auto, unknown = {}, []
+    for sid in sorted(models):
+        found = auto_targets(models[sid])
+        if isinstance(found, str):
+            unknown.append((sid, found))
+        else:
+            auto[sid] = tuple(t for t in found if t in models)
+    return FlowMap(tuple(nodes), tuple(retired), tuple(edges), entries, auto, tuple(unknown), ())
 
 
 def _text(value):
@@ -172,3 +185,111 @@ def _entry(model, sid, pairs):
 
 def _norm(s):
     return unicodedata.normalize("NFC", s)
+
+
+def auto_targets(model):
+    """사용자 조작 없이 닿는 대상 화면 ID(정렬·중복 없음). 판정 못 하면 이유 문자열(설계 5.3).
+
+    첫 `kind: default` 상태에서 `by`가 없는 전이만 따라 상태를 넓힌다.
+    """
+    if model.get("schema_version") != "0.2":
+        return UNKNOWN_V01
+    states = _items(model, "states")
+    if not any("transitions" in st for st in states):
+        return UNKNOWN_NO_TRANSITIONS
+    start = next((st for st in states if st.get("kind") == "default"), None)
+    if start is None or not isinstance(start.get("id"), str):
+        return UNKNOWN_NO_DEFAULT
+    by_id = {st["id"]: st for st in states if isinstance(st.get("id"), str)}
+    nexts = sorted({_norm(t) for it in _items(model, NEXT) for t in _targets(it, "to") if screens.ID_RE.fullmatch(_norm(t))})
+    out, seen, todo = set(), {start["id"]}, [start["id"]]
+    while todo:
+        trs = by_id[todo.pop()].get("transitions")
+        for tr in [t for t in trs if isinstance(t, dict)] if isinstance(trs, list) else []:
+            to = tr.get("to")
+            if "by" in tr or not isinstance(to, str):
+                continue
+            if to == NEXT:
+                out.update(nexts)
+            elif to in by_id:
+                if to not in seen:
+                    seen.add(to)
+                    todo.append(to)
+            elif screens.ID_RE.fullmatch(_norm(to)):
+                out.add(_norm(to))
+    return tuple(sorted(out))
+
+
+def cycles(graph):
+    """순환마다 ("A", "B", "A") 꼴 경로 하나. 요소의 가장 작은 ID 순.
+
+    SCC(Tarjan, 반복형)에서 노드 둘 이상이거나 자기 간선이 있는 요소만 본다.
+    요소의 가장 작은 노드 S에서 BFS(이웃은 정렬 순)해 처음 S로 돌아오는 노드까지의 경로를 낸다.
+    """
+    adj = {}
+    for src, dsts in graph.items():
+        adj.setdefault(src, set()).update(dsts)
+        for d in dsts:
+            adj.setdefault(d, set())
+    adj = {k: sorted(v) for k, v in adj.items()}
+    out = []
+    for comp in _sccs(adj):
+        members = set(comp)
+        s = min(members)
+        if len(members) < 2 and s not in adj[s]:
+            continue
+        parent, queue = {s: None}, [s]
+        for u in queue:
+            if s in adj[u]:
+                out.append(tuple(_route(parent, u) + [s]))
+                break
+            for v in adj[u]:
+                if v in members and v not in parent:
+                    parent[v] = u
+                    queue.append(v)
+    return sorted(out, key=lambda p: (min(p), p))
+
+
+def _route(parent, node):
+    path = []
+    while node is not None:
+        path.append(node)
+        node = parent[node]
+    return path[::-1]
+
+
+def _sccs(adj):
+    """Tarjan, 반복형. 노드와 이웃은 정렬 순으로 본다."""
+    index, low, on, stack, comps = {}, {}, set(), [], []
+    for root in sorted(adj):
+        if root in index:
+            continue
+        index[root] = low[root] = len(index)
+        stack.append(root)
+        on.add(root)
+        work = [(root, iter(adj[root]))]
+        while work:
+            u, it = work[-1]
+            for v in it:
+                if v not in index:
+                    index[v] = low[v] = len(index)
+                    stack.append(v)
+                    on.add(v)
+                    work.append((v, iter(adj[v])))
+                    break
+                if v in on:
+                    low[u] = min(low[u], index[v])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[u])
+                if low[u] == index[u]:
+                    comp = []
+                    while True:
+                        w = stack.pop()
+                        on.discard(w)
+                        comp.append(w)
+                        if w == u:
+                            break
+                    comps.append(comp)
+    return comps

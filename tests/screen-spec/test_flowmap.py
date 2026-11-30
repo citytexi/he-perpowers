@@ -57,7 +57,7 @@ class FlowmapCase(unittest.TestCase):
         self.assertEqual([(e.src, e.dst) for e in fm.edges],
                          [(EXTERNAL, "A-001"), ("A-001", "A-002"), ("A-001", "H-001")])
         self.assertEqual(fm.entries, {"A-001": frozenset()})
-        self.assertEqual((fm.auto, fm.unknown, fm.alerts, fm.retired), ({}, (), (), ()))
+        self.assertEqual((fm.auto, fm.unknown, fm.alerts, fm.retired), ({}, (("A-001", "화면 모델 0.1"),), (), ()))
 
     def pending(self, edits):
         n = self.build(edits).nodes[0]
@@ -117,8 +117,85 @@ class FlowmapCase(unittest.TestCase):
         self.assertEqual(fm.entries, {"A-001": frozenset({"A-002"})})
         self.assertTrue(fm.nodes[0].start)
 
+    def test_build_auto_keeps_current_targets_only(self):
+        with mock.patch.object(flowmap, "auto_targets", return_value=("A-001", "A-002", "H-001")):
+            fm = self.build()
+        self.assertEqual((fm.auto, fm.unknown), ({"A-001": ("A-001",)}, ()))
+        with mock.patch.object(flowmap, "auto_targets", return_value=("A-002",)):
+            self.assertEqual(self.build().auto, {"A-001": ()})
+
     def test_registry_none(self):
         self.assertIsNone(self.build({REG: None}))
+
+
+def model(states, nxt=("A-002", "H-001"), version="0.2"):
+    return {"schema_version": version,
+            "next": [{"when": "w", "to": list(nxt)}],
+            "states": states}
+
+
+def st(sid, kind, *trs):
+    d = {"id": sid, "kind": kind}
+    if trs is not None and trs != (None,):
+        d["transitions"] = [{"when": "w", **tr} for tr in trs]
+    return d
+
+
+class AutoTargetsCase(unittest.TestCase):
+    def test_auto_next_expands_all_next(self):
+        m = model([st("default", "default", {"to": "next"})])
+        self.assertEqual(flowmap.auto_targets(m), ("A-002", "H-001"))
+
+    def test_auto_direct_screen(self):
+        m = model([st("default", "default", {"to": "loading"}, {"to": "H-001"}),
+                   st("loading", "loading", {"to": "A-002"}, {"to": "default"})], nxt=("B-001",))
+        self.assertEqual(flowmap.auto_targets(m), ("A-002", "H-001"))
+
+    def test_auto_skips_user_action(self):
+        m = model([st("default", "default", {"to": "retry"}),
+                   st("retry", "error-recoverable", {"to": "next", "by": "btn"}, {"to": "H-001", "by": "btn"})])
+        self.assertEqual(flowmap.auto_targets(m), ())
+
+    def test_auto_back_external_ignored(self):
+        m = model([st("default", "default", {"to": "back"}, {"to": "external"}, {"to": "A-002"})],
+                  nxt=("back", "H-001"))
+        self.assertEqual(flowmap.auto_targets(m), ("A-002",))
+
+    def test_auto_unknown_reasons(self):
+        ok = [st("default", "default", {"to": "next"})]
+        self.assertEqual(flowmap.auto_targets(model(ok, version="0.1")), "화면 모델 0.1")
+        self.assertEqual(flowmap.auto_targets(model([st("default", "default", None)])), "상태 전이가 없음")
+        self.assertEqual(flowmap.auto_targets(model([st("x", "loading", {"to": "next"})])),
+                         "kind: default 상태가 없음")
+
+
+class CyclesCase(unittest.TestCase):
+    def graph(self, *pairs):
+        g = {}
+        for a, b in pairs:
+            g[a] = (*g.get(a, ()), b)
+        return g
+
+    def test_cycle_shortest_lexicographic(self):
+        g = self.graph(("A", "B"), ("B", "C"), ("C", "B"), ("C", "D"), ("D", "A"), ("A", "D"))
+        self.assertEqual(flowmap.cycles(g), [("A", "D", "A")])
+
+    def test_cycle_self_loop(self):
+        self.assertEqual(flowmap.cycles({"A": ("A",)}), [("A", "A")])
+
+    def test_cycle_reviewer_case(self):
+        g = self.graph(("A", "B"), ("B", "C"), ("C", "B"), ("C", "D"), ("D", "A"))
+        self.assertEqual(flowmap.cycles(g), [("A", "B", "C", "D", "A")])
+
+    def test_user_cycle_not_reported(self):
+        login = model([st("default", "default", {"to": "H-001", "by": "go"})], nxt=("H-001",))
+        home = model([st("default", "default", {"to": "A-002", "by": "go"})], nxt=("A-002",))
+        auto = {"A-002": flowmap.auto_targets(login), "H-001": flowmap.auto_targets(home)}
+        self.assertEqual(flowmap.cycles(auto), [])
+
+    def test_cycles_independent_and_sorted(self):
+        g = {"Z": ("Y",), "Y": ("Z",), "B": ("C",), "C": ("B",), "D": ("B",)}
+        self.assertEqual(flowmap.cycles(g), [("B", "C", "B"), ("Y", "Z", "Y")])
 
 
 if __name__ == "__main__":
