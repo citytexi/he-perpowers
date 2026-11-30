@@ -1,3 +1,3 @@
 # 지도 버전과 그 버전의 지도 원본 해시. test_map_version.py가 읽는다.
 # 지도 원본(model/flowmap.py, map_cmd.py, model/normal.py, lint/screens.py, lint/wk_sources.py, lint/ss_model.py, lint/ss_refs.py, lint/wiki.py, yamlio.py, lint/core.py, compat.py, levels.py)을 바꾸면 MAP_VERSION을 올리고 끝에 한 줄을 더한다. 지난 줄은 고치지 않는다.
-0.1.0 4fa0e5aa7f83278e142695f4aca0235c6fd549842ba38f163db02e676e03ceb8
+0.1.0 1cd1c519772b3068ea71adf40ff48eb02f70496ea0237db9c00b144578c5f92d

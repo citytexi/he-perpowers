@@ -4,13 +4,17 @@
 """
 import datetime
 import re
+from pathlib import Path
 
-from . import yamlio
+from . import compat, fsutil, outfile, yamlio
+from .lint import wiki
+from .lint.core import build_context
 from .model import flowmap
 from .model.flowmap import CURRENT, EXTERNAL, PENDING, UNPLANNED
 
 MAP_VERSION = "0.1.0"
 MAP_REL = "wiki/화면-지도.md"
+MAX_READ = 4 * 1024 * 1024
 MARKER_RE = re.compile(r"<!-- screen-spec-map ([0-9]+\.[0-9]+\.[0-9]+) -->")
 
 NONE = "없음"
@@ -20,6 +24,42 @@ NOTE = "> `screen-spec map`이 만든 페이지다. 손으로 고치지 않는�
 CLASS_DEFS = ("classDef unplanned stroke-dasharray: 5 5",
               "classDef pending stroke-dasharray: 2 2",
               "classDef other fill:#eee")
+
+
+def run(root, check, today=None):
+    """(출력 줄, 종료 코드). 오류나 갱신 필요 줄이 있으면 1."""
+    lines = _run(Path(root), check, today or datetime.date.today())
+    bad = any(l.split("\t", 1)[0] in ("오류", "갱신 필요") for l in lines)
+    return lines, 1 if bad else 0
+
+
+def _run(root, check, today):
+    ctx = build_context(root, None)
+    if ctx.config is None:
+        return [outfile.line("오류", compat.CONFIG_FILE, ctx.config_error)]
+    if wiki.state(ctx) != wiki.STATE_READY:
+        return [outfile.line("오류", "wiki/", "위키가 초기화되지 않았다. screen-spec init 또는 sync를 먼저 실행한다")]
+    old = None
+    path = root / MAP_REL
+    if fsutil.exists(path) and not path.is_symlink():
+        try:
+            old = fsutil.read_regular(path, MAX_READ).decode("utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
+        _front, version, _body = split(old)
+        if version is None:
+            return [outfile.line("오류", MAP_REL, "screen-spec map이 만든 페이지가 아니다(표식 없음). 옮긴 뒤 다시 실행한다")]
+        if compat.version_key(version) > compat.version_key(MAP_VERSION):
+            return [outfile.line("오류", MAP_REL, f"더 새 플러그인({version})이 만든 지도다. 플러그인을 업데이트한다")]
+    try:
+        fm = flowmap.build(ctx)
+        if fm is None:
+            return [outfile.line("오류", "screen-ids.yaml", "등록부를 읽을 수 없어 지도를 만들지 않았다")]
+        apps = list(ctx.config["apps"]) if isinstance(ctx.config.get("apps"), dict) else []
+        data = page(body(fm, apps), today, old).encode("utf-8")
+    except Exception as exc:   # 계산 오류로 기존 지도를 잃지 않는다
+        return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
+    return [outfile.write(root, MAP_REL, data, check)]
 
 
 def body(fm, apps):
@@ -36,7 +76,8 @@ def body(fm, apps):
     out += ["", "## 알림", ""]
     out += _alerts(fm) if fm.alerts else [NONE]
     out += ["", "## 자동 이동 판정 불가", ""]
-    out += [f"- {sid} {names[sid].name if sid in names else ''}: {reason}" for sid, reason in fm.unknown] or [NONE]
+    out += [f"- {' '.join(p for p in (sid, names[sid].name if sid in names else '') if p)}: {reason}"
+            for sid, reason in fm.unknown] or [NONE]
     out += ["", "## 빠진 화면", ""]
     out += [f"- {sid} {name} ({app})" for sid, name, app in fm.retired] or [NONE]
     return "\n".join(out) + "\n"
