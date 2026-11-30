@@ -18,9 +18,12 @@ RECORD = HERE / "map-versions.txt"
 
 
 def map_sources():
-    """지도 본문을 정하는 파일(PLUGIN 기준 경로, 정렬)."""
+    """지도 본문을 정하는 파일(PLUGIN 기준 경로, 정렬). 노드 상태를 정하는 검증·스키마·옛 형식 변환도 넣는다."""
+    schemas = [f"schema/{p.name}" for p in (PLUGIN / "schema").glob("*.json")]
     return sorted(["scripts/screen_spec/model/flowmap.py", "scripts/screen_spec/map_cmd.py",
-                   "scripts/screen_spec/model/normal.py", "scripts/screen_spec/lint/screens.py",
+                   "scripts/screen_spec/model/normal.py", "scripts/screen_spec/model/__init__.py",
+                   "scripts/screen_spec/model/validate.py", "scripts/screen_spec/model/schema.py",
+                   "scripts/screen_spec/model/migrate.py", *schemas, "scripts/screen_spec/lint/screens.py",
                    "scripts/screen_spec/lint/wk_sources.py", "scripts/screen_spec/lint/ss_model.py",
                    "scripts/screen_spec/lint/ss_refs.py", "scripts/screen_spec/lint/wiki.py",
                    "scripts/screen_spec/yamlio.py", "scripts/screen_spec/lint/core.py",
@@ -50,6 +53,13 @@ class MapVersionTest(unittest.TestCase):
         for rel in map_sources():
             self.assertTrue((PLUGIN / rel).is_file(), rel)
         self.assertIn("scripts/screen_spec/map_cmd.py", map_sources())
+
+    def test_sources_cover_status_modules(self):
+        # 노드 상태(현행·정리 전)를 정하는 검증·스키마·옛 형식 변환도 지도 원본이다
+        for rel in ["scripts/screen_spec/model/__init__.py", "scripts/screen_spec/model/validate.py",
+                    "scripts/screen_spec/model/schema.py", "scripts/screen_spec/model/migrate.py",
+                    *[f"schema/{p.name}" for p in sorted((PLUGIN / "schema").glob("*.json"))]]:
+            self.assertIn(rel, map_sources())
 
     def test_record_is_current(self):
         digest = sources_sha256()

@@ -16,11 +16,12 @@ UNPLANNED = "unplanned"
 EXTERNAL = "external"
 BACK = "back"
 
-REASON_NO_PAGE = "정리 전(sources 페이지 없음)"
+REASON_NO_PAGE = "sources 페이지 없음"
 REASON_NO_CURRENT = "현행 판본 없음"
 REASON_MANY_CURRENT = "현행 판본이 둘 이상"
 REASON_BAD_MODEL = "현행 모델을 읽을 수 없음"
 UNKNOWN_V01 = "화면 모델 0.1"
+UNKNOWN_VERSION = "화면 모델 {}"
 UNKNOWN_NO_TRANSITIONS = "상태 전이가 없음"
 UNKNOWN_NO_DEFAULT = "kind: default 상태가 없음"
 NEXT = "next"
@@ -251,13 +252,22 @@ def _targets(item, key):
     return [t for t in value if isinstance(t, str)] if isinstance(value, list) else []
 
 
+def _unique(targets):
+    """항목 하나의 대상(NFC). 같은 대상은 처음 것만 남긴다(입력 순서)."""
+    out = []
+    for t in targets:
+        if _norm(t) not in out:
+            out.append(_norm(t))
+    return out
+
+
 def _next(model, sid, pairs):
     for raw in _items(model, "next"):
         item = flow([raw], "to")[0]
         label = _label(raw)
-        for to in _targets(item, "to"):
+        for to in _unique(_targets(item, "to")):
             if to != BACK:
-                _add(pairs, sid, _norm(to), label)
+                _add(pairs, sid, to, label)
 
 
 def _entry(model, sid, pairs):
@@ -265,12 +275,12 @@ def _entry(model, sid, pairs):
     froms, start = set(), False
     for raw in _items(model, "entry"):
         item = flow([raw], "from")[0]
-        for fr in _targets(item, "from"):
+        for fr in _unique(_targets(item, "from")):
             if fr == EXTERNAL:
                 start = True
                 _add(pairs, EXTERNAL, sid, _text(raw.get("when")))
             elif fr != BACK:
-                froms.add(_norm(fr))
+                froms.add(fr)
     return frozenset(froms), start
 
 
@@ -283,8 +293,9 @@ def auto_targets(model):
 
     첫 `kind: default` 상태에서 `by`가 없는 전이만 따라 상태를 넓힌다.
     """
-    if model.get("schema_version") != "0.2":
-        return UNKNOWN_V01
+    version = model.get("schema_version")
+    if version != "0.2":
+        return UNKNOWN_V01 if version == "0.1" else UNKNOWN_VERSION.format(version)
     states = _items(model, "states")
     if not any("transitions" in st for st in states):
         return UNKNOWN_NO_TRANSITIONS

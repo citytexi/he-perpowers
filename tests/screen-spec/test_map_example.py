@@ -36,7 +36,7 @@ D1_DOC = "raw/shop/D-001_초안/D-001-초안-기획-v0.0.1.md"
 NODES = [
     ("A-001", "shop", CURRENT, None, True),
     ("A-002", "shop", CURRENT, None, False),
-    ("D-001", "shop", PENDING, "정리 전(sources 페이지 없음)", False),
+    ("D-001", "shop", PENDING, "sources 페이지 없음", False),
     ("H-001", "shop", UNPLANNED, None, False),
     ("L-001", "shop", CURRENT, None, True),
     ("M-001", "shop", CURRENT, None, False),

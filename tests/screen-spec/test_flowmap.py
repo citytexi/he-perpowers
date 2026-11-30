@@ -68,7 +68,7 @@ class FlowmapCase(unittest.TestCase):
         return n.reason
 
     def test_pending_reasons(self):
-        self.assertEqual(self.pending({PAGE: None}), "정리 전(sources 페이지 없음)")
+        self.assertEqual(self.pending({PAGE: None}), "sources 페이지 없음")
         self.assertEqual(self.pending({PAGE: read(PAGE).replace("status: current", "status: partial")}),
                          "현행 판본 없음")
         stem2 = "A-001-스플래시-기획-v0.0.2"
@@ -112,6 +112,15 @@ class FlowmapCase(unittest.TestCase):
             fm = self.build({MODEL: with_next("  - when: 가\n    to: H-001\n  - when: 나\n    to: [3, null, A-002]\n"
                                               "  - 문자열\n")})
         self.assertEqual([(e.src, e.dst) for e in fm.edges if e.src != EXTERNAL], [("A-001", "A-002")])
+
+    def test_repeated_target_labelled_once(self):
+        # 같은 항목 안의 중복 대상은 SS 규칙이 막을 수 있다. 오류 검사를 건너뛰고 라벨 중복만 본다
+        text = with_next("  - when: 가\n    to: [H-001, H-001]\n")
+        text = text.replace("    from: [external]\n", "    from: [external, external]\n", 1)
+        with mock.patch.object(flowmap, "_broken_models", return_value=set()):
+            fm = self.build({MODEL: text})
+        self.assertEqual(self.edges(fm)[("A-001", "H-001")], ("가",))
+        self.assertEqual(fm.edges[0], Edge(EXTERNAL, "A-001", ("앱 아이콘으로 실행", "푸시 알림이나 딥링크로 실행")))
 
     def test_entries_from_screens(self):
         text = read(MODEL).replace("    from: [external]\n  - when: 푸시", "    from: [external, A-002, back]\n  - when: 푸시", 1)
@@ -275,6 +284,7 @@ class AutoTargetsCase(unittest.TestCase):
     def test_auto_unknown_reasons(self):
         ok = [st("default", "default", {"to": "next"})]
         self.assertEqual(flowmap.auto_targets(model(ok, version="0.1")), "화면 모델 0.1")
+        self.assertEqual(flowmap.auto_targets(model(ok, version="0.3")), "화면 모델 0.3")
         self.assertEqual(flowmap.auto_targets(model([st("default", "default", None)])), "상태 전이가 없음")
         self.assertEqual(flowmap.auto_targets(model([st("x", "loading", {"to": "next"})])),
                          "kind: default 상태가 없음")
