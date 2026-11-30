@@ -40,7 +40,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 2. **이미 정리된 원본인지 본다.** 같은 stem의 `wiki/sources/<stem>.md`가 있으면 이미 정리된 원본이다. 새 페이지와 새 미결 항목을 만들지 않는다. 기존 sources 페이지, 개념 페이지, `open-questions.md` 항목을 갱신한다. 원본이 그대로면 바꿀 것이 없다고 보고한다.
 3. **분석한다.** 파일을 쓰기 전에 `wiki-rules.md` "ingest"의 2단계 항목을 글로 정리한다. 엔티티와 개념 후보는 `wiki-rules.md` "페이지 생성 기준"으로 거르고, 페이지 이름은 `wiki-rules.md` "파일명"으로 정한다. 단일 모드면 정리한 것을 사용자와 논의한 뒤 생성한다.
 4. **생성한다.** `wiki-rules.md` "ingest"의 3~8단계를 따른다. 판본 상태는 `wiki-rules.md` "판본 상태 작업"을 따른다. 이미지가 있으면 `wiki-rules.md` "이미지"를 따른다.
-5. **끝낸다.** `screen-spec lint`를 실행해 오류가 0이 될 때까지 고친다. WK-01은 예외다(아래 "지키는 것"). 이번 대상이 아닌 원본의 WK-06은 `wiki-rules.md` "ingest" 9단계를 따른다. `wiki/index.md`와 `wiki/log.md`가 갱신됐는지 확인한다.
+5. **끝낸다.** 화면 기획 문서를 처리했으면 `screen-spec map`을 실행한다. 지도 페이지 `wiki/화면-지도.md`는 손으로 고치지 않는다. 그다음 `screen-spec lint`를 실행해 오류가 0이 될 때까지 고친다. WK-01은 예외다(아래 "지키는 것"). 이번 대상이 아닌 원본의 WK-06은 `wiki-rules.md` "ingest" 10단계를 따른다. `wiki/index.md`와 `wiki/log.md`가 갱신됐는지 확인한다.
 
 ## 화면 기획 문서
 
@@ -59,8 +59,9 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 ## 끝내는 조건
 
 - 대상 원본마다 `wiki/sources/<stem>.md`가 있다.
-- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01과 이번 대상이 아닌 원본의 WK-06뿐이며, 둘 다 보고한 상태다. WK-06은 `wiki-rules.md` "ingest" 9단계를, WK-01은 확인까지 받는 `wiki-rules.md` "공통 규칙" 5를 따른다.
+- `screen-spec lint` 출력의 둘째 칸에 `오류`가 없다. 남는 오류는 WK-01과 이번 대상이 아닌 원본의 WK-06뿐이며, 둘 다 보고한 상태다. WK-06은 `wiki-rules.md` "ingest" 10단계를, WK-01은 확인까지 받는 `wiki-rules.md` "공통 규칙" 5를 따른다.
 - `wiki/index.md`와 `wiki/log.md`에 이번 작업이 반영됐다.
+- 화면 기획 문서를 처리했으면 `screen-spec map`을 실행했다(`wiki/화면-지도.md`는 손으로 고치지 않는다).
 - 배치 모드면 끝에 한 번에 보고한다: "소스 N개 처리, 페이지 M개 생성·갱신, 모순 K건". 모순 건은 등록한 `open-questions.md` 항목을 함께 든다.
 
 ## 지키는 것

@@ -150,7 +150,8 @@ ingest는 **분석 → 생성** 2단계다. 읽자마자 파일을 쓰지 않는
 6. **overview**: 이 소스가 현재 논지를 강화하거나 뒤집으면 `wiki/overview.md`를 고친다.
 7. **index**: 새 페이지를 카탈로그에 더하고 판본 표기를 맞춘다.
 8. **log**: `## [YYYY-MM-DD] ingest | <원본 제목>` 한 줄을 덧붙인다.
-9. **lint**: `screen-spec lint`로 오류 0을 확인한다([공통 규칙](#공통-규칙) 5).
+9. **화면 지도**: 화면 기획 문서를 ingest했으면 `screen-spec map`을 실행한다. `wiki/화면-지도.md`는 손으로 고치지 않는다.
+10. **lint**: `screen-spec lint`로 오류 0을 확인한다([공통 규칙](#공통-규칙) 5).
    - 이번 ingest 대상이 아닌 원본의 WK-06(sources 페이지 없음)은 고치지 않는다. 그 원본의 페이지를 대신 만들지 않고, "ingest할 원본이 남았다"고 원본 경로와 함께 사용자에게 보고한다.
 
 ### 화면 기획 문서
@@ -351,6 +352,7 @@ updated: YYYY-MM-DD
 ## 개요
 - [[overview]] — 위키 전체 논지
 - [[open-questions]] — 미결과 모순
+- [[화면-지도]] — 화면 목록과 흐름
 - [[conventions.local]] — 이 저장소 전용 계약
 
 ## Sources
@@ -369,6 +371,7 @@ updated: YYYY-MM-DD
 ```
 
 - Sources 줄은 `- [[<stem>]] <표기> — <한 줄 요약>` 순서로 쓴다. 표기(`**현행 정본**`, `🔁 [[<대체 판본>]]으로 대체됨`, partial이면 둘 다와 범위)는 링크 바로 뒤에 둔다. 표기의 뜻은 [wiki-conventions.md](wiki-conventions.md) §2를 따른다.
+- 개요에 `[[화면-지도]]` 줄을 둔다. 이 페이지는 `screen-spec map`이 만들며([화면 지도](install.md#화면-지도)), 손으로 고치지 않는다. 지도가 아직 없는 저장소는 `screen-spec map`을 실행한 뒤에 줄을 더한다.
 - 머리 줄의 `페이지 수`는 Sources, Concepts, Entities, Synthesis 절에 적은 페이지 수다. 개요 절의 페이지는 세지 않는다.
 - sources 페이지를 만들거나 `status`를 바꾸면 그 줄도 함께 고친다. 어긋나면 lint WK-08이 잡는다.
 - 구현 문서 허브 포인터를 둔다면 이 파일에 하나만 둔다.
