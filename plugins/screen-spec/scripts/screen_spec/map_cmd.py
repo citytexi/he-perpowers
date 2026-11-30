@@ -43,7 +43,7 @@ def _run(root, check, today):
     path = root / MAP_REL
     if fsutil.exists(path) and not path.is_symlink():
         try:
-            old = fsutil.read_regular(path, MAX_READ).decode("utf-8")
+            old = _normal(fsutil.read_regular(path, MAX_READ).decode("utf-8-sig"))
         except (OSError, UnicodeDecodeError) as exc:
             return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
         _front, version, _body = split(old)
@@ -58,6 +58,8 @@ def _run(root, check, today):
         data = page(body(fm, config_apps(ctx)), today, old).encode("utf-8")
     except Exception as exc:   # 계산 오류로 기존 지도를 잃지 않는다
         return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
+    if old is not None and old.encode("utf-8") == data:
+        return [outfile.line("유지", MAP_REL)]   # CRLF·BOM 체크아웃은 고친 것으로 보지 않는다
     return [outfile.write(root, MAP_REL, data, check)]
 
 
@@ -101,8 +103,10 @@ def page(body_text, today, old):
 def split(text):
     """(프론트매터 dict | None, 표식 버전 | None, 본문). 본문은 프론트매터 닫는 `---\\n` 다음부터.
 
+    CRLF는 LF로 바꿔 읽는다(Windows autocrlf 체크아웃). 본문도 LF로 돌려준다.
     프론트매터가 없거나 읽을 수 없으면 dict 자리는 None이다. 예외를 내지 않는다.
     """
+    text = _normal(text)
     rest, front = text, None
     if text.startswith("---\n"):
         end = _front_end(text)
@@ -116,6 +120,11 @@ def split(text):
     first = rest.split("\n", 1)[0]
     m = MARKER_RE.fullmatch(first.rstrip("\r"))
     return front, m.group(1) if m else None, rest
+
+
+def _normal(text):
+    """CRLF를 LF로. 생성 페이지를 비교하는 wk_gen·sync와 같은 기준이다."""
+    return text.replace("\r\n", "\n")
 
 
 def _front_end(text):

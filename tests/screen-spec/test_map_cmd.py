@@ -120,6 +120,26 @@ class MapCmdTest(unittest.TestCase):
         self.assertEqual((kinds(lines), code), (["오류"], 1))
         self.assertEqual(target.read_text(encoding="utf-8"), "x")
 
+    def test_crlf_bom_checkout_kept(self):
+        root = self.repo()
+        path = root / map_cmd.MAP_REL
+        lf = path.read_bytes()
+        crlf = lf.replace(b"\n", b"\r\n")
+        for data in (crlf, b"\xef\xbb\xbf" + lf, b"\xef\xbb\xbf" + crlf):
+            path.write_bytes(data)
+            self.assertEqual(map_cmd.run(root, True, D2), ([f"유지\t{map_cmd.MAP_REL}"], 0))
+            self.assertEqual(map_cmd.run(root, False, D2), ([f"유지\t{map_cmd.MAP_REL}"], 0))
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_crlf_stale_updated(self):
+        root = self.repo()
+        path = root / map_cmd.MAP_REL
+        lf = path.read_bytes()
+        path.write_bytes((lf + "\n손 편집\n".encode("utf-8")).replace(b"\n", b"\r\n"))
+        self.assertEqual(map_cmd.run(root, True, D2), ([f"갱신 필요\t{map_cmd.MAP_REL}"], 1))
+        self.assertEqual(map_cmd.run(root, False, D2), ([f"갱신\t{map_cmd.MAP_REL}"], 0))
+        self.assertEqual(path.read_bytes(), lf)
+
     def test_cli_map(self):
         root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         res = subprocess.run(lintcase.CLI + ["map", "--root", str(root)], capture_output=True, text=True,

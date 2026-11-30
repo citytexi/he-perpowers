@@ -117,6 +117,17 @@ class Freshness(SmCase):
         self.assertNotEqual(text, MAP_TEXT)
         self.assertEqual(self.freshness({REL: text}), [])
 
+    def test_crlf_bom_checkout_is_fresh(self):
+        lf = MAP_TEXT.encode("utf-8")
+        crlf = lf.replace(b"\n", b"\r\n")
+        for data in (crlf, b"\xef\xbb\xbf" + lf, b"\xef\xbb\xbf" + crlf):
+            self.assertEqual(self.freshness({REL: data}), [])
+
+    def test_crlf_body_differs(self):
+        data = (MAP_TEXT + "\n- 손으로 더함\n").replace("\n", "\r\n").encode("utf-8")
+        self.assertEqual(self.freshness({REL: data}),
+                         [("SM-04", "오류", REL, "지도가 화면 모델과 어긋난다. screen-spec map을 실행한다")])
+
     def test_stale_after_model_edit(self):
         root, _ = self.repo()
         (root / REG).write_text(RENAMED, encoding="utf-8")
