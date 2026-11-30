@@ -1,7 +1,7 @@
 """SM-01~SM-04: 화면 지도 검사 (설계 7.2, 7.4).
 
 SM-01~03은 화면 지도 계산(model/flowmap.py)의 알림을 그대로 Issue로 낸다. SM-04는 `wiki/화면-지도.md`가 최신인지 본다.
-위키가 준비되지 않았거나 등록부를 읽을 수 없어 지도를 계산하지 못하면 아무것도 내지 않는다.
+설정을 읽지 못했거나 위키가 준비되지 않았거나 등록부를 읽을 수 없어 지도를 계산하지 못하면 아무것도 내지 않는다.
 """
 from .. import compat, fsutil, outfile
 from ..model import flowmap
@@ -14,7 +14,7 @@ SM04 = "SM-04"
 def check(ctx):
     # map_cmd가 lint 패키지를 읽어 들이므로(map_cmd → outfile → lint.core) 순환을 피하려고 여기서 읽는다
     from .. import map_cmd
-    if wiki.state(ctx) != wiki.STATE_READY:
+    if not isinstance(ctx.config, dict) or wiki.state(ctx) != wiki.STATE_READY:
         return
     fm = flowmap.build(ctx)
     if fm is None:

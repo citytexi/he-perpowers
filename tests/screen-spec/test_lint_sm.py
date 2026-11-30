@@ -153,6 +153,12 @@ class Silent(SmCase):
         root, _ = self.repo({REG: None, REL: None}, map=False)
         self.assertEqual(self.issues(root), [])
 
+    def test_sm_silent_without_config(self):
+        root, first = self.repo({"screen-spec.config.yaml": None})
+        self.assertEqual(self.issues(root), [])
+        got = lintcase.lint(root, first, rules=("SM-", "LINT-ERR"))[1]
+        self.assertEqual(got, Counter())
+
     def test_sm_silent_when_wiki_uninit(self):
         root, _ = self.repo(wiki=False)
         self.assertEqual(self.issues(root), [])

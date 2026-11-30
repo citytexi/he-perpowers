@@ -65,7 +65,8 @@ def _run(root, check, today):
 
 def config_apps(ctx):
     """설정 `apps`의 앱 이름 순서. 설정이 없거나 형식이 다르면 빈 목록."""
-    return list(ctx.config["apps"]) if isinstance(ctx.config.get("apps"), dict) else []
+    config = ctx.config if isinstance(ctx.config, dict) else {}
+    return list(config["apps"]) if isinstance(config.get("apps"), dict) else []
 
 
 def body(fm, apps):
