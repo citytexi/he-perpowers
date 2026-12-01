@@ -64,6 +64,7 @@ H-001: {name: 홈, app: sample}
 - 새 ID는 그 접두사에 등록된 가장 큰 번호 + 1이다.
 - 아직 기획하지 않은 화면을 진입·다음 화면으로 가리키려면, 그 화면도 먼저 등록한다. 나중에 그 화면을 기획할 때는 등록된 ID와 이름을 그대로 쓴다.
 - 등록한 ID는 지우거나 다른 화면에 다시 주지 않는다. 옛 버전 문서가 그 ID를 계속 가리키기 때문이다.
+- "지우지 않는다"는 커밋된 ID에 적용한다. 브레인스토밍이 기획을 시작할 때 작업 트리 등록부에 등록한 ID는, 기획을 버리면 기준 커밋(`HEAD`) 등록부에 없는 것만 되돌린다.
 - 화면이 앱에서 빠지면 `retired: true`를 더한다. 같은 목적의 화면을 되살릴 때는 `retired`를 지우고 같은 ID를 쓴다. 목적이 다르면 새 ID를 쓴다.
 - 이름과 앱은 등록 뒤 바꾸지 않는다(§3 화면 이름).
 
@@ -98,8 +99,44 @@ H-001: {name: 홈, app: sample}
 - 화면 지도는 모든 화면과 흐름을 한 곳에서 보는 페이지다. 재생성할 수 있지만, 기획을 처음 보는 사람의 입구라서 설정과 상관없이 커밋한다.
 - `drafts/`는 승인 전 작업 공간이다.
   - 초안 기획 문서와 화면 모델의 파일명은 `raw/`와 같다.
-  - #8은 진행 기록 같은 다른 파일을 더할 수 있다. 형식과 이름은 #8이 정한다.
+  - 진행 기록 `progress.yaml`을 둔다(아래 진행 기록).
   - 위키 볼트, 위키 정리(ingest), lint의 검사 대상이 아니다.
+
+### 진행 기록
+
+경로 `drafts/<앱>/<화면ID>_<화면이름>/progress.yaml`. 스킬이 답을 받을 때마다 초안 한 쌍과 함께 갱신한다.
+
+```yaml
+progress_version: 1
+mode: new                 # new | revise
+screen: A-001
+parent: none              # revise면 부모 버전(v0.0.1)
+input:                    # 처음 받은 입력 그대로
+  name: 스플래시
+  action: 로고를 보여 주고 로그인 상태를 확인한다
+  entry: [{when: 앱 아이콘으로 실행, from: [external]}]
+  next: [{when: 로그인됨, to: [H-001]}, {when: 로그인 안 됨, to: [A-002]}]
+checklist:
+  - id: data-loading
+    status: closed        # open | closed | na | undecided
+    note: 토큰·버전 확인. 애니메이션과 동시에 시작
+  - id: dark-mode
+    status: na
+    note: 로고 하나뿐이고 배경색은 시스템을 따른다
+asked: 데이터가 먼저 받아와져도 3.5초를 유지하나요?
+registered: [A-001]       # 이 기획이 등록부에 더한 ID(§8.1a)
+```
+
+- 키: `progress_version`(1), `mode`(`new`|`revise`), `screen`, `parent`(`none` 또는 부모 버전), `input`(`name`, `action`, `entry`, `next`), `checklist`(`id`, `status`, `note`), `asked`, `registered`.
+- `status`:
+  - `open`: 아직 묻지 않음, 답 기다림.
+  - `closed`: 답을 받아 기획에 반영.
+  - `na`: 해당 없음. 이유를 `note`와 기획 문서에 적는다.
+  - `undecided`: 사용자가 정하지 못함. 기획 문서 미확정 사항에 적는다.
+  - 저장은 `open`이 하나도 없을 때만 한다.
+- 재개: 화면 폴더에 `progress.yaml`이 있으면 `asked`부터 이어 간다.
+- 키는 더하기만 한다. 형식을 바꿔야 하면 `progress_version`을 올린다. 스킬은 모르는 `progress_version`을 만나면 덮어쓰지 않고 멈춘다.
+- lint는 이 파일을 검사하지 않는다. `screen-spec save`가 저장에 성공하면 지운다.
 
 이 규칙은 `raw/<앱>/`(앱이 설정 `apps`에 있는 것)에만 적용된다. 그 밖의 `raw/` 파일(`raw/assets/`, 다른 정책 원본 등)은 llm-wiki 규칙(사람이 추가, 불변)을 따른다.
 
