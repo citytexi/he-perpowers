@@ -217,6 +217,9 @@ def _write(root, draft):
     except OSError as exc:
         return _rollback(root, files, dirs) + [
             outfile.line(levels.ERROR, current, f"쓰지 못했다: {outfile.exc_line(exc)}")]
+    except BaseException:   # KeyboardInterrupt 등: 한 쌍의 반쪽을 raw/에 남기지 않는다
+        _rollback(root, files, dirs)
+        raise
     return []
 
 
@@ -239,7 +242,7 @@ def _remove_draft(root, draft):
                                       f"지우지 못했다: {outfile.exc_line(exc)}. raw/에는 저장됐다. 이 파일은 직접 지운다"))
             continue
         lines.append(outfile.line("삭제", rel))
-    if not _names(folder):
+    if not _names(folder) and not stat.S_ISLNK(os.lstat(folder).st_mode):   # 링크 폴더는 rmdir이 ENOTDIR이다
         try:
             os.rmdir(folder)
         except OSError as exc:

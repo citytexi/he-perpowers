@@ -102,6 +102,8 @@ H-001: {name: 홈, app: sample}
   - 진행 기록 `progress.yaml`을 둔다(아래 진행 기록).
   - 위키 볼트, 위키 정리(ingest), lint의 검사 대상이 아니다.
 
+이 규칙은 `raw/<앱>/`(앱이 설정 `apps`에 있는 것)에만 적용된다. 그 밖의 `raw/` 파일(`raw/assets/`, 다른 정책 원본 등)은 llm-wiki 규칙(사람이 추가, 불변)을 따른다.
+
 ### 진행 기록
 
 경로 `drafts/<앱>/<화면ID>_<화면이름>/progress.yaml`. 스킬이 답을 받을 때마다 초안 한 쌍과 함께 갱신한다.
@@ -137,8 +139,6 @@ registered: [A-001]       # 이 기획이 등록부에 더한 ID(§8.1a)
 - 재개: 화면 폴더에 `progress.yaml`이 있으면 `asked`부터 이어 간다.
 - 키는 더하기만 한다. 형식을 바꿔야 하면 `progress_version`을 올린다. 스킬은 모르는 `progress_version`을 만나면 덮어쓰지 않고 멈춘다.
 - lint는 이 파일을 검사하지 않는다. `screen-spec save`가 저장에 성공하면 지운다.
-
-이 규칙은 `raw/<앱>/`(앱이 설정 `apps`에 있는 것)에만 적용된다. 그 밖의 `raw/` 파일(`raw/assets/`, 다른 정책 원본 등)은 llm-wiki 규칙(사람이 추가, 불변)을 따른다.
 
 ### 화면 이름
 

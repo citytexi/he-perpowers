@@ -17,7 +17,7 @@ from test_draft_check import (D, DOC_TEXT, ENV, H_DIR, H_DOC, H_MODEL, H_STEM, M
                               pair, one, snapshot)
 
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
-from screen_spec import draft_cmd, save_cmd  # noqa: E402
+from screen_spec import draft_cmd, fsutil, save_cmd  # noqa: E402
 
 REAL_IDS = ("+brand-area, +feedback-area, ~logo, ~status-message, ~retry-button, ~default, ~loading, "
             "~check-failed, ~offline, ~next")
@@ -297,6 +297,62 @@ class SaveCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertRegex(out[-1], rf"^오류\t{re.escape(D)}\t.*한 쌍이어야 한다")
         self.assertEqual(snapshot(root / "raw"), before)
+
+    def h_bumps(self):
+        return mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
+            sorted(save_cmd.claimed_ids(H_DOC)))], 0))
+
+    def test_keyboard_interrupt_rolls_back(self):
+        root = self.h_repo()
+        before = snapshot(root / "raw")
+        with mock.patch.object(save_cmd, "create", side_effect=nth_fails(2, KeyboardInterrupt())), \
+                self.assertRaises(KeyboardInterrupt):
+            save_cmd.save(root, H_DIR)
+        self.assertEqual(snapshot(root / "raw"), before)
+        self.assertFalse((root / H_RAW).exists())
+        self.assertTrue((root / H_DIR / (H_STEM + ".md")).is_file())
+
+    def test_rollback_failure_reported(self):
+        root = self.h_repo()
+        first = root / H_RAW / (H_STEM + ".md")
+
+        def fake_unlink(path, *a, **kw):
+            if Path(path) == first:
+                raise PermissionError(13, "Permission denied")
+            return REAL_UNLINK(path, *a, **kw)
+        with mock.patch.object(save_cmd, "create", side_effect=nth_fails(2, OSError("disk full"))), \
+                mock.patch("os.unlink", side_effect=fake_unlink):
+            out, code = save_cmd.save(root, H_DIR)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"오류\t{H_RAW}{H_STEM}.md\t되돌리지 못했다: PermissionError: [Errno 13] Permission denied", out)
+        self.assertRegex(out[-1], r"쓰지 못했다: OSError: disk full$")
+        self.assertTrue(first.is_file())   # 지우지 못한 파일과 그 폴더는 남는다
+
+    def test_ensure_dirs_refuses_symlink_without_bad_parent(self):
+        root = self.h_repo()
+        elsewhere = Path(self.tmp) / "elsewhere"
+        elsewhere.mkdir()
+        shutil.rmtree(root / "raw/shop")
+        (root / "raw/shop").symlink_to(elsewhere, target_is_directory=True)
+        with mock.patch.object(fsutil, "bad_parent", return_value=None), self.h_bumps(), \
+                mock.patch.object(draft_cmd, "check", return_value=([], 0)):
+            out, code = save_cmd.save(root, H_DIR)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out[-1], "오류\traw/shop/\t심볼릭 링크다")
+        self.assertEqual(list(elsewhere.iterdir()), [])
+
+    def test_symlinked_draft_folder_not_rmdir(self):
+        root = self.h_repo()
+        real_dir = Path(self.tmp) / "realdraft"
+        shutil.move(str(root / H_DIR.rstrip("/")), real_dir)
+        (root / H_DIR.rstrip("/")).symlink_to(real_dir, target_is_directory=True)
+        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), self.h_bumps():
+            out, code = save_cmd.save(root, H_DIR)
+        self.assertEqual(code, 0, out)
+        self.assertTrue((root / H_RAW / (H_STEM + ".md")).is_file())
+        self.assertNotIn(f"삭제\t{H_DIR}", out)
+        self.assertFalse([ln for ln in out if ln.startswith("오류\t")], out)
+        self.assertTrue((root / H_DIR.rstrip("/")).is_symlink())
 
     def run_cli_for(self, folder):
         res = subprocess.run(CLI + ["save", folder, "--root", str(self.root)],
