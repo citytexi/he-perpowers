@@ -159,6 +159,13 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertNotIn("Traceback", self.stderr)
 
+    def test_claude_gets_no_stdin(self):
+        # claude -p는 stdin을 기다린다. 부모의 stdin을 물려주면 백그라운드 실행에서 종료 1로 끝난다
+        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": "s"}', "")
+        with mock.patch.object(relay.subprocess, "run", return_value=done) as run:
+            relay.call(["x"], ".")
+        self.assertIs(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+
     def test_skill_command_permissions(self):
         cmd = relay.skill_cmd("claude", "/c", "m", None)
         self.assertIn("acceptEdits", cmd)

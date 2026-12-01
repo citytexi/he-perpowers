@@ -42,9 +42,10 @@ def user_cmd(claude, prompt, session):
 
 def call(cmd, cwd):
     """claude를 한 번 부르고 (result, session_id)를 돌려준다. 실패하면 RuntimeError."""
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    # stdin을 닫는다. claude -p는 stdin을 기다리고, 물려받은 stdin이 있으면 백그라운드 실행에서 실패한다
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if r.returncode != 0:
-        raise RuntimeError(f"claude 종료 코드 {r.returncode}: {r.stderr.strip()[:300]}")
+        raise RuntimeError(f"claude 종료 코드 {r.returncode}: {r.stderr.strip()[:300]} | stdout: {r.stdout.strip()[-300:]}")
     try:
         data = json.loads(r.stdout)
     except json.JSONDecodeError as e:
