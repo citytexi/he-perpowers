@@ -75,6 +75,7 @@ class RelayTest(unittest.TestCase):
             cmd += ["--user-session", user_session]
         env = {"FAKE_DIR": str(self.dir), "PATH": "/usr/bin:/bin"}
         r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        self.stderr = r.stderr
         return r.returncode, r.stdout.splitlines()
 
     def transcript(self):
@@ -145,6 +146,18 @@ class RelayTest(unittest.TestCase):
                                return_value=subprocess.CompletedProcess([], 0, "[1]", "")):
             with self.assertRaises(RuntimeError):
                 relay.call(["x"], ".")
+
+    def test_missing_workdir_exits_1_without_traceback(self):
+        (self.dir / "work").rmdir()
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", self.stderr)
+
+    def test_missing_claude_exits_1_without_traceback(self):
+        self.claude.unlink()
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", self.stderr)
 
     def test_skill_command_permissions(self):
         cmd = relay.skill_cmd("claude", "/c", "m", None)

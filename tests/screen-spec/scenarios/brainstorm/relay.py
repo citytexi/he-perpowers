@@ -118,7 +118,7 @@ def main(argv=None):
             if marker(message):
                 code = 0
                 break
-    except RuntimeError as e:
+    except (RuntimeError, OSError) as e:  # OSError: 작업 폴더나 claude 실행 파일이 없을 때
         print(f"오류: {e}", file=sys.stderr)
         code = 1
     print(f"스킬 세션\t{skill_session or ''}")
