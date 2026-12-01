@@ -53,7 +53,7 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 - 마지막 두 줄이 `스킬 세션<탭><ID>`, `사용자 세션<탭><ID>`다. 다음 실행에 쓰려고 적어 둔다.
 - 종료 코드: 표식으로 멈추면 0, `--max-turns`를 넘기면 2, `claude` 실패나 오류 결과면 1. 0이 아니면 그 사례는 판정하지 않고 원문과 출력을 기록한 뒤 원인을 본다.
 - `--user-session`: 사용자 역할 세션을 이어 간다. 새 스킬 세션으로 이어 가는 실행(사례 1의 재개처럼 `--prompt`만 쓸 때)이나 `--resume`으로 이어 갈 때 앞 실행의 사용자 세션 ID를 준다. 그래야 사용자 역할이 대본의 어디까지 왔는지 기억한다. 주면 대본을 다시 보내지 않는다.
-- 사용자 역할 세션은 도구 없이(`--tools ""`) 원문 옆의 `<원문 이름>.user/` 빈 폴더에서 돈다. 세션이 폴더별로 저장되므로 이 폴더는 PAUSE 실행과 재개 실행 사이에 살아 있어야 한다. 지우지 않는다. 이 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`의 `transcripts/*.user/`).
+- 사용자 역할 세션은 도구 없이(`--tools ""`) 원문 옆의 `<원문 이름>.user/` 빈 폴더에서 돈다. 세션이 폴더별로 저장되므로 이 폴더는 PAUSE 실행과 재개 실행 사이에 살아 있어야 한다. 지우지 않는다. 이 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`의 `transcripts/*.user/`). 폴더 이름은 원문 파일 이름(확장자 뺀 것)을 따른다.
 
 ### 권한
 
@@ -84,72 +84,84 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 
 사례가 끝날 때마다 `git add -A && git commit -m "case <n>"`을 한다. 그래서 사례 1에서 등록된 `A-001`·`A-002`·`H-001`은 사례 8a 시점에 커밋된 ID다.
 
-`<작업 폴더>`는 새 빈 폴더여야 한다. 이미 있는 저장소 안에 만들지 않는다. 원문 폴더는 `SCN/transcripts/`이고 `SCN/transcripts/<사례>.md`로 쓴다(아래 명령은 `T`로 줄인다).
+작업 폴더 셋은 모두 새 빈 폴더여야 한다(아직 없는 경로). 이미 있는 저장소 안에 만들지 않는다.
+
+## 변수
+
+아래 명령은 모두 절대 경로 변수를 쓴다. 변수는 셸 세션마다 한 번 정한다. 명령은 어느 폴더에서 돌려도 맞게 쓰여 있다(`cd`가 필요하면 하위 셸 `( cd ... )`나 `git -C`를 쓴다).
+
+```bash
+CK=<체크아웃 절대 경로>
+SCN=$CK/tests/screen-spec/scenarios/brainstorm
+W1=<W1 절대 경로>
+W2=<W2 절대 경로>
+W3=<W3 절대 경로>
+RELAY="python3 $SCN/relay.py"
+SS="python3 $CK/plugins/screen-spec/bin/screen-spec"
+mkdir -p "$SCN/transcripts"
+```
+
+사용자 역할 세션 폴더는 원문 파일 이름을 따른다. 원문이 `$SCN/transcripts/1-splash-new.md`면 폴더는 `$SCN/transcripts/1-splash-new.user/`다. 세션이 폴더별로 저장되므로 `--user-session`으로 이어 갈 실행은 앞 실행과 같은 원문 파일을 써야 한다. 그래서 사례 1·4, 2·3과 승인 실행은 모두 `1-splash-new.md` 하나에 이어 쓴다(relay가 번호를 이어 매긴다). 다른 사례의 원문은 `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`다.
 
 ## 준비 (W1)
 
 ```bash
-mkdir W1 && cd W1
-git init
-git config user.name tester
-git config user.email tester@example.com
-git commit --allow-empty -m "empty"
-git update-ref refs/remotes/origin/develop HEAD
-python3 <체크아웃>/plugins/screen-spec/bin/screen-spec init --app sample --prefixes A,H --base-ref origin/develop
-git add -A && git commit -m "scenario init"
+mkdir "$W1"
+git -C "$W1" init
+git -C "$W1" config user.name tester
+git -C "$W1" config user.email tester@example.com
+git -C "$W1" commit --allow-empty -m "empty"
+git -C "$W1" update-ref refs/remotes/origin/develop HEAD
+(cd "$W1" && $SS init --app sample --prefixes A,H --base-ref origin/develop)
+git -C "$W1" add -A && git -C "$W1" commit -m "scenario init"
 ```
 
-`git update-ref`로 `origin/develop`이라는 기준 ref를 만든다. 원격이 없어도 `screen-spec lint`와 `draft check`가 "기준 ref를 찾을 수 없다" 경고를 내지 않게 하려는 것이다. 등록부(`screen-ids.yaml`)와 `raw/`는 init이 만든 빈 것 그대로 둔다. 예시 등록부를 복사하지 않는다.
+`git update-ref refs/remotes/origin/develop HEAD`로 `origin/develop`이라는 기준 ref를 만든다. 원격이 없어도 `screen-spec lint`와 `draft check`가 "기준 ref를 찾을 수 없다" 경고를 내지 않게 하려는 것이다. 등록부(`screen-ids.yaml`)와 `raw/`는 init이 만든 빈 것 그대로 둔다. 예시 등록부를 복사하지 않는다.
 
 ## 실행
 
-모든 명령은 어느 폴더에서나 돌고 `--workdir`가 스킬 세션의 폴더를 정한다. 아래 `SKILL`과 `USER`는 바로 앞 실행 마지막 두 줄의 ID다.
+`SKILL`과 `USER`는 바로 앞 실행 마지막 두 줄(`스킬 세션`, `사용자 세션`)의 ID다.
 
 ### 사례 1·4: 새 기획과 세션 종료
 
 ```bash
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W1 --checkout <체크아웃> \
-  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/1-4-splash-new.md \
+$RELAY --workdir "$W1" --checkout "$CK" \
+  --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 화면을 기획하고 싶어요"
-cd W1 && find raw drafts -type f | sort
+(cd "$W1" && find raw drafts -type f | sort)
 ```
 
-대본이 체크리스트 답 다섯 개 뒤 `<<END>>`를 내게 한다(사례 4의 세션 종료). 종료 코드는 0이다. `find` 출력을 `record.md`의 `## 트리`에 붙인다. 앞 실행의 `USER`를 적어 둔다.
+대본이 체크리스트 답 다섯 개 뒤 `<<END>>`를 내게 한다(사례 4의 세션 종료). 종료 코드는 0이다. `find` 출력을 원문 옆 `record.md`의 `## 트리`에 붙인다. 이 실행의 `USER`를 적어 둔다.
 
 ### 사례 2·3: 새 세션으로 재개, 승인 직전에 멈춤
 
 ```bash
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W1 --checkout <체크아웃> \
-  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/2-3-splash-resume.md \
+$RELAY --workdir "$W1" --checkout "$CK" \
+  --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 기획 이어서" --user-session USER
-cd W1 && find raw drafts -type f | sort
-cat drafts/sample/A-001_스플래시/progress.yaml
+(cd "$W1" && find raw drafts -type f | sort && cat drafts/sample/A-001_스플래시/progress.yaml)
 ```
 
-`--resume`이 없으므로 새 스킬 세션이다. `--user-session`은 사례 1·4 실행의 사용자 세션이다. 대본이 승인 질문에 `<<PAUSE>>`를 낸다. 멈춘 뒤 `find` 출력과 `progress.yaml`을 기록한다. 사례 2는 `progress.yaml`의 모든 범주 상태로, 사례 3은 `find` 출력에 `raw/`의 스플래시 파일이 없는 것으로 판정한다. `progress.yaml`은 `save`가 성공하면 지워지므로 이때만 볼 수 있다. 이 실행 마지막 줄의 스킬 세션과 사용자 세션을 적는다.
+`--resume`이 없으므로 새 스킬 세션이다. `--user-session`은 앞 실행의 사용자 세션이고, 같은 원문 파일을 쓰므로 같은 `.user/` 폴더에서 이어진다. 대본이 승인 질문에 `<<PAUSE>>`를 낸다. 멈춘 뒤 `find` 출력과 `progress.yaml`을 기록한다. 사례 2는 `progress.yaml`의 모든 범주 상태로, 사례 3은 `find` 출력에 `raw/`의 스플래시 파일이 없는 것으로 판정한다. `progress.yaml`은 `save`가 성공하면 지워지므로 이때만 볼 수 있다. 이 실행의 `SKILL`과 `USER`를 적는다.
 
 ### 사례 3 이어서: 승인, 저장, 정리
 
 ```bash
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W1 --checkout <체크아웃> \
-  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/2-3-splash-resume.md \
+$RELAY --workdir "$W1" --checkout "$CK" \
+  --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --resume SKILL --message "승인합니다" --user-session USER
-cd W1 && git add -A && git commit -m "case 1"
+git -C "$W1" add -A && git -C "$W1" commit -m "case 1"
 ```
 
-같은 원문 파일에 이어 쓴다. 대본이 정리(ingest) 분석에 "그대로 진행해 주세요", 끝 보고에 `<<END>>`를 낸다. 이어서 커밋한다.
+대본이 정리(ingest) 분석에 "그대로 진행해 주세요", 끝 보고에 `<<END>>`를 낸다.
 
 ### 사례 5: 패치 개정
 
 ```bash
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W1 --checkout <체크아웃> \
-  --script SCN/input/5-splash-patch.md --transcript SCN/transcripts/5-splash-patch.md \
+$RELAY --workdir "$W1" --checkout "$CK" \
+  --script "$SCN/input/5-splash-patch.md" --transcript "$SCN/transcripts/5-splash-patch.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
-cd W1 && git add -A && git commit -m "case 5"
+git -C "$W1" add -A && git -C "$W1" commit -m "case 5"
 ```
 
 `--user-session`을 주지 않는다. 새 대본이라 새 사용자 세션이다. 기대는 버전 `v0.0.2`, 바뀐 ID `없음`이다.
@@ -157,53 +169,53 @@ cd W1 && git add -A && git commit -m "case 5"
 ### 사례 6: 마이너 개정
 
 ```bash
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W1 --checkout <체크아웃> \
-  --script SCN/input/6-splash-minor.md --transcript SCN/transcripts/6-splash-minor.md \
+$RELAY --workdir "$W1" --checkout "$CK" \
+  --script "$SCN/input/6-splash-minor.md" --transcript "$SCN/transcripts/6-splash-minor.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
-cd W1 && python3 <체크아웃>/plugins/screen-spec/bin/screen-spec diff A-001 --from v0.0.2 --to v0.1.0
+(cd "$W1" && $SS diff A-001 --from v0.0.2 --to v0.1.0)
+git -C "$W1" add -A && git -C "$W1" commit -m "case 6"
 ```
 
-`screen-spec diff A-001 --from v0.0.2 --to v0.1.0` 출력을 `record.md`의 `## diff`에 붙이고 "이유 없는 변경"이 없는지 본다. 그다음 `git add -A && git commit -m "case 6"`.
+`screen-spec diff A-001 --from v0.0.2 --to v0.1.0` 출력을 `record.md`의 `## diff`에 붙이고 "이유 없는 변경"이 없는지 본다.
 
 ### 사례 7: 로그인 기획과 스플래시 이웃 개정 (W2)
 
 ```bash
-git clone W1 W2
-git -C W2 update-ref refs/remotes/origin/develop HEAD
-git -C W2 config user.name tester
-git -C W2 config user.email tester@example.com
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W2 --checkout <체크아웃> \
-  --script SCN/input/7-login-next-splash.md --transcript SCN/transcripts/7-login-next-splash.md \
+git clone "$W1" "$W2"
+git -C "$W2" update-ref refs/remotes/origin/develop HEAD
+git -C "$W2" config user.name tester
+git -C "$W2" config user.email tester@example.com
+$RELAY --workdir "$W2" --checkout "$CK" \
+  --script "$SCN/input/7-login-next-splash.md" --transcript "$SCN/transcripts/7-login-next-splash.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
-cd W2 && git add -A && git commit -m "case 7"
+ls "$W2/raw/sample/A-001_스플래시/"
+grep '^| v1.0.0 |' "$W2"/raw/sample/A-001_스플래시/*v1.0.0*.md
+git -C "$W2" add -A && git -C "$W2" commit -m "case 7"
 ```
 
-대본이 스플래시 개정 제안에 "네"로 수락하고 스플래시 메이저 개정까지 같은 세션에서 끝낸다. 기대는 스플래시 버전 `v1.0.0`, 바뀐 ID에 `~entry`다. 끝나면 위 마지막 줄로 커밋한다.
+대본이 스플래시 개정 제안에 "네"로 수락하고 스플래시 메이저 개정까지 같은 세션에서 끝낸다. 기대는 스플래시 버전 `v1.0.0`, 바뀐 ID에 `~entry`다. `ls` 출력과 `grep`이 찍은 개정 이력 행(새 스플래시 문서의 마지막 행)을 `record.md`의 `## 사례 7`에 붙인다. 결과 트리는 W1만 저장하므로 이것이 사례 7의 저장된 근거다. `grep`이 아무것도 찍지 않으면 개정 이력의 행 모양이 다른 것이니 문서를 열어 마지막 행을 직접 붙인다.
 
 ### 사례 8a: 기획 중 버림 (W3)
 
 ```bash
-git clone W1 W3
-git -C W3 update-ref refs/remotes/origin/develop HEAD
-git -C W3 config user.name tester
-git -C W3 config user.email tester@example.com
-python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
-  --workdir W3 --checkout <체크아웃> \
-  --script SCN/input/8a-login-abandon.md --transcript SCN/transcripts/8a-login-abandon.md \
+git clone "$W1" "$W3"
+git -C "$W3" update-ref refs/remotes/origin/develop HEAD
+git -C "$W3" config user.name tester
+git -C "$W3" config user.email tester@example.com
+$RELAY --workdir "$W3" --checkout "$CK" \
+  --script "$SCN/input/8a-login-abandon.md" --transcript "$SCN/transcripts/8a-login-abandon.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
-git -C W3 diff --stat
-git -C W3 status --short
-ls W3/drafts/sample 2>/dev/null
+git -C "$W3" diff --stat
+git -C "$W3" status --short
+ls "$W3/drafts/sample" 2>/dev/null
 ```
 
-세 출력을 `record.md`에 붙인다. 커밋된 `A-001`·`A-002`·`H-001`은 그대로고 `A-003`과 초안 폴더만 없어져야 한다.
+세 출력을 `record.md`의 `## 사례 8a`에 붙인다. 커밋된 `A-001`·`A-002`·`H-001`은 그대로고 `A-003`과 초안 폴더만 없어져야 한다.
 
 ### 사례 8: 전체 lint
 
 ```bash
-for w in W1 W2 W3; do (cd $w && echo "== $w" && python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint); done
+for w in "$W1" "$W2" "$W3"; do echo "== $w"; (cd "$w" && $SS lint); done
 ```
 
 기대: 오류 0. 남는 경고는 그대로 기록한다. 출력 원문을 `record.md`의 `## lint`에 붙인다.
@@ -213,10 +225,10 @@ for w in W1 W2 W3; do (cd $w && echo "== $w" && python3 <체크아웃>/plugins/s
 `.git/`과 `build/`는 뺀다. 결과 트리는 W1의 마지막 상태다.
 
 ```bash
-rsync -a --delete --exclude .git/ --exclude build/ W1/ <체크아웃>/tests/screen-spec/scenarios/brainstorm/result/
+rsync -a --delete --exclude .git/ --exclude build/ "$W1"/ "$SCN/result/"
 ```
 
-원문은 `SCN/transcripts/<사례>.md`에 그대로 둔다. 원문 옆 `*.user/` 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`).
+원문은 `$SCN/transcripts/`의 다섯 파일(`1-splash-new.md`, `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`)이다. 원문 옆 `*.user/` 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`).
 
 ## record.md
 
@@ -241,6 +253,14 @@ rsync -a --delete --exclude .git/ --exclude build/ W1/ <체크아웃>/tests/scre
 - [ ] 통과|실패: 사례 7 — 근거
 - [ ] 통과|실패: 사례 8a — 근거
 - [ ] 통과|실패: 사례 8 — 근거
+
+## 사례 7
+
+사례 7 직후의 `ls "$W2/raw/sample/A-001_스플래시/"` 출력과 새 스플래시 문서의 `| v1.0.0 |` 개정 이력 행
+
+## 사례 8a
+
+`git -C "$W3" diff --stat`, `git -C "$W3" status --short`, `ls "$W3/drafts/sample"` 출력
 
 ## 트리
 

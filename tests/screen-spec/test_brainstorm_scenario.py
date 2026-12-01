@@ -17,7 +17,7 @@ class ProcedureTest(unittest.TestCase):
                        "git update-ref refs/remotes/origin/develop HEAD", "--base-ref origin/develop",
                        "find raw drafts -type f", "git clone",
                        "screen-spec diff A-001 --from v0.0.2 --to v0.1.0",
-                       "--exclude .git/", "--exclude build/"):
+                       "--exclude .git/", "--exclude build/", "1-splash-new.md", "## 사례 7"):
             self.assertIn(needle, readme)
         for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8"):
             self.assertRegex(readme, rf"(?m)^\| {re.escape(case)} \|")  # 기준표 행
@@ -32,6 +32,14 @@ class ProcedureTest(unittest.TestCase):
             body = (SCN / "input" / name).read_text(encoding="utf-8")
             for n in needles:
                 self.assertIn(n, body, name)
+
+    def test_scripts_rules(self):
+        for f in sorted((SCN / "input").glob("*.md")):
+            self.assertIn("이어 가기·등록·대상 화면 확인 질문", f.read_text(encoding="utf-8"), f.name)
+        for n in ("1-splash-new.md", "8a-login-abandon.md"):
+            self.assertIn("체크리스트 범주 질문만 센다", (SCN / "input" / n).read_text(encoding="utf-8"), n)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("2-3-splash-resume", readme)
 
     def test_gitignore(self):
         self.assertIn("transcripts/*.user/", (SCN / ".gitignore").read_text(encoding="utf-8").splitlines())
