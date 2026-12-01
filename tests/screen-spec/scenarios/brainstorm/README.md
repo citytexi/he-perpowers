@@ -88,7 +88,7 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 
 ## 변수
 
-아래 명령은 모두 절대 경로 변수를 쓴다. 변수는 셸 세션마다 한 번 정한다. 명령은 어느 폴더에서 돌려도 맞게 쓰여 있다(`cd`가 필요하면 하위 셸 `( cd ... )`나 `git -C`를 쓴다).
+아래 명령은 모두 절대 경로 변수와 셸 함수 `relay`, `ss`를 쓴다(변수에 명령을 담으면 zsh가 공백으로 나누지 않아 실패하므로 함수로 둔다). 변수는 셸 세션마다 한 번 정한다. 명령은 어느 폴더에서 돌려도 맞게 쓰여 있다(`cd`가 필요하면 하위 셸 `( cd ... )`나 `git -C`를 쓴다).
 
 ```bash
 CK=<체크아웃 절대 경로>
@@ -96,8 +96,8 @@ SCN=$CK/tests/screen-spec/scenarios/brainstorm
 W1=<W1 절대 경로>
 W2=<W2 절대 경로>
 W3=<W3 절대 경로>
-RELAY="python3 $SCN/relay.py"
-SS="python3 $CK/plugins/screen-spec/bin/screen-spec"
+relay() { python3 "$SCN/relay.py" "$@"; }
+ss() { python3 "$CK/plugins/screen-spec/bin/screen-spec" "$@"; }
 mkdir -p "$SCN/transcripts"
 ```
 
@@ -112,7 +112,7 @@ git -C "$W1" config user.name tester
 git -C "$W1" config user.email tester@example.com
 git -C "$W1" commit --allow-empty -m "empty"
 git -C "$W1" update-ref refs/remotes/origin/develop HEAD
-(cd "$W1" && $SS init --app sample --prefixes A,H --base-ref origin/develop)
+(cd "$W1" && ss init --app sample --prefixes A,H --base-ref origin/develop)
 git -C "$W1" add -A && git -C "$W1" commit -m "scenario init"
 ```
 
@@ -125,7 +125,7 @@ git -C "$W1" add -A && git -C "$W1" commit -m "scenario init"
 ### 사례 1·4: 새 기획과 세션 종료
 
 ```bash
-$RELAY --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 화면을 기획하고 싶어요"
 (cd "$W1" && find raw drafts -type f | sort)
@@ -136,7 +136,7 @@ $RELAY --workdir "$W1" --checkout "$CK" \
 ### 사례 2·3: 새 세션으로 재개, 승인 직전에 멈춤
 
 ```bash
-$RELAY --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 기획 이어서" --user-session USER
 (cd "$W1" && find raw drafts -type f | sort && cat drafts/sample/A-001_스플래시/progress.yaml)
@@ -147,7 +147,7 @@ $RELAY --workdir "$W1" --checkout "$CK" \
 ### 사례 3 이어서: 승인, 저장, 정리
 
 ```bash
-$RELAY --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --resume SKILL --message "승인합니다" --user-session USER
 git -C "$W1" add -A && git -C "$W1" commit -m "case 1"
@@ -158,7 +158,7 @@ git -C "$W1" add -A && git -C "$W1" commit -m "case 1"
 ### 사례 5: 패치 개정
 
 ```bash
-$RELAY --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" \
   --script "$SCN/input/5-splash-patch.md" --transcript "$SCN/transcripts/5-splash-patch.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
 git -C "$W1" add -A && git -C "$W1" commit -m "case 5"
@@ -169,10 +169,10 @@ git -C "$W1" add -A && git -C "$W1" commit -m "case 5"
 ### 사례 6: 마이너 개정
 
 ```bash
-$RELAY --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" \
   --script "$SCN/input/6-splash-minor.md" --transcript "$SCN/transcripts/6-splash-minor.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
-(cd "$W1" && $SS diff A-001 --from v0.0.2 --to v0.1.0)
+(cd "$W1" && ss diff A-001 --from v0.0.2 --to v0.1.0)
 git -C "$W1" add -A && git -C "$W1" commit -m "case 6"
 ```
 
@@ -185,7 +185,7 @@ git clone "$W1" "$W2"
 git -C "$W2" update-ref refs/remotes/origin/develop HEAD
 git -C "$W2" config user.name tester
 git -C "$W2" config user.email tester@example.com
-$RELAY --workdir "$W2" --checkout "$CK" \
+relay --workdir "$W2" --checkout "$CK" \
   --script "$SCN/input/7-login-next-splash.md" --transcript "$SCN/transcripts/7-login-next-splash.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
 ls "$W2/raw/sample/A-001_스플래시/"
@@ -202,7 +202,7 @@ git clone "$W1" "$W3"
 git -C "$W3" update-ref refs/remotes/origin/develop HEAD
 git -C "$W3" config user.name tester
 git -C "$W3" config user.email tester@example.com
-$RELAY --workdir "$W3" --checkout "$CK" \
+relay --workdir "$W3" --checkout "$CK" \
   --script "$SCN/input/8a-login-abandon.md" --transcript "$SCN/transcripts/8a-login-abandon.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
 git -C "$W3" diff --stat
@@ -215,7 +215,7 @@ ls "$W3/drafts/sample" 2>/dev/null
 ### 사례 8: 전체 lint
 
 ```bash
-for w in "$W1" "$W2" "$W3"; do echo "== $w"; (cd "$w" && $SS lint); done
+for w in "$W1" "$W2" "$W3"; do echo "== $w"; (cd "$w" && ss lint); done
 ```
 
 기대: 오류 0. 남는 경고는 그대로 기록한다. 출력 원문을 `record.md`의 `## lint`에 붙인다.
