@@ -77,7 +77,7 @@ def base_lines():
     """예시 트리의 기본 출력(SS-20 경고 두 줄)."""
     return Counter({k + (m,): 1 for k, m in (
         (("SS-20", "경고", MODEL), "A-002는 등록만 되고 raw/에 아직 없다"),
-        (("SS-20", "경고", MODEL), "H-001는 등록만 되고 raw/에 아직 없다"))})
+        (("SS-20", "경고", MODEL), "H-001은 등록만 되고 raw/에 아직 없다"))})
 
 
 class Base(unittest.TestCase):

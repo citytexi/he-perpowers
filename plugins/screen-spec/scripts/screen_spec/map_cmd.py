@@ -12,7 +12,7 @@ from .lint.core import build_context
 from .model import flowmap
 from .model.flowmap import CURRENT, EXTERNAL, PENDING, UNPLANNED
 
-MAP_VERSION = "0.1.0"
+MAP_VERSION = "0.1.1"
 MAP_REL = "wiki/화면-지도.md"
 MAX_READ = 4 * 1024 * 1024
 MARKER_RE = re.compile(r"<!-- screen-spec-map ([0-9]+\.[0-9]+\.[0-9]+) -->")
@@ -34,10 +34,14 @@ def run(root, check, today=None):
 
 
 def _run(root, check, today):
-    ctx = build_context(root, None)
+    try:
+        ctx = build_context(root, None)
+        state = wiki.state(ctx) if ctx.config is not None else None
+    except Exception as exc:   # 설정·위키 상태를 읽다 난 예외도 traceback 대신 오류 한 줄로 낸다
+        return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
     if ctx.config is None:
         return [outfile.line("오류", compat.CONFIG_FILE, ctx.config_error)]
-    if wiki.state(ctx) != wiki.STATE_READY:
+    if state != wiki.STATE_READY:
         return [outfile.line("오류", "wiki/", "위키가 초기화되지 않았다. screen-spec init 또는 sync를 먼저 실행한다")]
     old = None
     path = root / MAP_REL
@@ -76,17 +80,17 @@ def body(fm, apps):
     out = [f"<!-- screen-spec-map {MAP_VERSION} -->", "", "# 화면 지도", "", NOTE]
     for app in _app_order(fm, apps):
         nodes = [n for n in fm.nodes if n.app == app]
-        out += ["", f"## {app or NO_APP}", "", "### 화면", ""]
+        out += ["", f"## {_md(app) if app else NO_APP}", "", "### 화면", ""]
         out += _table(nodes) if nodes else [NONE]
         out += ["", "### 흐름", ""]
         out += _mermaid(fm, app, nodes, names, retired) if nodes else [NONE]
     out += ["", "## 알림", ""]
     out += _alerts(fm) if fm.alerts else [NONE]
     out += ["", "## 자동 이동 판정 불가", ""]
-    out += [f"- {' '.join(p for p in (sid, names[sid].name if sid in names else '') if p)}: {reason}"
+    out += [f"- {' '.join(p for p in (sid, _md(names[sid].name) if sid in names else '') if p)}: {reason}"
             for sid, reason in fm.unknown] or [NONE]
     out += ["", "## 빠진 화면", ""]
-    out += [f"- {sid} {name} ({app})" for sid, name, app in fm.retired] or [NONE]
+    out += [f"- {sid} {_md(name)} ({_md(app)})" for sid, name, app in fm.retired] or [NONE]
     return "\n".join(out) + "\n"
 
 
@@ -145,14 +149,37 @@ def _app_order(fm, apps):
     return out + extra
 
 
+# 이름·앱·문장을 Markdown 본문에 넣을 때 백슬래시로 막는 문자. 위키 링크([[ ]]), 코드(`), 강조(* _ ~ =),
+# HTML(< >), 표(|), 태그(#), 수식($), 주석(%)을 만들지 않게 한다.
+MD_SPECIAL = "\\`*_[]<>|~=#$%"
+# 위키 링크 안에 두면 링크가 깨지는 문자. 이 문자가 있는 문서 이름은 링크 대신 글자로 적는다. |는 \|로 쓴다.
+LINK_UNSAFE = "[]#^\r\n"
+
+
+def _flat(s):
+    return s.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+
+
+def _md(s):
+    """한 줄 Markdown 본문용 글자. 줄바꿈은 공백으로, MD_SPECIAL은 백슬래시로 막는다."""
+    return "".join("\\" + c if c in MD_SPECIAL else c for c in _flat(s))
+
+
 def _cell(s):
-    return s.replace("\r\n", " ").replace("\n", " ").replace("\r", " ").replace("|", "\\|")
+    return _md(s)
+
+
+def _link(stem):
+    """표 칸의 문서 링크. 링크가 깨지는 이름이면 링크 대신 글자로 적는다."""
+    if any(c in LINK_UNSAFE for c in stem):
+        return _md(stem)
+    return "[[" + stem.replace("|", "\\|") + "]]"
 
 
 def _table(nodes):
     rows = ["| 화면 ID | 이름 | 현행 버전 | 상태 |", "|---|---|---|---|"]
     for n in nodes:
-        rows.append(f"| {_cell(n.screen_id)} | {_cell(n.name)} | {_cell(f'[[{n.doc_stem}]]') if n.doc_stem else ''} "
+        rows.append(f"| {_cell(n.screen_id)} | {_cell(n.name)} | {_link(n.doc_stem) if n.doc_stem else ''} "
                     f"| {_cell(_status(n))} |")
     return rows
 
@@ -171,8 +198,10 @@ def _alerts(fm):
 
 
 def _esc(s):
-    return (s.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
-            .replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;"))
+    """mermaid 따옴표 라벨용. #을 먼저 막아 라벨의 `#lt;` 같은 글자가 엔티티로 읽히지 않게 하고,
+    백틱은 코드 블록을 닫거나 mermaid 마크다운 문자열이 되지 않게 엔티티로 쓴다."""
+    return (_flat(s).replace("#", "#35;").replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
+            .replace("`", "#96;"))
 
 
 def _nid(sid):

@@ -76,7 +76,7 @@ class AlertRules(SmCase):
                                     ("H-001", [], [])))
         ctx = core.build_context(root, None)
         expected = [flowmap.to_issue(a) for a in flowmap.build(ctx).alerts if a.rule.startswith("SM-")]
-        self.assertEqual(expected[0].message, ORPHAN.format("H-001"))
+        self.assertEqual(expected[0].message, ORPHAN.format("H-001", "로"))
         self.assertEqual([i for i in sm_map.check(ctx) if i.rule != "SM-04"], expected)
 
     def test_ss20_not_emitted_as_sm(self):

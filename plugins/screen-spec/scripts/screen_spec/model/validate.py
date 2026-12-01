@@ -11,6 +11,8 @@ _check에 함께 더하고, 기존 키워드의 이유 문구는 바꾸지 않�
 import json
 import re
 
+from .. import josa
+
 # 검사하는 키워드
 SUPPORTED = frozenset({
     "type", "required", "properties", "additionalProperties", "enum", "const", "pattern",
@@ -110,14 +112,14 @@ class _Validator:
             types = s["type"] if isinstance(s["type"], list) else [s["type"]]
             if not any(_type_ok(inst, t) for t in types):
                 names = " 또는 ".join(TYPE_NAMES.get(t, t) for t in types)
-                out.append((path, f"{names}{_ieoya(names)} 한다"))
+                out.append((path, f"{names}{josa.ieoya(names)} 한다"))
         if "const" in s and not _equal(inst, s["const"]):
             lit = _lit(s["const"])
-            out.append((path, f"{lit}{_ieoya(lit)} 한다"))
+            out.append((path, f"{lit}{josa.ieoya(lit)} 한다"))
         if "enum" in s and not any(_equal(inst, e) for e in s["enum"]):
             allowed = ", ".join(e if isinstance(e, str) else _lit(e) for e in s["enum"])
             lit = _lit(inst)
-            out.append((path, f"{lit}{_eunneun(lit)} 허용 값이 아니다({allowed})"))
+            out.append((path, f"{lit}{josa.eunneun(lit)} 허용 값이 아니다({allowed})"))
         if isinstance(inst, dict):
             self._object(inst, s, path, ctx, out)
         if isinstance(inst, list):
@@ -151,7 +153,7 @@ class _Validator:
     def _object(self, inst, s, path, ctx, out):
         for key in s.get("required", ()):
             if key not in inst:
-                out.append((path, f"필수 필드 {key}{_iga(key)} 없다"))
+                out.append((path, f"필수 필드 {key}{josa.iga(key)} 없다"))
         if "minProperties" in s and len(inst) < s["minProperties"]:
             out.append((path, f"필드가 {s['minProperties']}개 이상 있어야 한다"))
         props = s.get("properties", {})
@@ -185,7 +187,7 @@ class _Validator:
         else:
             out.append((path, "허용 형식에 맞지 않는다"))
             return
-        out.append((path, f"{want}{_ieoya(want)} 한다"))
+        out.append((path, f"{want}{josa.ieoya(want)} 한다"))
 
 
 def _context(if_schema):
@@ -229,34 +231,3 @@ def _lit(value):
     if isinstance(value, str):
         return f"'{value}'"
     return json.dumps(value, ensure_ascii=False, default=str)
-
-
-# 받침 판정. 한글은 음절의 종성으로, 숫자는 읽는 소리로, 로마자는 흔한 영어 끝소리로 어림한다.
-_FINAL_DIGITS = "013678"
-_FINAL_LATIN_ENDINGS = ("le", "me", "ne", "pe")  # title, name, type: 끝 e가 소리 나지 않는다
-_FINAL_LATIN = "lmnp"
-
-
-def _has_final(text):
-    word = text.rstrip(" '\")]")
-    if not word:
-        return False
-    ch = word[-1]
-    if "가" <= ch <= "힣":
-        return (ord(ch) - ord("가")) % 28 != 0
-    if ch.isdigit():
-        return ch in _FINAL_DIGITS
-    low = word.lower()
-    return low.endswith(_FINAL_LATIN_ENDINGS) or low[-1] in _FINAL_LATIN
-
-
-def _iga(word):
-    return "이" if _has_final(word) else "가"
-
-
-def _eunneun(word):
-    return "은" if _has_final(word) else "는"
-
-
-def _ieoya(word):
-    return "이어야" if _has_final(word) else "여야"

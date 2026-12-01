@@ -5,7 +5,7 @@
 import unicodedata
 from dataclasses import dataclass
 
-from .. import compat, levels
+from .. import compat, josa, levels
 from ..lint import screens, ss_model, ss_refs, wk_sources
 from ..lint.core import Issue, sort_key
 from .normal import flow
@@ -120,7 +120,7 @@ def _build(ctx):
 def _alerts(ctx, nodes, edges, entries, models, auto):
     """알림 목록(설계 5.3~5.7). sort_key 순, 동률은 (화면 ID, 문장) 순."""
     rels = {n.screen_id: n.model_rel for n in nodes if n.status == CURRENT}
-    out = [*_ss20(ctx, nodes, models, rels), *_mismatch(edges, entries, rels), *_orphans(nodes, edges, entries, rels)]
+    out = [*_ss20(ctx, models, rels), *_mismatch(edges, entries, rels), *_orphans(nodes, edges, entries, rels)]
     for cycle in cycles(auto):
         path = " → ".join(cycle)
         out.append(Alert("SM-03", compat.WARNING, rels[cycle[0]], cycle[0], path,
@@ -130,27 +130,21 @@ def _alerts(ctx, nodes, edges, entries, models, auto):
     return tuple(out)
 
 
-def _ss20(ctx, nodes, models, rels):
-    """현행 모델의 next.to·entry.from 중 빠진 화면(retired)이거나 기획 없는 화면. 모델·대상마다 한 번."""
-    registry = {ctx.nfc(k): v for k, v in ctx.registry.items() if isinstance(k, str)}
-    unplanned = {n.screen_id for n in nodes if n.status == UNPLANNED}
+SS20_TEXT = {ss_model.SS20_RETIRED: "{}: 빠진 화면을 가리킴", ss_model.SS20_UNPLANNED: "{}: 기획 없음"}
+
+
+def _ss20(ctx, models, rels):
+    """현행 모델의 SS-20. 판정·메시지·중복 제거는 lint와 같은 ss_model.targets·ss20을 쓴다."""
+    registry, planned = ss_model.registry_ids(ctx), ss_model.planned_ids(ctx)
     out = []
     for sid, model in models.items():
-        seen = set()
-        for key, field in (("entry", "from"), ("next", "to")):
-            for item in _items(model, key):
-                for t in _targets(item, field):
-                    b = _norm(t)
-                    if b in seen or b not in registry:
-                        continue
-                    seen.add(b)
-                    entry = registry[b]
-                    if isinstance(entry, dict) and entry.get("retired") is True:
-                        out.append(Alert("SS-20", compat.WARNING, rels[sid], sid, f"{b}: 빠진 화면을 가리킴",
-                                         f"{b}는 등록부에서 retired: true인 화면이다"))
-                    elif b in unplanned:
-                        out.append(Alert("SS-20", compat.WARNING, rels[sid], sid, f"{b}: 기획 없음",
-                                         f"{b}는 등록만 되고 raw/에 아직 없다"))
+        for _key, _field, _raw, b in ss_model.targets(ctx, model):
+            if b is None or b not in registry:
+                continue
+            found = ss_model.ss20(b, registry, planned)
+            if found is not None:
+                kind, message = found
+                out.append(Alert("SS-20", compat.WARNING, rels[sid], sid, SS20_TEXT[kind].format(b), message))
     return out
 
 
@@ -170,10 +164,10 @@ def _mismatch(edges, entries, rels):
             in_next, in_entry = b in nxt.get(a, ()), a in entries[b]
             if in_next and not in_entry:
                 out.append(Alert("SM-02", compat.WARNING, rels[b], b, f"{a} → {b}: 진입에 없음",
-                                 f"{a}의 다음 화면에 {b}가 있지만 {b}의 진입에 {a}가 없다"))
+                                 f"{a}의 다음 화면에 {b}{josa.iga(b)} 있지만 {b}의 진입에 {a}{josa.iga(a)} 없다"))
             elif in_entry and not in_next:
                 out.append(Alert("SM-02", compat.WARNING, rels[a], a, f"{a} → {b}: 다음 화면에 없음",
-                                 f"{b}의 진입에 {a}가 있지만 {a}의 다음 화면에 {b}가 없다"))
+                                 f"{b}의 진입에 {a}{josa.iga(a)} 있지만 {a}의 다음 화면에 {b}{josa.iga(b)} 없다"))
     return out
 
 
@@ -187,7 +181,7 @@ def _orphans(nodes, edges, entries, rels):
         if entries[b] - {b} or any(b in dsts for a, dsts in nxt.items() if a != b):
             continue
         out.append(Alert("SM-01", compat.WARNING, rels[b], b, "고아",
-                         f"{b}로 들어오는 화면이 없다. 다른 화면의 next나 이 화면의 entry.from에 출발 화면을 적거나, "
+                         f"{b}{josa.euro(b)} 들어오는 화면이 없다. 다른 화면의 next나 이 화면의 entry.from에 출발 화면을 적거나, "
                          "앱 밖 진입이면 entry.from에 external을 적는다"))
     return out
 

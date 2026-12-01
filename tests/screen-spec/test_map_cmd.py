@@ -111,6 +111,18 @@ class MapCmdTest(unittest.TestCase):
         self.assertEqual((lines, code), ([f"오류\t{map_cmd.MAP_REL}\tRuntimeError: boom"], 1))
         self.assertEqual(path.read_bytes(), old)
 
+    def test_exception_before_build_is_one_line(self):
+        """설정·위키 상태를 읽다 난 예외도 traceback 대신 오류 한 줄, 종료 코드 1이다. 기존 지도는 그대로다."""
+        root = self.repo()
+        map_cmd.run(root, False, D1)
+        path = root / map_cmd.MAP_REL
+        old = path.read_bytes()
+        for target, name in ((map_cmd, "build_context"), (map_cmd.wiki, "state")):
+            with self.subTest(name), mock.patch.object(target, name, side_effect=RuntimeError("boom\n둘째 줄")):
+                lines, code = map_cmd.run(root, False, D2)
+                self.assertEqual((lines, code), ([f"오류\t{map_cmd.MAP_REL}\tRuntimeError: boom"], 1))
+                self.assertEqual(path.read_bytes(), old)
+
     def test_symlink_refused(self):
         root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
         target = root / "other.md"
