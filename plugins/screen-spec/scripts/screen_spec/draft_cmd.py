@@ -72,7 +72,7 @@ class Draft:
         return self.raw_dir + self.model
 
 
-def _real(root, rel):
+def real(root, rel):
     """NFC 상대 경로를 실제 디렉터리 항목 이름으로 풀어 Path를 낸다. 없으면 None. 파일시스템의 정규화 방식과 무관하게 찾는다."""
     path = Path(root)
     for part in rel.split("/"):
@@ -109,7 +109,7 @@ def load_draft(root, arg):
     if len(parts) != 3 or parts[0] != DRAFTS or not screens.APP_RE.fullmatch(parts[1]) \
             or not screens.is_screen_folder(parts[2]):
         raise DraftError(rel, f"{DRAFTS}/<앱>/<화면ID>_<화면이름>/ 모양이 아니다")
-    folder_path = _real(root, rel)
+    folder_path = real(root, rel)
     if folder_path is None or not folder_path.is_dir():
         raise DraftError(rel, "초안 폴더가 없다")
     app, folder = parts[1], parts[2]
@@ -134,7 +134,7 @@ def parent_of(root, draft):
     lint의 부모 규칙과 같다: 모델 없이 문서(.md)만 있어도 가장 큰 버전이 기준이다.
     그 버전에 모델 파일이 없으면 DraftError(그 버전 문서 경로)를 올린다.
     """
-    raw_path = _real(root, draft.raw_dir)
+    raw_path = real(root, draft.raw_dir)
     if raw_path is None or not raw_path.is_dir():
         return None, None
     found = {}   # 버전 -> {kind: 경로}
@@ -153,7 +153,7 @@ def parent_of(root, draft):
 
 def _saved(root, draft):
     """초안 파일명이 이미 raw/에 있으면 DraftError(초안 폴더). 이미 저장한 초안은 검사하지 않는다."""
-    raw_path = _real(root, draft.raw_dir)
+    raw_path = real(root, draft.raw_dir)
     if raw_path is None or not raw_path.is_dir():
         return
     names = {_nfc(e) for e in _entries(raw_path)}
@@ -163,7 +163,7 @@ def _saved(root, draft):
 
 def _load_model(root, rel):
     """정규화까지 해 본 화면 모델 dict. 읽거나 정규화할 수 없으면 ValueError(메시지 한 줄)."""
-    path = _real(root, rel)
+    path = real(root, rel)
     try:
         value = yamlio.load_text_strict(path.read_text(encoding="utf-8"))
     except Exception as exc:   # 파일 없음, 인코딩, YAML 문법, 중복 키
@@ -228,7 +228,7 @@ def _skip_links(directory, names):
     return [n for n in names if os.path.islink(os.path.join(directory, n))]
 
 
-def _ensure_dir(base, rel):
+def ensure_dir(base, rel):
     """rel의 각 단계를 NFC가 같은 기존 항목으로 따라가고, 없으면 NFC 이름으로 만든다."""
     path = Path(base)
     for part in rel.split("/"):
@@ -244,7 +244,7 @@ def _ensure_dir(base, rel):
 def _target(base, rel):
     """rel 파일의 실제 Path. 있으면 NFC가 같은 기존 항목, 없으면 부모 폴더를 만들고 NFC 이름."""
     folder, _, name = rel.rpartition("/")
-    parent = _ensure_dir(base, folder)
+    parent = ensure_dir(base, folder)
     hit = next((e for e in _entries(parent) if _nfc(e) == name), None)
     return parent / (hit or name)
 
@@ -288,10 +288,10 @@ def overlay(root, draft, dest):
             shutil.copytree(src, dest / name, symlinks=True, ignore=_skip_links)
         else:
             shutil.copy2(src, dest / name)
-    raw_dir = _ensure_dir(dest, draft.raw_dir)
+    raw_dir = ensure_dir(dest, draft.raw_dir)
     for name in (draft.md, draft.model):
         target = next((raw_dir / e for e in _entries(raw_dir) if _nfc(e) == name), raw_dir / name)
-        shutil.copyfile(_real(root, draft.rel + name), target)
+        shutil.copyfile(real(root, draft.rel + name), target)
     stem = draft.md[:-len(".md")]
     parent_stem = _supersede_parent(root, draft, dest, stem)
     _target(dest, f"{SOURCES}/{stem}.md").write_text(_source_page(draft, parent_stem), encoding="utf-8")
@@ -303,7 +303,7 @@ def _supersede_parent(root, draft, dest, stem):
     if parent_rel is None:
         return None
     parent_stem = parent_rel.rsplit("/", 1)[-1][:-len(MODEL_SUFFIX)]
-    page = _real(dest, f"{SOURCES}/{parent_stem}.md")
+    page = real(dest, f"{SOURCES}/{parent_stem}.md")
     if page is None or not page.is_file():
         return None   # 정리 안 된 부모는 save가 막는다
     try:
@@ -345,7 +345,7 @@ def check(root, arg):
     try:
         # 모델을 읽을 수 없는 초안은 lint가 보고하므로 여기서는 읽은 모델의 schema_version만 본다
         try:
-            model = yamlio.load_text_strict(_real(root, draft.model_rel).read_text(encoding="utf-8"))
+            model = yamlio.load_text_strict(real(root, draft.model_rel).read_text(encoding="utf-8"))
         except Exception:   # noqa: BLE001 - 읽기 오류는 lint가 낸다
             model = None
         if model is not None:

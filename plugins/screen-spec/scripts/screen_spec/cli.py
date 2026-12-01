@@ -11,6 +11,7 @@
   screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root .] [--check]
   screen-spec draft check <초안 폴더> [--root .]
   screen-spec draft bump <초안 폴더> [--root .]
+  screen-spec save <초안 폴더> [--root .] [--check]
   screen-spec version
 """
 import argparse
@@ -18,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, diff_cmd, draft_cmd, init_cmd, lint, map_cmd, render, render_cmd, sync_cmd
+from . import compat, diff_cmd, draft_cmd, init_cmd, lint, map_cmd, render, render_cmd, save_cmd, sync_cmd
 from .gitenv import git_env
 
 
@@ -92,6 +93,11 @@ def main(argv=None):
     p_bump = draft_sub.add_parser("bump", help="초안이 올려야 할 새 버전과 바뀐 ID를 계산한다")
     p_bump.add_argument("folder", help="drafts/<앱>/<화면ID>_<화면이름>/")
     p_bump.add_argument("--root")
+
+    p_save = sub.add_parser("save", help="승인된 초안 한 쌍을 raw/에 저장한다")
+    p_save.add_argument("folder", help="drafts/<앱>/<화면ID>_<화면이름>/")
+    p_save.add_argument("--root")
+    p_save.add_argument("--check", action="store_true", help="쓰지 않고 사전 검사만 하고 생성 예정 파일을 보여 준다")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -191,6 +197,16 @@ def main(argv=None):
         sys.stdout.reconfigure(errors="backslashreplace")
         command = {"check": draft_cmd.check, "bump": draft_cmd.bump}[args.draft_command]
         lines, code = command(root, args.folder)
+        for line in lines:
+            print(line)
+        return code
+
+    if args.command == "save":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        lines, code = save_cmd.save(root, args.folder, args.check)
         for line in lines:
             print(line)
         return code
