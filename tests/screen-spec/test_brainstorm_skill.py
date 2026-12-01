@@ -68,6 +68,12 @@ class BrainstormSkillTest(unittest.TestCase):
             with self.subTest(needle=needle):
                 self.assertIn(needle, text())
 
+    def test_reasons_come_from_user(self):
+        t = text()
+        self.assertIn("이유를 지어내지 않는다", t)
+        self.assertIn("이유 미확정", t)
+        self.assertIn("결정과 이유를 한 메시지에서 함께 묻지 않는다", t)
+
     def test_warnings_do_not_block(self):
         self.assertIn("경고는 저장을 막지 않는다", text())
 
