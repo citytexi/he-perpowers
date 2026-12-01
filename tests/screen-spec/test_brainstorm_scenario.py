@@ -1,13 +1,42 @@
 """brainstorm 시나리오 절차 문서와 답 대본 검사."""
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import lintcase  # noqa: E402  (scripts 경로를 sys.path에 둔다)
+from screen_spec import save_cmd, yamlio  # noqa: E402
+from screen_spec.model import changes  # noqa: E402
+
 SCN = HERE / "scenarios" / "brainstorm"
+RES = SCN / "result"
+FOLDER = RES / "raw" / "sample" / "A-001_스플래시"
+STEM = "A-001-스플래시-기획-{}"
+VERS = ("v0.0.1", "v0.0.2", "v0.1.0")
+
+
+def load_model(v):
+    """결과 트리 모델을 draft_cmd._load_model과 같이 읽는다(정규화 전 dict)."""
+    return yamlio.load_text_strict((FOLDER / f"{STEM.format(v)}.screen.yaml").read_text(encoding="utf-8"))
+
+
+load_raw_yaml = load_model
+
+
+def claimed(v):
+    return save_cmd.claimed_ids((FOLDER / f"{STEM.format(v)}.md").read_text(encoding="utf-8"))
+
+
+def frontmatter(path):
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("---\n"), path
+    return yamlio.load_text_strict(text[4:text.index("\n---\n", 4)])
 
 
 class ProcedureTest(unittest.TestCase):
@@ -43,6 +72,53 @@ class ProcedureTest(unittest.TestCase):
 
     def test_gitignore(self):
         self.assertIn("transcripts/*.user/", (SCN / ".gitignore").read_text(encoding="utf-8").splitlines())
+
+
+
+class ResultTest(unittest.TestCase):
+    def test_raw_pairs(self):
+        names = sorted(p.name for p in FOLDER.iterdir())
+        self.assertEqual(names, sorted(f"{STEM.format(v)}{ext}" for v in VERS for ext in (".md", ".screen.yaml")))
+
+    def test_no_drafts_left(self):
+        d = RES / "drafts"
+        self.assertFalse(d.exists() and any(p.is_file() for p in d.rglob("*")))
+
+    def test_registry(self):
+        reg = yamlio.load_text_strict((RES / "screen-ids.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(set(reg), {"A-001", "A-002", "H-001"})
+
+    def test_history_claims_match_changes(self):
+        self.assertEqual(claimed("v0.0.2"), frozenset({"없음"}))
+        ver, ids = changes.compute(load_model("v0.1.0"), load_model("v0.0.2"), (0, 0, 2))
+        self.assertEqual(ver, (0, 1, 0))
+        self.assertEqual(claimed("v0.1.0"), frozenset(ids.split(", ")))
+
+    def test_sources_status(self):
+        for v in VERS:
+            fm = frontmatter(RES / "wiki" / "sources" / f"{STEM.format(v)}.md")
+            self.assertEqual(fm["status"], "current" if v == "v0.1.0" else "superseded", v)
+
+    def test_new_models_are_02(self):
+        for v in VERS:
+            self.assertEqual(load_raw_yaml(v)["schema_version"], "0.2")
+
+    def test_lint_clean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, first = lintcase.make_repo(tmp, src=RES)
+            code, out = lintcase.lint(root, first, rules=None)
+        self.assertEqual(code, 0)
+        self.assertFalse([k for k in out if k[1] == "오류"])
+
+    def test_record(self):
+        rec = (SCN / "record.md").read_text(encoding="utf-8")
+        for title in ("실행", "사례", "트리", "diff", "lint"):
+            self.assertRegex(rec, rf"(?m)^## {title}$")
+        for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8"):
+            self.assertRegex(rec, rf"(?m)^- \[x\] 통과: {re.escape(case)} ")
+        self.assertRegex(rec, r"체크아웃 커밋: [0-9a-f]{40}")
+        for name in ("1-splash-new", "5-splash-patch", "6-splash-minor", "7-login-next-splash", "8a-login-abandon"):
+            self.assertTrue((SCN / "transcripts" / f"{name}.md").is_file(), name)
 
 
 if __name__ == "__main__":
