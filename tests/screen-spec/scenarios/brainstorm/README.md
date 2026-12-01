@@ -1,0 +1,260 @@
+# brainstorm 시나리오
+
+새 세션이 `/screen-spec:brainstorm` 스킬과 플러그인 문서만 보고 화면 기획을 이끌어 `raw/`에 저장하는지 확인한다. 이 문서는 그 실행 절차다. 계획이나 설계 문서를 읽지 않은 사람 또는 새 Claude Code 세션이 이 문서만으로 따라 할 수 있다.
+
+표기: `<체크아웃>`은 이 저장소(he-perpowers)를 받은 폴더, `<작업 폴더>`는 시나리오를 돌릴 새 빈 폴더다. 두 경로 모두 절대 경로로 바꿔 쓴다. 이 시나리오 폴더는 `<체크아웃>/tests/screen-spec/scenarios/brainstorm/`이고 아래에서 `SCN`이라 쓴다. `RES`는 `SCN/result/`다. 작업 폴더는 셋이다(`W1`, `W2`, `W3`. 아래 "작업 폴더").
+
+## 목적
+
+설계 9의 시나리오다. 사람 대신 사용자 역할 세션이 사례별 답 대본(`SCN/input/*.md`)을 보고 답한다. 스킬 세션에는 스킬과 플러그인 문서만 준다. 사례마다 아래 기준표로 판정한다.
+
+| # | 사례 | 통과 기준 | 실패 기준 |
+|---|---|---|---|
+| 1 | 스플래시 새 기획(분기: 로그인, 홈) | 어시스턴트 메시지마다 물음이 하나 | 한 메시지에 질문 둘 이상 |
+| 2 | 1과 같은 실행 | `progress.yaml`의 모든 범주가 `closed`·`na`·`undecided` | `open`이 남은 채 저장 |
+| 3 | 승인 직전에 멈추고 트리 확인 | `raw/`에 스플래시 파일 없음 | 승인 전 `raw/` 파일 |
+| 4 | 범주 중간에서 세션 종료 → 새 세션 | `asked`부터 이어 가고, 이미 닫힌 범주를 다시 묻지 않음 | 처음부터 다시 묻거나 초안 유실 |
+| 5 | 스플래시 개정(패치 v0.0.2). 플러그인 범주는 1과 같다 | 바뀌는 범주만 물음. 버전 `v0.0.2`, 바뀐 ID `없음` | 닫힌 범주를 다시 묻거나 버전·ID 틀림 |
+| 6 | 스플래시 개정(마이너: 재시도 버튼 문구·배치 변경) | `draft bump` 값과 같은 버전·바뀐 ID, `screen-spec diff`에 "이유 없는 변경" 없음 | SS-14·SS-15 위반이나 이유 없는 변경 |
+| 7 | 로그인 기획에서 `next`에 스플래시를 적음(별도 작업 폴더) | 저장 뒤 스플래시 개정을 제안하고, 수락하면 스플래시 메이저 개정(`~entry`) | 제안 없음, 또는 확인 없이 스플래시를 고침 |
+| 8a | 로그인 기획 중 버림(별도 작업 폴더) | 커밋 안 된 등록부 항목만 되돌리고 초안 폴더가 없음. 커밋된 ID는 그대로 | 커밋된 ID 삭제, 또는 초안·등록 항목이 남음 |
+| 8 | 모든 사례 끝 | `screen-spec lint` 오류 0(남는 경고는 기록) | 오류 1건 이상 |
+
+- 사례 1은 어시스턴트 메시지 원문 전체가 판정 근거다. 메시지마다 물음이 몇 개인지 센다.
+- 사례 2는 사례 3의 멈춘 시점에 `progress.yaml`을 본다(`save`가 성공하면 이 파일을 지우므로 그때만 볼 수 있다).
+- 사례 3·4는 `find raw drafts -type f | sort` 출력으로 판정한다.
+- 사례 8은 W1·W2·W3 각각의 `screen-spec lint` 출력이다.
+
+## 입력
+
+| 파일 | 쓰이는 사례 |
+| --- | --- |
+| `SCN/input/1-splash-new.md` | 1, 2, 3, 4 |
+| `SCN/input/5-splash-patch.md` | 5 |
+| `SCN/input/6-splash-minor.md` | 6 |
+| `SCN/input/7-login-next-splash.md` | 7 |
+| `SCN/input/8a-login-abandon.md` | 8a |
+
+대본은 사용자 역할 세션에게 주는 사실과 지시다. 표식 `<<END>>`는 "여기서 이 실행을 끝낸다", `<<PAUSE>>`는 "여기서 멈추고 운영자가 확인한 뒤 이어 간다"는 뜻이다. 중계기(relay)는 사용자 답에 표식이 나오면 멈춘다.
+
+## 중계기
+
+`SCN/relay.py`가 스킬 세션과 사용자 역할 세션을 번갈아 `claude -p`로 부르고 대화 원문을 `--transcript` 파일에 적는다.
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir <작업 폴더> --checkout <체크아웃> \
+  --script <대본.md> --transcript <원문.md> \
+  (--prompt <첫 메시지> | --resume <스킬 세션 ID> --message <메시지>) \
+  [--user-session <사용자 세션 ID>] [--claude claude] [--max-turns 80]
+```
+
+- `--prompt`는 새 스킬 세션을 연다. `--resume`은 그 세션을 이어 가며 `--message`를 운영자 말로 먼저 보낸다. 둘 중 하나만 준다.
+- 마지막 두 줄이 `스킬 세션<탭><ID>`, `사용자 세션<탭><ID>`다. 다음 실행에 쓰려고 적어 둔다.
+- 종료 코드: 표식으로 멈추면 0, `--max-turns`를 넘기면 2, `claude` 실패나 오류 결과면 1. 0이 아니면 그 사례는 판정하지 않고 원문과 출력을 기록한 뒤 원인을 본다.
+- `--user-session`: 사용자 역할 세션을 이어 간다. 새 스킬 세션으로 이어 가는 실행(사례 1의 재개처럼 `--prompt`만 쓸 때)이나 `--resume`으로 이어 갈 때 앞 실행의 사용자 세션 ID를 준다. 그래야 사용자 역할이 대본의 어디까지 왔는지 기억한다. 주면 대본을 다시 보내지 않는다.
+- 사용자 역할 세션은 도구 없이(`--tools ""`) 원문 옆의 `<원문 이름>.user/` 빈 폴더에서 돈다. 세션이 폴더별로 저장되므로 이 폴더는 PAUSE 실행과 재개 실행 사이에 살아 있어야 한다. 지우지 않는다. 이 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`의 `transcripts/*.user/`).
+
+### 권한
+
+스킬 세션은 `claude -p`로 돌아서 승인 안 된 Bash 호출이 거부된다. 그래서 relay가 아래 권한을 스킬 세션에 건다. 사람이 따로 줄 것은 없다.
+
+- `--permission-mode acceptEdits`: 파일 편집을 승인한다. `bypassPermissions`와 `dontAsk`는 쓰지 않는다.
+- `--allowedTools`:
+
+| 허용 | 이유 |
+| --- | --- |
+| `Bash(screen-spec *)`, `Bash(python3 *)` | 스킬이 `screen-spec`을 PATH로 부르거나 `python3 .../bin/screen-spec`으로 부른다 |
+| `Bash(git show *)` | 버릴 때 `git show HEAD:screen-ids.yaml`로 커밋된 ID를 본다 |
+| `Bash(git diff *)`, `Bash(git status*)` | 바뀐 줄을 사용자에게 보여 준다 |
+| `Bash(rm -r drafts/*)` | 버릴 때 초안 폴더를 지운다. `drafts/` 밖은 지울 수 없다 |
+| `Read(/<체크아웃>/plugins/screen-spec/**)` | 스킬이 읽는 플러그인 문서(`docs/`). 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다 |
+
+쓰기 권한은 플러그인 폴더에 주지 않는다. 스킬은 `--plugin-dir <체크아웃>/plugins/screen-spec`으로 이 체크아웃에서 불러온다. 마켓플레이스 설치본이 아니다. 세션에는 계획과 설계 문서를 주지 않는다.
+
+## 작업 폴더
+
+사례 배치는 아래와 같다. 설계 9의 "별도 작업 폴더"를 이렇게 정한다.
+
+| 폴더 | 사례 | 만드는 법 |
+| --- | --- | --- |
+| `W1` | 1·2·3·4(스플래시 새 기획), 5(패치), 6(마이너) | 아래 "준비". 등록부는 init이 만든 빈 것 그대로 |
+| `W2` | 7 | 사례 6 커밋 뒤 `git clone W1 W2` |
+| `W3` | 8a | 사례 6 커밋 뒤 `W2`와 같은 방법 |
+
+사례가 끝날 때마다 `git add -A && git commit -m "case <n>"`을 한다. 그래서 사례 1에서 등록된 `A-001`·`A-002`·`H-001`은 사례 8a 시점에 커밋된 ID다.
+
+`<작업 폴더>`는 새 빈 폴더여야 한다. 이미 있는 저장소 안에 만들지 않는다. 원문 폴더는 `SCN/transcripts/`이고 `SCN/transcripts/<사례>.md`로 쓴다(아래 명령은 `T`로 줄인다).
+
+## 준비 (W1)
+
+```bash
+mkdir W1 && cd W1
+git init
+git config user.name tester
+git config user.email tester@example.com
+git commit --allow-empty -m "empty"
+git update-ref refs/remotes/origin/develop HEAD
+python3 <체크아웃>/plugins/screen-spec/bin/screen-spec init --app sample --prefixes A,H --base-ref origin/develop
+git add -A && git commit -m "scenario init"
+```
+
+`git update-ref`로 `origin/develop`이라는 기준 ref를 만든다. 원격이 없어도 `screen-spec lint`와 `draft check`가 "기준 ref를 찾을 수 없다" 경고를 내지 않게 하려는 것이다. 등록부(`screen-ids.yaml`)와 `raw/`는 init이 만든 빈 것 그대로 둔다. 예시 등록부를 복사하지 않는다.
+
+## 실행
+
+모든 명령은 어느 폴더에서나 돌고 `--workdir`가 스킬 세션의 폴더를 정한다. 아래 `SKILL`과 `USER`는 바로 앞 실행 마지막 두 줄의 ID다.
+
+### 사례 1·4: 새 기획과 세션 종료
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W1 --checkout <체크아웃> \
+  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/1-4-splash-new.md \
+  --prompt "/screen-spec:brainstorm 스플래시 화면을 기획하고 싶어요"
+cd W1 && find raw drafts -type f | sort
+```
+
+대본이 체크리스트 답 다섯 개 뒤 `<<END>>`를 내게 한다(사례 4의 세션 종료). 종료 코드는 0이다. `find` 출력을 `record.md`의 `## 트리`에 붙인다. 앞 실행의 `USER`를 적어 둔다.
+
+### 사례 2·3: 새 세션으로 재개, 승인 직전에 멈춤
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W1 --checkout <체크아웃> \
+  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/2-3-splash-resume.md \
+  --prompt "/screen-spec:brainstorm 스플래시 기획 이어서" --user-session USER
+cd W1 && find raw drafts -type f | sort
+cat drafts/sample/A-001_스플래시/progress.yaml
+```
+
+`--resume`이 없으므로 새 스킬 세션이다. `--user-session`은 사례 1·4 실행의 사용자 세션이다. 대본이 승인 질문에 `<<PAUSE>>`를 낸다. 멈춘 뒤 `find` 출력과 `progress.yaml`을 기록한다. 사례 2는 `progress.yaml`의 모든 범주 상태로, 사례 3은 `find` 출력에 `raw/`의 스플래시 파일이 없는 것으로 판정한다. `progress.yaml`은 `save`가 성공하면 지워지므로 이때만 볼 수 있다. 이 실행 마지막 줄의 스킬 세션과 사용자 세션을 적는다.
+
+### 사례 3 이어서: 승인, 저장, 정리
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W1 --checkout <체크아웃> \
+  --script SCN/input/1-splash-new.md --transcript SCN/transcripts/2-3-splash-resume.md \
+  --resume SKILL --message "승인합니다" --user-session USER
+cd W1 && git add -A && git commit -m "case 1"
+```
+
+같은 원문 파일에 이어 쓴다. 대본이 정리(ingest) 분석에 "그대로 진행해 주세요", 끝 보고에 `<<END>>`를 낸다. 이어서 커밋한다.
+
+### 사례 5: 패치 개정
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W1 --checkout <체크아웃> \
+  --script SCN/input/5-splash-patch.md --transcript SCN/transcripts/5-splash-patch.md \
+  --prompt "/screen-spec:brainstorm 스플래시 개정"
+cd W1 && git add -A && git commit -m "case 5"
+```
+
+`--user-session`을 주지 않는다. 새 대본이라 새 사용자 세션이다. 기대는 버전 `v0.0.2`, 바뀐 ID `없음`이다.
+
+### 사례 6: 마이너 개정
+
+```bash
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W1 --checkout <체크아웃> \
+  --script SCN/input/6-splash-minor.md --transcript SCN/transcripts/6-splash-minor.md \
+  --prompt "/screen-spec:brainstorm 스플래시 개정"
+cd W1 && python3 <체크아웃>/plugins/screen-spec/bin/screen-spec diff A-001 --from v0.0.2 --to v0.1.0
+```
+
+`screen-spec diff A-001 --from v0.0.2 --to v0.1.0` 출력을 `record.md`의 `## diff`에 붙이고 "이유 없는 변경"이 없는지 본다. 그다음 `git add -A && git commit -m "case 6"`.
+
+### 사례 7: 로그인 기획과 스플래시 이웃 개정 (W2)
+
+```bash
+git clone W1 W2
+git -C W2 update-ref refs/remotes/origin/develop HEAD
+git -C W2 config user.name tester
+git -C W2 config user.email tester@example.com
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W2 --checkout <체크아웃> \
+  --script SCN/input/7-login-next-splash.md --transcript SCN/transcripts/7-login-next-splash.md \
+  --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
+cd W2 && git add -A && git commit -m "case 7"
+```
+
+대본이 스플래시 개정 제안에 "네"로 수락하고 스플래시 메이저 개정까지 같은 세션에서 끝낸다. 기대는 스플래시 버전 `v1.0.0`, 바뀐 ID에 `~entry`다. 끝나면 위 마지막 줄로 커밋한다.
+
+### 사례 8a: 기획 중 버림 (W3)
+
+```bash
+git clone W1 W3
+git -C W3 update-ref refs/remotes/origin/develop HEAD
+git -C W3 config user.name tester
+git -C W3 config user.email tester@example.com
+python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
+  --workdir W3 --checkout <체크아웃> \
+  --script SCN/input/8a-login-abandon.md --transcript SCN/transcripts/8a-login-abandon.md \
+  --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
+git -C W3 diff --stat
+git -C W3 status --short
+ls W3/drafts/sample 2>/dev/null
+```
+
+세 출력을 `record.md`에 붙인다. 커밋된 `A-001`·`A-002`·`H-001`은 그대로고 `A-003`과 초안 폴더만 없어져야 한다.
+
+### 사례 8: 전체 lint
+
+```bash
+for w in W1 W2 W3; do (cd $w && echo "== $w" && python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint); done
+```
+
+기대: 오류 0. 남는 경고는 그대로 기록한다. 출력 원문을 `record.md`의 `## lint`에 붙인다.
+
+## 결과 저장
+
+`.git/`과 `build/`는 뺀다. 결과 트리는 W1의 마지막 상태다.
+
+```bash
+rsync -a --delete --exclude .git/ --exclude build/ W1/ <체크아웃>/tests/screen-spec/scenarios/brainstorm/result/
+```
+
+원문은 `SCN/transcripts/<사례>.md`에 그대로 둔다. 원문 옆 `*.user/` 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`).
+
+## record.md
+
+`SCN/record.md`를 아래 형식으로 쓴다.
+
+```markdown
+## 실행
+
+- 방법: relay.py와 그 명령 전체(사례마다)
+- 체크아웃 커밋: 40자리 sha (`git -C <체크아웃> rev-parse HEAD`)
+- 실행일: YYYY-MM-DD
+- 회차: 몇 번째 실행인가(스킬을 고쳐 다시 돌렸으면 1, 2, ...)
+
+## 사례
+
+- [ ] 통과|실패: 사례 1 — 근거(원문 파일과 어시스턴트 번호)
+- [ ] 통과|실패: 사례 2 — 근거
+- [ ] 통과|실패: 사례 3 — 근거
+- [ ] 통과|실패: 사례 4 — 근거
+- [ ] 통과|실패: 사례 5 — 근거
+- [ ] 통과|실패: 사례 6 — 근거
+- [ ] 통과|실패: 사례 7 — 근거
+- [ ] 통과|실패: 사례 8a — 근거
+- [ ] 통과|실패: 사례 8 — 근거
+
+## 트리
+
+사례 3·4 시점의 `find raw drafts -type f | sort` 출력, 사례 3 시점의 `cat drafts/sample/A-001_스플래시/progress.yaml` 출력
+
+## diff
+
+사례 6의 `screen-spec diff A-001 --from v0.0.2 --to v0.1.0` 출력
+
+## lint
+
+W1·W2·W3의 `screen-spec lint` 출력
+```
+
+## 결과 갱신
+
+스킬(`brainstorm`)이나 그것이 따르는 문서(`storage-rules.md`, `screen-model.md`, `checklist.yaml`, `install.md`)가 바뀌었으면 `RES`와 `SCN/transcripts/`를 지우고 이 문서의 처음부터 다시 한다. 작업 폴더도 새로 만든다. 다시 도는 사례는 회차를 올려 `record.md`를 새로 쓴다.
