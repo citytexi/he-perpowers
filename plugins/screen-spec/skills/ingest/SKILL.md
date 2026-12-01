@@ -49,6 +49,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 - 분석 단계에서 정책 원본 같은 다른 계열과의 대체 관계를 검토한다. 명시 필드가 근거다. 관계가 없으면 없다고 분석에 적는다.
 - 다른 페이지와 상충하는 서술을 찾으면 미확정 항목이 아니라 상충 항목으로 등록하고, 해당 절에 ⚠️ 마커를 단다(`wiki-rules.md` "open-questions", `wiki-rules.md` "페이지 템플릿 공통 규약").
 - 화면 모델(`.screen.yaml`)은 sources 페이지를 만들지 않는다.
+- `/screen-spec:brainstorm`은 `screen-spec save` 뒤 이 스킬 절차로 새 기획 문서를 정리한다. 이때도 단일 모드다.
 
 ## 설정에 따라 적용하는 것
 

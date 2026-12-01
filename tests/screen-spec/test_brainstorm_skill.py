@@ -1,0 +1,100 @@
+"""brainstorm 스킬 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
+DOCS = PLUGIN / "docs"
+SKILL = PLUGIN / "skills" / "brainstorm" / "SKILL.md"
+
+
+def text() -> str:
+    return SKILL.read_text(encoding="utf-8")
+
+
+def refs(skill_text: str, doc: str) -> list[str]:
+    """스킬이 `<doc>` "<제목>" 형식으로 인용한 절 제목 목록."""
+    return re.findall(r"`" + re.escape(doc) + r'` "([^"]+)"', skill_text)
+
+
+def missing(titles: list[str], doc_text: str) -> list[str]:
+    """문서에 `##`~`####` 제목으로 없는 인용 제목."""
+    return [t for t in titles
+            if not re.search(r"^#{2,4} " + re.escape(t) + r"$", doc_text, re.M)]
+
+
+class BrainstormSkillTest(unittest.TestCase):
+    def test_frontmatter(self):
+        m = re.match(r"---\n(.*?)\n---\n", text(), re.S)
+        self.assertIsNotNone(m)
+        self.assertRegex(m.group(1), r"(?m)^name: brainstorm$")
+        self.assertRegex(m.group(1), r"(?m)^description: Use when the user wants to plan a new screen")
+        for kw in ("화면 기획", "브레인스토밍", "개정", "기획 이어서"):
+            self.assertIn(kw, m.group(1))
+
+    def test_reads_docs(self):
+        for doc in ("storage-rules.md", "screen-model.md", "checklist.yaml", "install.md"):
+            self.assertIn("${CLAUDE_PLUGIN_ROOT}/docs/" + doc, text())
+
+    def test_section_refs_exist(self):
+        for doc in ("storage-rules.md", "install.md"):
+            found = refs(text(), doc)
+            self.assertTrue(found, doc)
+            self.assertEqual(missing(found, (DOCS / doc).read_text(encoding="utf-8")), [])
+
+    def test_section_refs_detect_missing(self):
+        self.assertEqual(missing(refs('`install.md` "없는 절"', "install.md"), "## 저장 (save)\n"),
+                         ["없는 절"])
+
+    def test_commands(self):
+        for cmd in ("screen-spec draft bump", "screen-spec draft check", "--check",
+                    "screen-spec save", "screen-spec render", "screen-spec map", "screen-spec lint"):
+            self.assertIn(cmd, text())
+
+    def test_after_save_order(self):
+        t = text()
+        i = t.index("screen-spec save <초안 폴더>`")  # --check 없는 호출
+        order = [t.index(s, i) for s in ("ingest", "screen-spec render", "screen-spec map",
+                                         "screen-spec lint")]
+        self.assertEqual(order, sorted(order))
+
+    def test_invariants(self):
+        for needle in ("한 번에 질문 하나", "답마다", "승인 전", "progress_version", "registered",
+                       "HEAD", "SM-02", "자동으로 개정하지 않는다", "WK-00", "/screen-spec:init",
+                       "screen-spec.checklist.local.yaml", "local-", "로컬 범주 없이", "retired",
+                       'schema_version: "0.2"', "그대로 보여 준다", "WK-01", "커밋하지 않는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text())
+
+    def test_warnings_do_not_block(self):
+        self.assertIn("경고는 저장을 막지 않는다", text())
+
+    def test_save_delete_failure_guidance(self):
+        self.assertIn("raw/에는 저장됐다", text())
+        self.assertIn("다시 부르지 않는다", text())
+
+    def test_abandon_without_head_registry(self):
+        self.assertIn("git show HEAD:screen-ids.yaml", text())
+        self.assertIn("HEAD에 등록부가 없으면", text())
+        self.assertIn("rm -r drafts/<앱>/<화면ID>_<화면이름>", text())
+
+    def test_resume_keeps_unknown_ids(self):
+        self.assertIn("지우지 않고", text())
+
+    def test_raw_written_only_by_save(self):
+        self.assertNotRegex(text(), r"(?m)^\s*(cp|mv|rm)\b.*raw/")
+
+    def test_ingest_links_back(self):
+        self.assertIn("/screen-spec:brainstorm",
+                      (PLUGIN / "skills/ingest/SKILL.md").read_text(encoding="utf-8"))
+
+    def test_install_lists_skill(self):
+        install = (DOCS / "install.md").read_text(encoding="utf-8")
+        self.assertRegex(install, r"(?m)^## 기획 스킬$")
+        self.assertIn("/screen-spec:brainstorm", install)
+
+
+if __name__ == "__main__":
+    unittest.main()

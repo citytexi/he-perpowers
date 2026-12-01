@@ -43,6 +43,17 @@
 - schema_version 검사는 `compat.check_schema_value`를 재사용한다(lint SS-09 포함).
 - 화면 기획 체크리스트는 `docs/checklist.yaml`이다. 대상 저장소 루트에 `screen-spec.checklist.local.yaml`(선택)을 두면 범주를 더할 수 있다. 형식은 플러그인 파일과 같고 ID는 `local-`로 시작한다. 플러그인 범주를 지우거나 고치지 않고 더하기만 한다. 파일 형식이 틀리면 스킬은 로컬 범주 없이 진행하고 그 사실을 알린다.
 
+## 기획 스킬
+
+화면 하나를 기획하는 스킬이 있다. 대상 저장소에서 `/screen-spec:<이름>`으로 부르고, 대화에서 해당하는 요청을 해도 쓰인다.
+
+| 스킬 | 부르는 법 | 하는 일 |
+|---|---|---|
+| `brainstorm` | `/screen-spec:brainstorm` | 화면 하나를 체크리스트로 묻고 승인되면 `save`로 저장한 뒤 ingest·render·map·lint를 잇는다 |
+
+- 스킬이 부르는 명령은 `draft bump`, `draft check`, `save`다. 계약은 아래 "초안 검사와 버전 계산 (draft)"와 "저장 (save)"에 있다.
+- 진행 기록은 `drafts/<앱>/<화면ID>_<화면이름>/progress.yaml`이다. 형식은 [storage-rules.md](storage-rules.md) §3 "진행 기록"에 있다.
+
 ## 위키 스킬
 
 위키를 운영하는 스킬이 셋 있다. 대상 저장소에서 `/screen-spec:<이름>`으로 부르고, 대화에서 해당하는 요청을 해도 쓰인다.
