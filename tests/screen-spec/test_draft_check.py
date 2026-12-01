@@ -1,10 +1,12 @@
 """screen-spec draft check: 초안 한 쌍을 raw/에 저장했다고 가정한 격리 사본의 lint 줄."""
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -14,6 +16,7 @@ from lintcase import CLI, EXAMPLE, FIXTURE02, MODEL_DIR, STEM02, make_repo  # no
 
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 D = "drafts/sample/A-001_스플래시/"
+V001_MODEL = (EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
 MODEL_TEXT = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
 DOC_TEXT = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
 DRAFT_MODEL = D + STEM02 + ".screen.yaml"
@@ -256,6 +259,66 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(snapshot(root), before)
         self.assertEqual(list(tmpdir.iterdir()), [])
+
+    def test_draft_schema_01_error(self):
+        self.repo(pair(model=V001_MODEL))
+        code, out = self.run_check(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + re.escape(DRAFT_MODEL) + r"\tschema_version")
+
+    def test_parent_md_only_error(self):
+        raw = "raw/sample/A-001_스플래시/"
+        self.repo({**pair(), raw + "A-001-스플래시-기획-v0.0.2.md": DOC_TEXT})
+        code, out = self.run_check(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + raw + "A-001-스플래시-기획-v0.0.2.md\t")
+
+    def test_draft_already_saved_error(self):
+        raw = "raw/sample/A-001_스플래시/"
+        self.repo({**pair(), raw + STEM02 + ".md": DOC_TEXT})
+        code, out = self.run_check(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + D + "\t")
+
+    def test_tmpdir_inside_git_repo(self):
+        # TMPDIR이 다른 git 저장소 안이어도 격리 사본은 그 저장소로 보이지 않는다(SS-08 가짜 오류가 없다)
+        self.repo(pair())
+        outer = Path(self.tmp) / "outer"
+        (outer / "t").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(outer)], check=True, env=ENV, capture_output=True)
+        (outer / ".gitignore").write_text("t/\n", encoding="utf-8")   # 무시된 폴더라 ls-files가 빈 목록을 낸다
+        env = {k: v for k, v in ENV.items() if k != "GIT_CEILING_DIRECTORIES"}
+        env["TMPDIR"] = str(outer / "t")
+        code, out = self.run_check(D, env=env)
+        self.assertEqual(code, 0, out)
+        self.assertFalse([line for line in out if line.startswith("SS-08")], out)
+
+    def test_ceiling_restored(self):
+        from screen_spec import draft_cmd
+        lintcase.isolate_git(self)
+        os.environ.pop("GIT_CEILING_DIRECTORIES", None)
+        root = self.repo(pair())
+        draft_cmd.check(root, D)
+        self.assertNotIn("GIT_CEILING_DIRECTORIES", os.environ)
+        os.environ["GIT_CEILING_DIRECTORIES"] = "/x"
+        draft_cmd.check(root, D)
+        self.assertEqual(os.environ["GIT_CEILING_DIRECTORIES"], "/x")
+
+    def test_internal_error_always_shown(self):
+        # 규칙이 예외를 내면 lint가 경로 "."의 LINT-ERR를 낸다. 플러그인 버그라 그대로 낸다
+        from screen_spec import draft_cmd, lint
+        lintcase.isolate_git(self)
+        root = self.repo(pair())
+
+        def boom(ctx):
+            raise RuntimeError("터짐")
+        with mock.patch.object(lint, "RULES", lint.RULES + [boom]):
+            lines, code = draft_cmd.check(root, D)
+        self.assertEqual(code, 1)
+        self.assertTrue([ln for ln in lines if ln.startswith("LINT-ERR\t오류\t.\t") and "터짐" in ln], lines)
 
     def test_draft_error(self):
         # 초안 폴더 없음 → "오류\tdrafts/sample/A-009_없음/\t..." 종료 1

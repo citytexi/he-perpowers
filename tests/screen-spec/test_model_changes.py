@@ -37,6 +37,14 @@ class ChangesTest(unittest.TestCase):
             "+brand-area", "+feedback-area", "~check-failed", "~default", "~loading",
             "~logo", "~next", "~offline", "~retry-button", "~status-message"])
 
+    def test_next_version(self):
+        nv = changes.next_version
+        self.assertEqual(nv((1, 2, 3), changes.MAJOR), (2, 0, 0))
+        self.assertEqual(nv((1, 2, 3), changes.MINOR), (1, 3, 0))
+        self.assertEqual(nv((1, 2, 3), changes.PATCH), (1, 2, 4))
+        self.assertEqual(nv(None, changes.MAJOR), (0, 0, 1))
+        self.assertEqual(nv(None, changes.PATCH), (0, 0, 1))
+
     def test_same_model_is_patch(self):
         self.assertEqual(changes.compute(self.v010, self.v010, (0, 1, 0)), ((0, 1, 1), "없음"))
 

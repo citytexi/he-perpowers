@@ -15,6 +15,7 @@ from lintcase import CLI, FIXTURE02, STEM02, make_repo  # noqa: E402
 
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 D = "drafts/sample/A-001_스플래시/"
+V001_MODEL = (lintcase.EXAMPLE / lintcase.MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
 MODEL_TEXT = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
 DOC_TEXT = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
 
@@ -92,6 +93,41 @@ class DraftBumpCase(unittest.TestCase):
         code, out = self.run_bump(D)
         self.assertEqual(code, 1)
         self.assertRegex(out[0], r"^오류\t" + parent + "\t")
+
+    def test_draft_schema_01_error(self):
+        # 새 모델은 0.2다. 0.1 초안은 bump와 SS-14가 다르게 셀 수 있으므로 거절한다
+        self.repo(pair(D, "v0.1.0", model=V001_MODEL))
+        code, out = self.run_bump(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + D + "A-001-스플래시-기획-v0.1.0.screen.yaml\tschema_version")
+
+    def test_parent_may_be_schema_01(self):
+        self.repo(pair(D, "v0.1.0"))   # 부모는 예시 v0.0.1(0.1)
+        self.assertEqual(self.run_bump(D)[0], 0)
+
+    def test_largest_parent_version_wins(self):
+        raw = "raw/sample/A-001_스플래시/"
+        self.repo({**pair(raw, "v0.1.0"), **pair(D, "v0.2.0")})
+        code, out = self.run_bump(D)
+        self.assertEqual((code, out), (0, ["버전\tv0.1.1", "바뀐 ID\t없음"]))
+
+    def test_largest_parent_md_only_error(self):
+        raw = "raw/sample/A-001_스플래시/"
+        md = {k: v for k, v in pair(raw, "v0.2.0").items() if k.endswith(".md")}
+        self.repo({**pair(raw, "v0.1.0"), **md, **pair(D, "v0.3.0")})
+        code, out = self.run_bump(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + raw + "A-001-스플래시-기획-v0.2.0.md\t")
+
+    def test_draft_already_saved_error(self):
+        raw = "raw/sample/A-001_스플래시/"
+        self.repo({**pair(raw, "v0.1.0"), **pair(D, "v0.1.0")})
+        code, out = self.run_bump(D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\t" + D + "\t")
 
     def test_path_forms(self):
         self.repo(pair(D, "v0.1.0"))

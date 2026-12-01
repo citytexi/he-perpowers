@@ -5,7 +5,9 @@
 
 초안 파일명은 `raw/`와 같다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다(검사 줄은 lint 형식).
 두 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다. check는 임시 폴더의 격리 사본에만 쓴다.
+초안 모델의 schema_version은 "0.2"여야 한다(새 모델은 0.2). 부모는 0.1이어도 된다.
 """
+import contextlib
 import dataclasses
 import datetime
 import os
@@ -17,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import levels, lint, outfile, yamlio
+from .model.schema import SCHEMA_VERSION
 from .lint import screens
 from .model import changes, flowmap
 from .model.normal import normalize
@@ -126,17 +129,36 @@ def load_draft(root, arg):
 
 
 def parent_of(root, draft):
-    """raw/의 같은 화면 폴더에서 화면 모델이 있는 가장 큰 버전과 그 모델 경로. 없으면 (None, None)."""
+    """raw/의 같은 화면 폴더에서 가장 큰 버전과 그 모델 경로. 없으면 (None, None).
+
+    lint의 부모 규칙과 같다: 모델 없이 문서(.md)만 있어도 가장 큰 버전이 기준이다.
+    그 버전에 모델 파일이 없으면 DraftError(그 버전 문서 경로)를 올린다.
+    """
     raw_path = _real(root, draft.raw_dir)
     if raw_path is None or not raw_path.is_dir():
         return None, None
-    best = None
+    found = {}   # 버전 -> {kind: 경로}
     for entry in _entries(raw_path):
         parsed = screens.parse_file(_nfc(entry))
-        if parsed and parsed[0] == draft.screen_id and parsed[1] == draft.name and parsed[3] == "model":
-            if best is None or parsed[2] > best[0]:
-                best = (parsed[2], draft.raw_dir + _nfc(entry))
-    return best if best else (None, None)
+        if parsed and parsed[0] == draft.screen_id and parsed[1] == draft.name:
+            found.setdefault(parsed[2], {})[parsed[3]] = draft.raw_dir + _nfc(entry)
+    if not found:
+        return None, None
+    version = max(found)
+    kinds = found[version]
+    if "model" not in kinds:
+        raise DraftError(kinds["md"], f"부모 {screens.version_label(version)}의 화면 모델(.screen.yaml)이 없다")
+    return version, kinds["model"]
+
+
+def _saved(root, draft):
+    """초안 파일명이 이미 raw/에 있으면 DraftError(초안 폴더). 이미 저장한 초안은 검사하지 않는다."""
+    raw_path = _real(root, draft.raw_dir)
+    if raw_path is None or not raw_path.is_dir():
+        return
+    names = {_nfc(e) for e in _entries(raw_path)}
+    if {draft.md, draft.model} & names:
+        raise DraftError(draft.rel, f"{screens.version_label(draft.version)}은 이미 {draft.raw_dir}에 저장돼 있다")
 
 
 def _load_model(root, rel):
@@ -155,6 +177,13 @@ def _load_model(root, rel):
     return value
 
 
+def _schema_error(value):
+    """초안 모델의 schema_version이 "0.2"가 아니면 메시지, 맞으면 None."""
+    if isinstance(value, dict) and value.get("schema_version") == SCHEMA_VERSION:
+        return None
+    return f'schema_version이 "{SCHEMA_VERSION}"이 아니다. 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
+
+
 def _error(where, message):
     return [outfile.line(levels.ERROR, where, message)], 1
 
@@ -169,7 +198,14 @@ def bump(root, arg):
         model = _load_model(root, draft.model_rel)
     except ValueError as exc:
         return _error(draft.model_rel, str(exc))
-    parent, parent_rel = parent_of(root, draft)
+    message = _schema_error(model)
+    if message:
+        return _error(draft.model_rel, message)
+    try:
+        _saved(root, draft)
+        parent, parent_rel = parent_of(root, draft)
+    except DraftError as exc:
+        return _error(exc.rel, exc.args[0])
     pmodel = None
     if parent is not None:
         try:
@@ -278,6 +314,24 @@ def _supersede_parent(root, draft, dest, stem):
     return parent_stem
 
 
+@contextlib.contextmanager
+def _git_ceiling(parent):
+    """격리 사본이 임시 폴더가 든 다른 git 저장소의 일부로 보이지 않게 GIT_CEILING_DIRECTORIES를 잠시 parent로 둔다.
+
+    git이 parent 위로 올라가 저장소를 찾지 못하므로 사본은 git 저장소가 아닌 것으로 검사된다.
+    """
+    name = "GIT_CEILING_DIRECTORIES"
+    old = os.environ.get(name)
+    os.environ[name] = str(parent)
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = old
+
+
 def _involves(alert, sid):
     return alert.rule == "SM-02" and (alert.text.startswith(f"{sid} → ") or f" → {sid}:" in alert.text)
 
@@ -288,20 +342,38 @@ def check(root, arg):
         draft = load_draft(root, arg)
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
+    try:
+        # 모델을 읽을 수 없는 초안은 lint가 보고하므로 여기서는 읽은 모델의 schema_version만 본다
+        try:
+            model = yamlio.load_text_strict(_real(root, draft.model_rel).read_text(encoding="utf-8"))
+        except Exception:   # noqa: BLE001 - 읽기 오류는 lint가 낸다
+            model = None
+        if model is not None:
+            message = _schema_error(model)
+            if message:
+                return _error(draft.model_rel, message)
+        _saved(root, draft)
+        parent_of(root, draft)
+    except DraftError as exc:
+        return _error(exc.rel, exc.args[0])
     # 초안 한 쌍과 그 상위 폴더(raw/, raw/<앱>/, 화면 폴더) 경로의 줄은 초안 탓일 수 있으므로 drafts 경로로 낸다.
-    # 예: 설정에 없는 앱은 lint가 raw/<앱>/에 SS-00을 낸다. 다른 화면·다른 앱 경로의 줄은 내지 않는다
+    # 예: 설정에 없는 앱은 lint가 raw/<앱>/에 SS-00을 낸다. 다른 화면·다른 앱 경로의 줄은 내지 않는다.
+    # 이 remap은 lint가 낸 줄을 초안 경로로 옮기는 것이다. 플러그인 내부 오류(LINT-ERR)는 경로와 상관없이 그대로 전한다
     remap = {draft.raw_md: draft.md_rel, draft.raw_model: draft.model_rel, draft.raw_dir: draft.rel,
              f"{RAW}/{draft.app}/": f"{DRAFTS}/{draft.app}/", f"{RAW}/": f"{DRAFTS}/",
              lint.core.REGISTRY_FILE: lint.core.REGISTRY_FILE}
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         dest = Path(tmp).resolve()
         overlay(root, draft, dest)
-        issues = lint.run(dest)
-        fm = flowmap.build(lint.build_context(dest, None))
+        with _git_ceiling(dest.parent):
+            issues = lint.run(dest)
+            fm = flowmap.build(lint.build_context(dest, None))
     out = []
     for issue in issues:
         path = _nfc(issue.path)
-        if path in remap and path != "." and issue.rule not in GIT_ONLY_RULES:
+        if issue.rule == lint.core.INTERNAL:
+            out.append(dataclasses.replace(issue, path=remap.get(path, issue.path)))
+        elif path in remap and issue.rule not in GIT_ONLY_RULES:
             out.append(dataclasses.replace(issue, path=remap[path]))
     for alert in (fm.alerts if fm is not None else ()):
         if _involves(alert, draft.screen_id):
