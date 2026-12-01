@@ -9,6 +9,7 @@
   screen-spec render [--root .] [--screen <화면ID>]... [--check] [--format html-viewer]
   screen-spec map [--root .] [--check]
   screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root .] [--check]
+  screen-spec draft bump <초안 폴더> [--root .]
   screen-spec version
 """
 import argparse
@@ -16,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import compat, diff_cmd, init_cmd, lint, map_cmd, render, render_cmd, sync_cmd
+from . import compat, diff_cmd, draft_cmd, init_cmd, lint, map_cmd, render, render_cmd, sync_cmd
 from .gitenv import git_env
 
 
@@ -81,6 +82,12 @@ def main(argv=None):
     p_map = sub.add_parser("map", help="화면 지도 wiki/화면-지도.md를 만든다")
     p_map.add_argument("--root")
     p_map.add_argument("--check", action="store_true", help="쓰지 않고 달라질 내용이 있으면 종료 코드 1")
+
+    p_draft = sub.add_parser("draft", help="승인 전 초안을 검사하고 버전을 계산한다")
+    draft_sub = p_draft.add_subparsers(dest="draft_command", required=True)
+    p_bump = draft_sub.add_parser("bump", help="초안이 올려야 할 새 버전과 바뀐 ID를 계산한다")
+    p_bump.add_argument("folder", help="drafts/<앱>/<화면ID>_<화면이름>/")
+    p_bump.add_argument("--root")
 
     sub.add_parser("version", help="플러그인, 설정, 화면 모델 형식 버전을 보여 준다")
 
@@ -169,6 +176,16 @@ def main(argv=None):
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
         lines, code = map_cmd.run(root, args.check)
+        for line in lines:
+            print(line)
+        return code
+
+    if args.command == "draft":
+        if not root.is_dir():
+            print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
+            return 1
+        sys.stdout.reconfigure(errors="backslashreplace")
+        lines, code = draft_cmd.bump(root, args.folder)   # draft_command는 지금 bump 하나뿐이다
         for line in lines:
             print(line)
         return code
