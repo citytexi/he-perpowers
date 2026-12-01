@@ -158,6 +158,22 @@ class DraftCheckCase(unittest.TestCase):
         for line in out:
             self.assertEqual(len(line.split("\t")), 4, line)
 
+    def test_overlay_parent_page_well_formed(self):
+        # 격리 사본에서 부모 sources 페이지가 ingest 모양(superseded_by 목록)이라 WK-08이 나지 않는다
+        from screen_spec import draft_cmd, lint
+        lintcase.isolate_git(self)
+        root = self.repo(pair())
+        parent = "wiki/sources/A-001-스플래시-기획-v0.0.1.md"
+        dest = Path(self.tmp) / "overlay"
+        dest.mkdir()
+        draft_cmd.overlay(root, draft_cmd.load_draft(root, D), dest)
+        text = (dest / parent).read_text(encoding="utf-8")
+        self.assertIn("status: superseded\nsuperseded_by: [A-001-스플래시-기획-v0.1.0]\n", text)
+        page = (dest / "wiki/sources/A-001-스플래시-기획-v0.1.0.md").read_text(encoding="utf-8")
+        self.assertIn("status: current\nsupersedes: [A-001-스플래시-기획-v0.0.1]\n", page)
+        wk08 = [i for i in lint.run(dest.resolve()) if i.rule == "WK-08" and i.path.startswith("wiki/sources/")]
+        self.assertFalse(wk08)
+
     def test_path_remapped(self):
         # 초안 모델의 retry-button visible_in에 없는 상태 ID → SS-22 오류, 경로는 drafts/... 모델
         model = one(MODEL_TEXT, "description: 토큰·버전 확인 다시 시도. 안내 문구 아래\n        visible_in: [check-failed, offline]",

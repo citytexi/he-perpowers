@@ -213,16 +213,18 @@ def _target(base, rel):
     return parent / (hit or name)
 
 
-def _source_page(draft):
+def _source_page(draft, parent_stem=None):
+    """ingest가 만들 sources 페이지의 최소 모양. 부모 페이지를 바꿨으면 짝이 맞게 supersedes를 적는다."""
+    back = f"supersedes: [{parent_stem}]\n" if parent_stem else ""
     return (f"---\ntags: [source]\nsources: [{draft.md}, {draft.model}]\n"
-            f"updated: {datetime.date.today().isoformat()}\nstatus: current\n---\n\n# draft check\n")
+            f"updated: {datetime.date.today().isoformat()}\nstatus: current\n{back}---\n\n# draft check\n")
 
 
 _FRONT = re.compile(r"\A---\r?\n(.*?)^---[ \t]*$", re.S | re.M)
 
 
 def _supersede(text, stem):
-    """프론트매터의 status를 superseded로, 바로 뒤에 superseded_by: <stem>. 프론트매터가 없으면 그대로."""
+    """프론트매터의 status를 superseded로, 바로 뒤에 superseded_by: [<stem>]. 프론트매터가 없으면 그대로."""
     m = _FRONT.match(text)
     if m is None:
         return text
@@ -235,7 +237,7 @@ def _supersede(text, stem):
         at = len(lines) - 1
     else:
         lines[at] = "status: superseded" + eol
-    lines.insert(at + 1, f"superseded_by: {stem}" + eol)
+    lines.insert(at + 1, f"superseded_by: [{stem}]" + eol)   # wiki-conventions의 stem 목록 형식
     return text[:m.start(1)] + "".join(lines) + text[m.end(1):]
 
 
@@ -255,19 +257,25 @@ def overlay(root, draft, dest):
         target = next((raw_dir / e for e in _entries(raw_dir) if _nfc(e) == name), raw_dir / name)
         shutil.copyfile(_real(root, draft.rel + name), target)
     stem = draft.md[:-len(".md")]
-    _target(dest, f"{SOURCES}/{stem}.md").write_text(_source_page(draft), encoding="utf-8")
+    parent_stem = _supersede_parent(root, draft, dest, stem)
+    _target(dest, f"{SOURCES}/{stem}.md").write_text(_source_page(draft, parent_stem), encoding="utf-8")
+
+
+def _supersede_parent(root, draft, dest, stem):
+    """dest의 부모 sources 페이지를 superseded로 바꾸고 부모 stem을 낸다. 부모나 그 페이지가 없거나 읽을 수 없으면 None."""
     _parent, parent_rel = parent_of(root, draft)
     if parent_rel is None:
-        return
+        return None
     parent_stem = parent_rel.rsplit("/", 1)[-1][:-len(MODEL_SUFFIX)]
     page = _real(dest, f"{SOURCES}/{parent_stem}.md")
     if page is None or not page.is_file():
-        return   # 정리 안 된 부모는 save가 막는다
+        return None   # 정리 안 된 부모는 save가 막는다
     try:
         text = page.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError):
-        return
+        return None
     page.write_bytes(_supersede(text, stem).encode("utf-8"))
+    return parent_stem
 
 
 def _involves(alert, sid):

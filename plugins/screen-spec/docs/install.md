@@ -150,7 +150,7 @@ screen-spec draft bump <초안 폴더> [--root <경로>]
 `draft check`는 초안 한 쌍을 `raw/`에 저장하고 정리까지 끝난 상태를 흉내 내 lint를 돌린다.
 
 - 임시 폴더(`screen-spec-draft-` 접두사)에 설정, 등록부, `raw/`, `wiki/`를 복사한다. 심볼릭 링크는 따라가지도 복사하지도 않는다. 초안 한 쌍을 `raw/<앱>/<화면 폴더>/`에 놓는다.
-- 이어서 ingest가 만들 `wiki/sources/<초안 stem>.md`를 최소 모양(프론트매터와 `status: current`)으로 쓴다. 개정이면 부모의 sources 페이지를 `status: superseded`로 바꾸고 `superseded_by`에 초안 stem을 적는다. 부모 sources 페이지가 없으면 바꾸지 않는다.
+- 이어서 ingest가 만들 `wiki/sources/<초안 stem>.md`를 최소 모양(프론트매터와 `status: current`)으로 쓴다. 개정이면 부모의 sources 페이지를 `status: superseded`로 바꾸고 `superseded_by: [<초안 stem>]`을 적는다. 이때 초안 페이지에도 `supersedes: [<부모 stem>]`을 적어 짝을 맞춘다. 모양은 [wiki-conventions.md](wiki-conventions.md)의 sources 프론트매터와 같다. 부모 sources 페이지가 없으면 바꾸지 않는다.
 - 그 사본에 `screen-spec lint`와 같은 검사를 돌린다. 규칙이 늘면 자동으로 따라간다. 임시 폴더는 끝나면 지운다. 오류가 나도 지운다.
 - 내는 줄은 lint 형식 `<규칙 ID>	<수준>	<경로>	<메시지>`이고 경로 순이다.
   - 경로가 초안 한 쌍이나 화면 폴더인 줄. 경로는 `raw/` 가정 경로가 아니라 `drafts/` 경로로 바꿔 적는다.
