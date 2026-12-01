@@ -1,0 +1,134 @@
+"""brainstorm 시나리오 중계 relay.py: 두 claude 세션 중계, 원문 기록, 종료 코드."""
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+RELAY = Path(__file__).resolve().parent / "scenarios" / "brainstorm" / "relay.py"
+spec = importlib.util.spec_from_file_location("brainstorm_relay", RELAY)
+relay = importlib.util.module_from_spec(spec)
+sys.modules["brainstorm_relay"] = relay
+spec.loader.exec_module(relay)
+
+# 가짜 claude: 인자를 calls.jsonl에 적고, --tools가 있으면 큐에서 사용자 답을 꺼낸다.
+FAKE = '''#!/usr/bin/env python3
+import json, os, sys
+d = os.environ["FAKE_DIR"]
+args = sys.argv[1:]
+with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as f:
+    f.write(json.dumps(args, ensure_ascii=False) + "\\n")
+if "--tools" in args:
+    q = os.path.join(d, "queue.json")
+    items = json.load(open(q, encoding="utf-8"))
+    if not items:
+        print(json.dumps({"result": "큐 비음", "session_id": "u1", "is_error": True}))
+        sys.exit(0)
+    reply = items.pop(0)
+    json.dump(items, open(q, "w", encoding="utf-8"), ensure_ascii=False)
+    print(json.dumps({"result": reply, "session_id": "u1", "is_error": False}, ensure_ascii=False))
+else:
+    n = sum(1 for l in open(os.path.join(d, "calls.jsonl"), encoding="utf-8")
+            if "--tools" not in json.loads(l))
+    err = os.path.exists(os.path.join(d, "skill_error"))
+    print(json.dumps({"result": "질문 %d?" % n, "session_id": "s1", "is_error": err}, ensure_ascii=False))
+'''
+
+
+class RelayTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        self.claude = self.dir / "claude"
+        self.claude.write_text(FAKE, encoding="utf-8")
+        self.claude.chmod(0o755)
+        (self.dir / "work").mkdir()
+        self.script = self.dir / "script.md"
+        self.script.write_text("스플래시를 기획한다.", encoding="utf-8")
+        self.transcript_path = self.dir / "transcript.md"
+
+    def run_relay(self, user_replies, prompt=None, resume=None, message=None,
+                  user_session=None, max_turns=80, skill_error=False):
+        (self.dir / "queue.json").write_text(json.dumps(user_replies, ensure_ascii=False), encoding="utf-8")
+        flag = self.dir / "skill_error"
+        if skill_error:
+            flag.write_text("", encoding="utf-8")
+        elif flag.exists():
+            flag.unlink()
+        cmd = [sys.executable, str(RELAY), "--workdir", str(self.dir / "work"), "--checkout", "/c",
+               "--script", str(self.script), "--transcript", str(self.transcript_path),
+               "--claude", str(self.claude), "--max-turns", str(max_turns)]
+        if prompt is not None:
+            cmd += ["--prompt", prompt]
+        if resume is not None:
+            cmd += ["--resume", resume, "--message", message]
+        if user_session is not None:
+            cmd += ["--user-session", user_session]
+        env = {"FAKE_DIR": str(self.dir), "PATH": "/usr/bin:/bin"}
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+        return r.returncode, r.stdout.splitlines()
+
+    def transcript(self):
+        return self.transcript_path.read_text(encoding="utf-8")
+
+    def calls(self):
+        lines = (self.dir / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(l) for l in lines]
+
+    def test_stops_on_end_marker(self):
+        code, out = self.run_relay(user_replies=["답 1", "<<END>>"], prompt="/screen-spec:brainstorm 스플래시")
+        self.assertEqual(code, 0)
+        self.assertEqual(out[-2:], ["스킬 세션\ts1", "사용자 세션\tu1"])
+        t = self.transcript()
+        self.assertEqual(re.findall(r"^### (\S+) (\d+)$", t, re.M),
+                         [("어시스턴트", "1"), ("사용자", "1"), ("어시스턴트", "2"), ("사용자", "2")])
+        self.assertTrue(t.rstrip().endswith("<<END>>"))
+
+    def test_second_turn_resumes_both_sessions(self):
+        self.run_relay(user_replies=["답 1", "<<END>>"], prompt="p")
+        calls = self.calls()
+        skill = [c for c in calls if "--tools" not in c]
+        user = [c for c in calls if "--tools" in c]
+        self.assertNotIn("--resume", skill[0])
+        self.assertEqual(skill[1][skill[1].index("--resume") + 1], "s1")
+        self.assertNotIn("--resume", user[0])
+        self.assertEqual(user[1][user[1].index("--resume") + 1], "u1")
+        self.assertIn("## 대본", user[0][user[0].index("-p") + 1])
+
+    def test_marker_inside_text(self):
+        self.assertEqual(relay.marker("네. <<PAUSE>> 잠시만요"), "<<PAUSE>>")
+        self.assertIsNone(relay.marker("<<끝>>"))
+
+    def test_resume_appends_numbering(self):
+        self.run_relay(user_replies=["<<PAUSE>>"], prompt="p")
+        code, _ = self.run_relay(user_replies=["<<END>>"], resume="s1", message="승인합니다", user_session="u1")
+        self.assertEqual(code, 0)
+        heads = re.findall(r"^### (\S+) (\d+)$", self.transcript(), re.M)
+        self.assertEqual(heads, [("어시스턴트", "1"), ("사용자", "1"), ("사용자", "2"),
+                                 ("어시스턴트", "2"), ("사용자", "3")])
+
+    def test_max_turns(self):
+        code, _ = self.run_relay(user_replies=["답"] * 10, prompt="p", max_turns=3)
+        self.assertEqual(code, 2)
+
+    def test_error_result_exits_1_and_keeps_transcript(self):
+        code, _ = self.run_relay(user_replies=[], prompt="p", skill_error=True)
+        self.assertEqual(code, 1)
+        self.assertTrue(self.transcript_path.exists())
+
+    def test_skill_command_permissions(self):
+        cmd = relay.skill_cmd("claude", "/c", "m", None)
+        self.assertIn("acceptEdits", cmd)
+        allowed = cmd[cmd.index("--allowedTools") + 1]
+        self.assertIn("Read(//c/plugins/screen-spec/**)", allowed)
+        for bad in ("bypassPermissions", "dontAsk"):
+            self.assertNotIn(bad, cmd)
+
+
+if __name__ == "__main__":
+    unittest.main()

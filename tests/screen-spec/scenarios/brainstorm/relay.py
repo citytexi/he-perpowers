@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""brainstorm 시나리오 중계: 스킬 세션과 사용자 역할 세션을 번갈아 부르고 원문을 적는다.
+
+종료 코드: 표식으로 멈추면 0, --max-turns 초과 2, claude 실패·is_error 1.
+"""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MARKERS = ("<<END>>", "<<PAUSE>>")
+
+USER_RULES = ("너는 화면 기획을 요청한 사용자다. 대본에 적힌 사실과 지시만 따른다. "
+              "대본에 없는 것을 물으면 '모르겠어요. 아직 정하지 못했어요.'라고 답한다. "
+              "대본이 표식을 답하라고 한 때에는 표식만 답한다. 답만 쓰고 설명을 붙이지 않는다.")
+
+
+def marker(reply):
+    """문자열 어디에 있든 가장 앞에 나온 표식. 없으면 None."""
+    found = [(reply.find(m), m) for m in MARKERS if m in reply]
+    return min(found)[1] if found else None
+
+
+def allowed_tools(checkout):
+    return ("Bash(screen-spec *),Bash(python3 *),Bash(git show *),Bash(git diff *),Bash(git status*),"
+            "Bash(rm -r drafts/*),Read(/" + checkout + "/plugins/screen-spec/**)")
+
+
+def skill_cmd(claude, checkout, message, session):
+    cmd = [claude, "-p", message, "--output-format", "json",
+           "--plugin-dir", f"{checkout}/plugins/screen-spec",
+           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools(checkout)]
+    return cmd + (["--resume", session] if session else [])
+
+
+def user_cmd(claude, prompt, session):
+    cmd = [claude, "-p", prompt, "--output-format", "json", "--tools", ""]
+    return cmd + (["--resume", session] if session else [])
+
+
+def call(cmd, cwd):
+    """claude를 한 번 부르고 (result, session_id)를 돌려준다. 실패하면 RuntimeError."""
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"claude 종료 코드 {r.returncode}: {r.stderr.strip()[:300]}")
+    try:
+        data = json.loads(r.stdout)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"claude 출력이 JSON이 아니다: {e}") from e
+    if data.get("is_error"):
+        raise RuntimeError(f"claude 오류 결과: {str(data.get('result'))[:300]}")
+    return data.get("result", ""), data.get("session_id", "")
+
+
+def append(path, role, n, text):
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"### {role} {n}\n\n{text.strip()}\n\n")
+
+
+def count(path, role):
+    if not path.exists():
+        return 0
+    return len(re.findall(rf"^### {role} \d+$", path.read_text(encoding="utf-8"), re.M))
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--checkout", required=True)
+    p.add_argument("--script", required=True)
+    p.add_argument("--transcript", required=True)
+    p.add_argument("--prompt")
+    p.add_argument("--resume")
+    p.add_argument("--message")
+    p.add_argument("--user-session")
+    p.add_argument("--claude", default="claude")
+    p.add_argument("--max-turns", type=int, default=80)
+    a = p.parse_args(argv)
+    if bool(a.prompt) == bool(a.resume):
+        p.error("--prompt와 --resume 중 하나만 준다")
+    if a.resume and not a.message:
+        p.error("--resume에는 --message가 필요하다")
+
+    tpath = Path(a.transcript)
+    tpath.parent.mkdir(parents=True, exist_ok=True)
+    tpath.touch()
+    script = Path(a.script).read_text(encoding="utf-8")
+    skill_session = a.resume
+    user_session = a.user_session
+    a_n, u_n = count(tpath, "어시스턴트"), count(tpath, "사용자")
+    message = a.prompt or a.message
+    if a.resume:
+        u_n += 1
+        append(tpath, "사용자", u_n, message)
+
+    code = 2
+    with tempfile.TemporaryDirectory() as empty:
+        try:
+            for _ in range(a.max_turns):
+                reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir)
+                a_n += 1
+                append(tpath, "어시스턴트", a_n, reply)
+                if user_session:
+                    uprompt = reply
+                else:
+                    uprompt = f"{USER_RULES}\n\n## 대본\n{script}\n\n## 어시스턴트 메시지\n{reply}"
+                message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty)
+                u_n += 1
+                append(tpath, "사용자", u_n, message)
+                if marker(message):
+                    code = 0
+                    break
+        except RuntimeError as e:
+            print(f"오류: {e}", file=sys.stderr)
+            code = 1
+    print(f"스킬 세션\t{skill_session or ''}")
+    print(f"사용자 세션\t{user_session or ''}")
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
