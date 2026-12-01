@@ -153,7 +153,7 @@ screen-spec draft bump <초안 폴더> [--root <경로>]
 - 이어서 ingest가 만들 `wiki/sources/<초안 stem>.md`를 최소 모양(프론트매터와 `status: current`)으로 쓴다. 개정이면 부모의 sources 페이지를 `status: superseded`로 바꾸고 `superseded_by: [<초안 stem>]`을 적는다. 이때 초안 페이지에도 `supersedes: [<부모 stem>]`을 적어 짝을 맞춘다. 모양은 [wiki-conventions.md](wiki-conventions.md)의 sources 프론트매터와 같다. 부모 sources 페이지가 없으면 바꾸지 않는다.
 - 그 사본에 `screen-spec lint`와 같은 검사를 돌린다. 규칙이 늘면 자동으로 따라간다. 임시 폴더는 끝나면 지운다. 오류가 나도 지운다.
 - 내는 줄은 lint 형식 `<규칙 ID>	<수준>	<경로>	<메시지>`이고 경로 순이다.
-  - 경로가 초안 한 쌍이나 화면 폴더인 줄. 경로는 `raw/` 가정 경로가 아니라 `drafts/` 경로로 바꿔 적는다.
+  - 경로가 초안 한 쌍이거나 그 상위 폴더(화면 폴더, `raw/<앱>/`, `raw/`)인 줄. 경로는 `raw/` 가정 경로가 아니라 `drafts/` 경로로 바꿔 적는다. 예를 들어 설정 `apps`에 없는 앱의 초안이면 `SS-00	오류	drafts/<앱>/	...`이 나온다.
   - 경로가 등록부 `screen-ids.yaml`인 줄.
   - SM-02 줄 중 초안 화면이 관련된 것. 이웃 화면 모델 경로에 난 줄도 낸다. 초안 화면을 현행으로 보고 판정하므로 이웃과 연결이 어긋나는지 승인 전에 미리 볼 수 있다.
 - 다른 파일의 기존 위반은 이 초안 탓이 아니므로 내지 않는다. 가짜 sources 페이지와 위키 페이지의 줄도 내지 않는다.

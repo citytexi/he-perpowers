@@ -200,6 +200,27 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertFalse([line for line in out if "H-001" in line.split("\t")[2]], out)
 
+    def test_unknown_app_shown(self):
+        # 설정 apps에 없는 앱의 초안 → lint가 raw/<앱>/에 내는 SS-00을 drafts/<앱>/ 경로로 낸다
+        z = "drafts/zzz/A-001_스플래시/"
+        self.repo({z + STEM02 + ".md": DOC_TEXT, z + STEM02 + ".screen.yaml": MODEL_TEXT})
+        code, out = self.run_check(z)
+        self.assertEqual(code, 1, out)
+        self.assertIn("SS-00\t오류\tdrafts/zzz/\traw/에 쓰인 앱 zzz이 설정 apps에 없다", out)
+
+    def test_other_unknown_app_hidden(self):
+        # 실제 raw/에 설정에 없는 다른 앱 폴더가 이미 있어도, 설정된 앱의 초안 검사에는 그 줄이 나오지 않는다
+        src = MODEL_DIR + "A-001-스플래시-기획-v0.0.1"
+        y = "raw/yyy/H-001_홈/H-001-홈-기획-v0.0.1"
+        doc = (EXAMPLE / (src + ".md")).read_text(encoding="utf-8").replace("A-001", "H-001")
+        model = (EXAMPLE / (src + ".screen.yaml")).read_text(encoding="utf-8").replace("A-001", "H-001")
+        root = self.repo({**pair(), y + ".md": doc, y + ".screen.yaml": model})
+        _code, real = lintcase.lint(root, None, rules=("SS-00",))
+        self.assertIn(("SS-00", "오류", "raw/yyy/"), real)   # 실제 lint에는 나온다
+        code, out = self.run_check(D)
+        self.assertEqual(code, 0, out)
+        self.assertFalse([line for line in out if line.startswith("SS-00")], out)
+
     def test_registry_issue_shown(self):
         # 등록부에 형식이 틀린 ID 항목 → screen-ids.yaml 경로 줄이 나옴
         registry = (EXAMPLE / "screen-ids.yaml").read_text(encoding="utf-8") + "bad_id: {name: 잘못, app: sample}\n"

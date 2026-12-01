@@ -288,7 +288,10 @@ def check(root, arg):
         draft = load_draft(root, arg)
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
+    # 초안 한 쌍과 그 상위 폴더(raw/, raw/<앱>/, 화면 폴더) 경로의 줄은 초안 탓일 수 있으므로 drafts 경로로 낸다.
+    # 예: 설정에 없는 앱은 lint가 raw/<앱>/에 SS-00을 낸다. 다른 화면·다른 앱 경로의 줄은 내지 않는다
     remap = {draft.raw_md: draft.md_rel, draft.raw_model: draft.model_rel, draft.raw_dir: draft.rel,
+             f"{RAW}/{draft.app}/": f"{DRAFTS}/{draft.app}/", f"{RAW}/": f"{DRAFTS}/",
              lint.core.REGISTRY_FILE: lint.core.REGISTRY_FILE}
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         dest = Path(tmp).resolve()
