@@ -8,7 +8,6 @@ import json
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 MARKERS = ("<<END>>", "<<PAUSE>>")
@@ -50,9 +49,13 @@ def call(cmd, cwd):
         data = json.loads(r.stdout)
     except json.JSONDecodeError as e:
         raise RuntimeError(f"claude 출력이 JSON이 아니다: {e}") from e
+    if not isinstance(data, dict):
+        raise RuntimeError("claude 출력이 JSON 객체가 아니다")
     if data.get("is_error"):
         raise RuntimeError(f"claude 오류 결과: {str(data.get('result'))[:300]}")
-    return data.get("result", ""), data.get("session_id", "")
+    if "result" not in data or not data.get("session_id"):
+        raise RuntimeError("claude 출력에 result 또는 session_id가 없다")
+    return data["result"], data["session_id"]
 
 
 def append(path, role, n, text):
@@ -97,25 +100,27 @@ def main(argv=None):
         append(tpath, "사용자", u_n, message)
 
     code = 2
-    with tempfile.TemporaryDirectory() as empty:
-        try:
-            for _ in range(a.max_turns):
-                reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir)
-                a_n += 1
-                append(tpath, "어시스턴트", a_n, reply)
-                if user_session:
-                    uprompt = reply
-                else:
-                    uprompt = f"{USER_RULES}\n\n## 대본\n{script}\n\n## 어시스턴트 메시지\n{reply}"
-                message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty)
-                u_n += 1
-                append(tpath, "사용자", u_n, message)
-                if marker(message):
-                    code = 0
-                    break
-        except RuntimeError as e:
-            print(f"오류: {e}", file=sys.stderr)
-            code = 1
+    # 세션은 cwd별로 저장되므로 사용자 세션 폴더는 호출 사이에 같아야 한다. 지우지 않는다.
+    empty = tpath.parent / f"{tpath.stem}.user"
+    empty.mkdir(parents=True, exist_ok=True)
+    try:
+        for _ in range(a.max_turns):
+            reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir)
+            a_n += 1
+            append(tpath, "어시스턴트", a_n, reply)
+            if user_session:
+                uprompt = reply
+            else:
+                uprompt = f"{USER_RULES}\n\n## 대본\n{script}\n\n## 어시스턴트 메시지\n{reply}"
+            message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty)
+            u_n += 1
+            append(tpath, "사용자", u_n, message)
+            if marker(message):
+                code = 0
+                break
+    except RuntimeError as e:
+        print(f"오류: {e}", file=sys.stderr)
+        code = 1
     print(f"스킬 세션\t{skill_session or ''}")
     print(f"사용자 세션\t{user_session or ''}")
     return code

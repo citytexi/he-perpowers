@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -21,7 +22,7 @@ import json, os, sys
 d = os.environ["FAKE_DIR"]
 args = sys.argv[1:]
 with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as f:
-    f.write(json.dumps(args, ensure_ascii=False) + "\\n")
+    f.write(json.dumps(args + ["CWD=" + os.getcwd()], ensure_ascii=False) + "\\n")
 if "--tools" in args:
     q = os.path.join(d, "queue.json")
     items = json.load(open(q, encoding="utf-8"))
@@ -35,7 +36,10 @@ else:
     n = sum(1 for l in open(os.path.join(d, "calls.jsonl"), encoding="utf-8")
             if "--tools" not in json.loads(l))
     err = os.path.exists(os.path.join(d, "skill_error"))
-    print(json.dumps({"result": "질문 %d?" % n, "session_id": "s1", "is_error": err}, ensure_ascii=False))
+    out = {"result": "질문 %d?" % n, "session_id": "s1", "is_error": err}
+    if os.path.exists(os.path.join(d, "no_session")) and n >= 2:
+        del out["session_id"]
+    print(json.dumps(out, ensure_ascii=False))
 '''
 
 
@@ -120,6 +124,27 @@ class RelayTest(unittest.TestCase):
         code, _ = self.run_relay(user_replies=[], prompt="p", skill_error=True)
         self.assertEqual(code, 1)
         self.assertTrue(self.transcript_path.exists())
+
+    def test_user_cwd_stable_across_runs(self):
+        self.run_relay(user_replies=["<<PAUSE>>"], prompt="p")
+        self.run_relay(user_replies=["<<END>>"], resume="s1", message="m", user_session="u1")
+        cwds = [c[-1] for c in self.calls() if "--tools" in c]
+        self.assertEqual(len(cwds), 2)
+        self.assertEqual(cwds[0], cwds[1])
+        self.assertNotEqual(Path(cwds[0].removeprefix("CWD=")).resolve(), (self.dir / "work").resolve())
+
+    def test_missing_session_id_exits_1(self):
+        (self.dir / "no_session").write_text("", encoding="utf-8")
+        code, _ = self.run_relay(user_replies=["답 1", "답 2"], prompt="p")
+        self.assertEqual(code, 1)
+        heads = re.findall(r"^### (\S+) (\d+)$", self.transcript(), re.M)
+        self.assertEqual(heads, [("어시스턴트", "1"), ("사용자", "1")])
+
+    def test_non_object_json_is_runtime_error(self):
+        with mock.patch.object(relay.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0, "[1]", "")):
+            with self.assertRaises(RuntimeError):
+                relay.call(["x"], ".")
 
     def test_skill_command_permissions(self):
         cmd = relay.skill_cmd("claude", "/c", "m", None)
