@@ -71,7 +71,30 @@ class MapPageTest(unittest.TestCase):
         self.assertIn('n_A_001["A-001 a#quot;b#lt;c#gt; d|e"]', out)
         self.assertIn('n_A_001 -->|"x#quot;#lt;y#gt; z<br>둘째"| n_A_002', out)
         self.assertIn("| SS-20 | A-001 | a\\|b c |", out)
-        self.assertIn("| A-001 | a\"b<c>\n".replace("\n", " ") + "d\\|e | [[s\\|t]] |", out)
+        self.assertIn('| A-001 | a"b\\<c\\> d\\|e | [[s\\|t]] |', out)
+
+    def test_backticks_and_brackets_do_not_break_page(self):
+        """when의 백틱 세 개는 코드 블록을, 이름의 [[·]]는 위키 링크를 만들지 않는다."""
+        name = "로그인 [[홈]] `코드` ```"
+        fm = fmap([node("A-001", name, app="a[[b]]", start=True, doc_stem="A-001-x[[y]]-기획-v0.0.1"),
+                   node("A-002", app="a[[b]]", status=UNPLANNED, doc_stem="ok#h")],
+                  [Edge("A-001", "A-002", ("```\n탈출 `x` #lt; a#b",))],
+                  retired=[("X-001", "옛 [[이름]]", "앱`")], unknown=[("A-001", "이유")])
+        out = map_cmd.body(fm, ["a[[b]]"])
+        lines = out.splitlines()
+        self.assertEqual([ln for ln in lines if ln.lstrip().startswith("```")], ["```mermaid", "```"])
+        fence = lines[lines.index("```mermaid"):lines.index("```") + 1]
+        self.assertFalse(any("`" in ln for ln in fence[1:-1]))
+        self.assertIn('n_A_001 -->|"#96;#96;#96; 탈출 #96;x#96; #35;lt; a#35;b"| n_A_002', out)
+        self.assertIn('n_A_001["A-001 로그인 [[홈]] #96;코드#96; #96;#96;#96;"]', out)
+        visible = [ln for ln in lines if ln not in fence]
+        self.assertFalse(any("[[" in ln for ln in visible), [ln for ln in visible if "[[" in ln])
+        self.assertIn("## a\\[\\[b\\]\\]", lines)
+        self.assertIn("| A-001 | 로그인 \\[\\[홈\\]\\] \\`코드\\` \\`\\`\\` | A-001-x\\[\\[y\\]\\]-기획-v0.0.1 |"
+                      " 현행 · 시작 화면 |", lines)
+        self.assertIn("| A-002 | 이름 | ok\\#h | 기획 없음 |", lines)
+        self.assertIn("- A-001 로그인 \\[\\[홈\\]\\] \\`코드\\` \\`\\`\\`: 이유", lines)
+        self.assertIn("- X-001 옛 \\[\\[이름\\]\\] (앱\\`)", lines)
 
     def test_empty_sections_say_none(self):
         out = map_cmd.body(fmap(), ["x"])
@@ -109,7 +132,7 @@ class MapPageTest(unittest.TestCase):
 
     def test_split_roundtrip(self):
         b = map_cmd.body(self.example(), ["sample"])
-        self.assertEqual(map_cmd.split(map_cmd.page(b, D2, None)), ({"tags": ["screen-map"], "updated": D2}, "0.1.0", b))
+        self.assertEqual(map_cmd.split(map_cmd.page(b, D2, None)), ({"tags": ["screen-map"], "updated": D2}, map_cmd.MAP_VERSION, b))
 
     def test_split_malformed(self):
         self.assertEqual(map_cmd.split("본문\n"), (None, None, "본문\n"))

@@ -2,7 +2,7 @@
 tags: [screen-map]
 updated: 2026-11-30
 ---
-<!-- screen-spec-map 0.1.0 -->
+<!-- screen-spec-map 0.1.1 -->
 
 # 화면 지도
 

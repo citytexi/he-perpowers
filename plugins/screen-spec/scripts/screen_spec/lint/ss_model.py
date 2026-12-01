@@ -2,7 +2,7 @@
 import re
 from collections import Counter
 
-from .. import compat
+from .. import compat, josa
 from ..compat import ERROR, WARNING
 from ..model.normal import shared_path, walk_elements
 from ..model.schema import load_schema
@@ -76,8 +76,8 @@ def check(ctx):
 
 
 def _check(ctx):
-    registry = _registry(ctx)
-    planned = {sf.screen_id for sf in screens.scan(ctx)}
+    registry = registry_ids(ctx)
+    planned = planned_ids(ctx)
     for sf in screens.scan(ctx):
         for v in sf.sorted_versions():
             rel = sf.versions[v].get("model")
@@ -223,13 +223,24 @@ def _ids(rel, model, nested=True):
         yield bad(f"kind: default 상태가 {defaults}개다. 정확히 하나여야 한다")
 
 
-def _registry(ctx):
+def registry_ids(ctx):
+    """등록부를 NFC 화면 ID 키로. 등록부를 읽지 못했으면 None."""
     if ctx.registry is None:
         return None
     return {ctx.nfc(k): v for k, v in ctx.registry.items() if isinstance(k, str)}
 
 
-def _targets(ctx, rel, model, registry, planned):
+def planned_ids(ctx):
+    """`raw/`에 폴더가 있는 화면 ID."""
+    return {sf.screen_id for sf in screens.scan(ctx)}
+
+
+def targets(ctx, model):
+    """entry.from·next.to의 값마다 (키, 필드, 원래 값, 화면 ID | None). 예약값(external, back)은 뺀다.
+
+    같은 값(repr)은 모델 안에서 처음 것만 낸다. 화면 ID 모양이 아닌 값은 화면 ID 자리가 None이다.
+    lint SS-19·SS-20과 화면 지도의 SS-20 알림이 같은 순서·중복 제거를 쓴다.
+    """
     seen = set()
     for key, field in (("entry", "from"), ("next", "to")):
         for item in _items(model, key):
@@ -242,17 +253,33 @@ def _targets(ctx, rel, model, registry, planned):
                 if isinstance(t, str) and t in TARGET_VALUES:
                     continue
                 sid = ctx.nfc(t) if isinstance(t, str) else None
-                if sid is None or not screens.ID_RE.fullmatch(sid):
-                    yield _issue("SS-19", ERROR, rel,
-                                 f"{key}.{field}의 {t!r}이 예약값(external, back)도 화면 ID도 아니다")
-                    continue
-                if registry is None:
-                    continue
-                if sid not in registry:
-                    yield _issue("SS-19", ERROR, rel, f"{key}.{field}의 화면 ID {sid}가 등록부에 없다")
-                    continue
-                entry = registry[sid]
-                if isinstance(entry, dict) and entry.get("retired") is True:
-                    yield _issue("SS-20", WARNING, rel, f"{sid}는 등록부에서 retired: true인 화면이다")
-                elif sid not in planned:
-                    yield _issue("SS-20", WARNING, rel, f"{sid}는 등록만 되고 raw/에 아직 없다")
+                yield key, field, t, sid if sid is not None and screens.ID_RE.fullmatch(sid) else None
+
+
+SS20_RETIRED = "retired"
+SS20_UNPLANNED = "unplanned"
+
+
+def ss20(sid, registry, planned):
+    """등록부에 있는 대상 화면 sid의 SS-20 판정: (종류, 메시지) | None. 종류는 SS20_RETIRED·SS20_UNPLANNED."""
+    entry = registry[sid]
+    if isinstance(entry, dict) and entry.get("retired") is True:
+        return SS20_RETIRED, f"{sid}{josa.eunneun(sid)} 등록부에서 retired: true인 화면이다"
+    if sid not in planned:
+        return SS20_UNPLANNED, f"{sid}{josa.eunneun(sid)} 등록만 되고 raw/에 아직 없다"
+    return None
+
+
+def _targets(ctx, rel, model, registry, planned):
+    for key, field, t, sid in targets(ctx, model):
+        if sid is None:
+            yield _issue("SS-19", ERROR, rel, f"{key}.{field}의 {t!r}이 예약값(external, back)도 화면 ID도 아니다")
+            continue
+        if registry is None:
+            continue
+        if sid not in registry:
+            yield _issue("SS-19", ERROR, rel, f"{key}.{field}의 화면 ID {sid}가 등록부에 없다")
+            continue
+        found = ss20(sid, registry, planned)
+        if found is not None:
+            yield _issue("SS-20", WARNING, rel, found[1])
