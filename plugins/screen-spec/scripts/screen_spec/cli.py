@@ -9,6 +9,7 @@
   screen-spec render [--root .] [--screen <화면ID>]... [--check] [--format html-viewer]
   screen-spec map [--root .] [--check]
   screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root .] [--check]
+  screen-spec draft check <초안 폴더> [--root .]
   screen-spec draft bump <초안 폴더> [--root .]
   screen-spec version
 """
@@ -85,6 +86,9 @@ def main(argv=None):
 
     p_draft = sub.add_parser("draft", help="승인 전 초안을 검사하고 버전을 계산한다")
     draft_sub = p_draft.add_subparsers(dest="draft_command", required=True)
+    p_dcheck = draft_sub.add_parser("check", help="초안 한 쌍을 raw/에 저장했다고 가정하고 lint를 돌린다")
+    p_dcheck.add_argument("folder", help="drafts/<앱>/<화면ID>_<화면이름>/")
+    p_dcheck.add_argument("--root")
     p_bump = draft_sub.add_parser("bump", help="초안이 올려야 할 새 버전과 바뀐 ID를 계산한다")
     p_bump.add_argument("folder", help="drafts/<앱>/<화면ID>_<화면이름>/")
     p_bump.add_argument("--root")
@@ -185,7 +189,8 @@ def main(argv=None):
             print(f"오류\t{root}\t대상 폴더가 없거나 폴더가 아니다", file=sys.stderr)
             return 1
         sys.stdout.reconfigure(errors="backslashreplace")
-        lines, code = draft_cmd.bump(root, args.folder)   # draft_command는 지금 bump 하나뿐이다
+        command = {"check": draft_cmd.check, "bump": draft_cmd.bump}[args.draft_command]
+        lines, code = command(root, args.folder)
         for line in lines:
             print(line)
         return code

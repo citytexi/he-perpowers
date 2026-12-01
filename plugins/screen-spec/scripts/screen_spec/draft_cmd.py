@@ -1,17 +1,24 @@
 """`screen-spec draft`: 승인 전 초안(`drafts/<앱>/<화면ID>_<화면이름>/`)을 다룬다.
 
+  screen-spec draft check <초안 폴더> [--root .]
   screen-spec draft bump <초안 폴더> [--root .]
 
-초안 파일명은 `raw/`와 같다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다.
-이 명령은 파일을 쓰거나 지우지 않는다.
+초안 파일명은 `raw/`와 같다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다(검사 줄은 lint 형식).
+두 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다. check는 임시 폴더의 격리 사본에만 쓴다.
 """
+import dataclasses
+import datetime
+import os
+import re
+import shutil
+import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import levels, outfile, yamlio
+from . import levels, lint, outfile, yamlio
 from .lint import screens
-from .model import changes
+from .model import changes, flowmap
 from .model.normal import normalize
 
 DRAFTS = "drafts"
@@ -171,3 +178,123 @@ def bump(root, arg):
             return _error(parent_rel, str(exc))
     version, ids = changes.compute(model, pmodel, parent)
     return [outfile.line("버전", screens.version_label(version)), outfile.line("바뀐 ID", ids)], 0
+
+
+# 격리 사본에 옮기는 대상 저장소 항목. 없으면 건너뛴다
+OVERLAY_ITEMS = ("screen-spec.config.yaml", lint.core.REGISTRY_FILE, RAW, "wiki")
+SOURCES = "wiki/sources"
+TEMP_PREFIX = "screen-spec-draft-"
+GIT_ONLY_RULES = ("SS-16",)   # 격리 사본은 git 저장소가 아니다
+MODEL_SUFFIX = ".screen.yaml"
+
+
+def _skip_links(directory, names):
+    return [n for n in names if os.path.islink(os.path.join(directory, n))]
+
+
+def _ensure_dir(base, rel):
+    """rel의 각 단계를 NFC가 같은 기존 항목으로 따라가고, 없으면 NFC 이름으로 만든다."""
+    path = Path(base)
+    for part in rel.split("/"):
+        if not part:
+            continue
+        hit = next((e for e in _entries(path) if _nfc(e) == part), None)
+        path = path / (hit or part)
+        if hit is None:
+            path.mkdir()
+    return path
+
+
+def _target(base, rel):
+    """rel 파일의 실제 Path. 있으면 NFC가 같은 기존 항목, 없으면 부모 폴더를 만들고 NFC 이름."""
+    folder, _, name = rel.rpartition("/")
+    parent = _ensure_dir(base, folder)
+    hit = next((e for e in _entries(parent) if _nfc(e) == name), None)
+    return parent / (hit or name)
+
+
+def _source_page(draft):
+    return (f"---\ntags: [source]\nsources: [{draft.md}, {draft.model}]\n"
+            f"updated: {datetime.date.today().isoformat()}\nstatus: current\n---\n\n# draft check\n")
+
+
+_FRONT = re.compile(r"\A---\r?\n(.*?)^---[ \t]*$", re.S | re.M)
+
+
+def _supersede(text, stem):
+    """프론트매터의 status를 superseded로, 바로 뒤에 superseded_by: <stem>. 프론트매터가 없으면 그대로."""
+    m = _FRONT.match(text)
+    if m is None:
+        return text
+    lines = m.group(1).splitlines(keepends=True)
+    eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
+    lines = [ln for ln in lines if not ln.startswith("superseded_by:")]
+    at = next((n for n, ln in enumerate(lines) if ln.startswith("status:")), None)
+    if at is None:
+        lines.append("status: superseded" + eol)
+        at = len(lines) - 1
+    else:
+        lines[at] = "status: superseded" + eol
+    lines.insert(at + 1, f"superseded_by: {stem}" + eol)
+    return text[:m.start(1)] + "".join(lines) + text[m.end(1):]
+
+
+def overlay(root, draft, dest):
+    """dest에 "초안을 저장하고 정리까지 끝난 상태"의 사본을 만든다. 심볼릭 링크는 따라가지도 옮기지도 않는다."""
+    root, dest = Path(root), Path(dest)
+    for name in OVERLAY_ITEMS:
+        src = root / name
+        if src.is_symlink() or not src.exists():
+            continue
+        if src.is_dir():
+            shutil.copytree(src, dest / name, symlinks=True, ignore=_skip_links)
+        else:
+            shutil.copy2(src, dest / name)
+    raw_dir = _ensure_dir(dest, draft.raw_dir)
+    for name in (draft.md, draft.model):
+        target = next((raw_dir / e for e in _entries(raw_dir) if _nfc(e) == name), raw_dir / name)
+        shutil.copyfile(_real(root, draft.rel + name), target)
+    stem = draft.md[:-len(".md")]
+    _target(dest, f"{SOURCES}/{stem}.md").write_text(_source_page(draft), encoding="utf-8")
+    _parent, parent_rel = parent_of(root, draft)
+    if parent_rel is None:
+        return
+    parent_stem = parent_rel.rsplit("/", 1)[-1][:-len(MODEL_SUFFIX)]
+    page = _real(dest, f"{SOURCES}/{parent_stem}.md")
+    if page is None or not page.is_file():
+        return   # 정리 안 된 부모는 save가 막는다
+    try:
+        text = page.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    page.write_bytes(_supersede(text, stem).encode("utf-8"))
+
+
+def _involves(alert, sid):
+    return alert.rule == "SM-02" and (alert.text.startswith(f"{sid} → ") or f" → {sid}:" in alert.text)
+
+
+def check(root, arg):
+    """(출력 줄, 종료 코드). 초안 한 쌍과 등록부의 lint 줄, 초안 화면이 관련된 SM-02 줄."""
+    try:
+        draft = load_draft(root, arg)
+    except DraftError as exc:
+        return _error(exc.rel, exc.args[0])
+    remap = {draft.raw_md: draft.md_rel, draft.raw_model: draft.model_rel, draft.raw_dir: draft.rel,
+             lint.core.REGISTRY_FILE: lint.core.REGISTRY_FILE}
+    with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
+        dest = Path(tmp).resolve()
+        overlay(root, draft, dest)
+        issues = lint.run(dest)
+        fm = flowmap.build(lint.build_context(dest, None))
+    out = []
+    for issue in issues:
+        path = _nfc(issue.path)
+        if path in remap and path != "." and issue.rule not in GIT_ONLY_RULES:
+            out.append(dataclasses.replace(issue, path=remap[path]))
+    for alert in (fm.alerts if fm is not None else ()):
+        if _involves(alert, draft.screen_id):
+            issue = flowmap.to_issue(alert)
+            out.append(dataclasses.replace(issue, path=remap.get(_nfc(issue.path), issue.path)))
+    out = sorted(dict.fromkeys(out), key=lint.sort_key)
+    return [lint.format_issue(i) for i in out], 1 if any(i.level == levels.ERROR for i in out) else 0
