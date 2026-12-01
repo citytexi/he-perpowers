@@ -41,6 +41,7 @@
 - 플러그인 안 데이터 파일(스키마 등)은 `screen_spec.compat.PLUGIN_ROOT` 기준 경로로 찾는다.
 - 화면 모델 `schema_version` 상수의 정본은 #7이 정하는 스키마 모듈이다. `compat`은 그 모듈을 가져다 쓰도록 #7이 옮긴다. 화면 모델은 하나의 로드 함수가 변환기를 적용해 현재 형식으로 돌려준다(이름과 위치는 #7이 정한다).
 - schema_version 검사는 `compat.check_schema_value`를 재사용한다(lint SS-09 포함).
+- 화면 기획 체크리스트는 `docs/checklist.yaml`이다. 대상 저장소 루트에 `screen-spec.checklist.local.yaml`(선택)을 두면 범주를 더할 수 있다. 형식은 플러그인 파일과 같고 ID는 `local-`로 시작한다. 플러그인 범주를 지우거나 고치지 않고 더하기만 한다. 파일 형식이 틀리면 스킬은 로컬 범주 없이 진행하고 그 사실을 알린다.
 
 ## 위키 스킬
 
