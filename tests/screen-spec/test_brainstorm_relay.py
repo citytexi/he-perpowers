@@ -211,6 +211,32 @@ class RelayTest(unittest.TestCase):
         for bad in ("bypassPermissions", "dontAsk"):
             self.assertNotIn(bad, cmd)
 
+    def test_allowed_tools_exclude_python3(self):
+        # python3 -c로 raw/에 쓸 수 있다(2026-12-03 실제 실행). screen-spec은 플러그인 bin으로 PATH에 있다
+        allowed = relay.allowed_tools("/c")
+        self.assertNotIn("python3", allowed)
+        self.assertIn("Bash(screen-spec *)", allowed.split(","))
+
+    def test_transcript_inside_workdir_refused(self):
+        self.transcript_path = self.dir / "work" / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertIn("작업 폴더", self.stderr)
+        self.assertFalse((self.dir / "calls.jsonl").exists())   # claude를 부르기 전에 멈춘다
+        self.assertFalse(self.transcript_path.exists())
+
+    def test_transcript_inside_workdir_via_dotdot_refused(self):
+        (self.dir / "other").mkdir()
+        self.transcript_path = self.dir / "other" / ".." / "work" / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_workdir_inside_transcript_folder_allowed(self):
+        # 원문 폴더 안에 작업 폴더가 있는 것은 막지 않는다(setUp의 원문은 self.dir, 작업 폴더는 self.dir/work)
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 0)
+
     def test_skill_session_cannot_edit_raw(self):
         # raw/는 screen-spec save로만 쓴다. 스킬 세션이 Edit·Write로 raw/에 쓰지 못하게 막는다
         self.run_relay(user_replies=["<<PAUSE>>"], prompt="p")

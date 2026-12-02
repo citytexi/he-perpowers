@@ -46,12 +46,14 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
   --workdir <작업 폴더> --checkout <체크아웃> \
   --script <대본.md> --transcript <원문.md> \
   (--prompt <첫 메시지> | --resume <스킬 세션 ID> --message <메시지>) \
-  [--user-session <사용자 세션 ID>] [--claude claude] [--max-turns 80]
+  [--user-session <사용자 세션 ID>] [--claude claude] [--max-turns 80] [--timeout 1800]
 ```
 
 - `--prompt`는 새 스킬 세션을 연다. `--resume`은 그 세션을 이어 가며 `--message`를 운영자 말로 먼저 보낸다. 둘 중 하나만 준다.
 - 마지막 두 줄이 `스킬 세션<탭><ID>`, `사용자 세션<탭><ID>`다. 다음 실행에 쓰려고 적어 둔다.
-- 종료 코드: 표식으로 멈추면 0, `--max-turns`를 넘기면 2, `claude` 실패나 오류 결과면 1. 0이 아니면 그 사례는 판정하지 않고 원문과 출력을 기록한 뒤 원인을 본다.
+- `--timeout`: `claude` 호출 하나의 제한(초, 기본 1800). 넘기면 종료 1이다.
+- `--transcript`는 작업 폴더 밖에 둔다. 작업 폴더 안이면 relay가 `claude`를 부르기 전에 종료 1로 멈춘다. 스킬 세션이 원문을 고칠 수 있고 원문 옆 `.user/` 폴더가 대상 저장소를 더럽히기 때문이다.
+- 종료 코드: 표식으로 멈추면 0, `--max-turns`를 넘기면 2, `claude` 실패나 오류 결과, 타임아웃이면 1. 0이 아니면 그 사례는 판정하지 않고 원문과 출력을 기록한 뒤 원인을 본다.
 - `--user-session`: 사용자 역할 세션을 이어 간다. 새 스킬 세션으로 이어 가는 실행(사례 1의 재개처럼 `--prompt`만 쓸 때)이나 `--resume`으로 이어 갈 때 앞 실행의 사용자 세션 ID를 준다. 그래야 사용자 역할이 대본의 어디까지 왔는지 기억한다. 주면 대본을 다시 보내지 않는다.
 - 사용자 역할 세션은 도구 없이(`--tools ""`) 원문 옆의 `<원문 이름>.user/` 빈 폴더에서 돈다. 세션이 폴더별로 저장되므로 이 폴더는 PAUSE 실행과 재개 실행 사이에 살아 있어야 한다. 지우지 않는다. 이 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`의 `transcripts/*.user/`). 폴더 이름은 원문 파일 이름(확장자 뺀 것)을 따른다.
 
@@ -64,13 +66,15 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 
 | 허용 | 이유 |
 | --- | --- |
-| `Bash(screen-spec *)`, `Bash(python3 *)` | 스킬이 `screen-spec`을 PATH로 부르거나 `python3 .../bin/screen-spec`으로 부른다 |
+| `Bash(screen-spec *)` | 스킬이 `screen-spec`을 부른다. `--plugin-dir`로 띄우면 플러그인 `bin/`이 PATH에 있다 |
 | `Bash(git show *)` | 버릴 때 `git show HEAD:./screen-ids.yaml`로 커밋된 ID를 본다 |
 | `Bash(git diff *)`, `Bash(git status*)` | 바뀐 줄을 사용자에게 보여 준다 |
 | `Bash(rm -r drafts/*)` | 버릴 때 초안 폴더를 지운다. `drafts/` 밖은 지울 수 없다 |
 | `Read(/<체크아웃>/plugins/screen-spec/**)` | 스킬이 읽는 플러그인 문서(`docs/`). 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다 |
 
-- `--disallowedTools Edit(raw/**),Write(raw/**)`: `acceptEdits`여도 `Edit`·`Write`로 `raw/`에 쓰지 못하게 막는다. `raw/`는 `screen-spec save`로만 쓴다. 경로는 작업 폴더(위키 루트) 기준이다. `Bash(python3 *)`로 쓰는 길은 막지 않는다.
+- `--disallowedTools Edit(raw/**),Write(raw/**)`: `acceptEdits`여도 `Edit`·`Write`로 `raw/`에 쓰지 못하게 막는다. `raw/`는 `screen-spec save`로만 쓴다. 경로는 작업 폴더(위키 루트) 기준이다.
+
+2026-12-03에 `claude -p --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits --disallowedTools "Edit(raw/**),Write(raw/**)"`로 확인했다. `Write`로 `raw/a.txt`를 만들라는 요청은 "denied by your permission settings"로 거부됐다. 그때 허용 목록에 있던 `Bash(python3 *)`로는 `python3 -c "open('raw/b.txt','w')…"`가 실행되어 `raw/b.txt`가 생겼다. 그래서 `python3`는 허용하지 않는다. `command -v screen-spec`은 `<체크아웃>/plugins/screen-spec/bin/screen-spec`을 찾았다.
 
 쓰기 권한은 플러그인 폴더에 주지 않는다. 스킬은 `--plugin-dir <체크아웃>/plugins/screen-spec`으로 이 체크아웃에서 불러온다. 마켓플레이스 설치본이 아니다. 세션에는 계획과 설계 문서를 주지 않는다.
 

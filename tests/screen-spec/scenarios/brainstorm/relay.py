@@ -24,12 +24,18 @@ def marker(reply):
 
 
 def allowed_tools(checkout):
-    return ("Bash(screen-spec *),Bash(python3 *),Bash(git show *),Bash(git diff *),Bash(git status*),"
+    # python3는 허용하지 않는다: python3 -c로 raw/에 쓸 수 있다. screen-spec은 --plugin-dir의 bin/으로 PATH에 있다
+    return ("Bash(screen-spec *),Bash(git show *),Bash(git diff *),Bash(git status*),"
             "Bash(rm -r drafts/*),Read(/" + checkout + "/plugins/screen-spec/**)")
 
 
 # raw/는 screen-spec save로만 쓴다. acceptEdits여도 Edit·Write로 raw/에 쓰지 못하게 막는다(작업 폴더 기준)
 DISALLOWED_TOOLS = "Edit(raw/**),Write(raw/**)"
+
+
+def inside(path, folder):
+    """경로를 해석한 뒤 path가 folder 안(같은 경로 포함)인가."""
+    return Path(path).resolve().is_relative_to(Path(folder).resolve())
 
 
 def skill_cmd(claude, checkout, message, session):
@@ -100,6 +106,11 @@ def main(argv=None):
         p.error("--resume에는 --message가 필요하다")
 
     tpath = Path(a.transcript)
+    # 원문과 옆의 .user/ 폴더가 작업 폴더 안이면 스킬 세션이 고칠 수 있고 대상 저장소를 더럽힌다
+    if inside(tpath, a.workdir):
+        print(f"오류: 원문이 작업 폴더 안에 있다. 스킬 세션이 고칠 수 있으므로 작업 폴더 밖에 둔다: {tpath}",
+              file=sys.stderr)
+        return 1
     tpath.parent.mkdir(parents=True, exist_ok=True)
     tpath.touch()
     script = Path(a.script).read_text(encoding="utf-8")
