@@ -75,6 +75,13 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("결정과 이유를 한 메시지에서 함께 묻지 않는다", t)
         self.assertIn("해당 없다는 답에 까닭이 없을 때만", t)
 
+    def test_decisions_come_from_user(self):
+        t = text()
+        self.assertIn("결정도 지어내지 않는다", t)
+        self.assertIn("다르면 알려 주세요", t)
+        self.assertIn("물음 하나로 끝난다", t)
+        self.assertIn("승인 요청에 확인받지 않은 결정을 끼워 넣지 않는다", t)
+
     def test_warnings_do_not_block(self):
         self.assertIn("경고는 저장을 막지 않는다", text())
 
