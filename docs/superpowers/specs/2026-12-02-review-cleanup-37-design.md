@@ -44,3 +44,16 @@
 - 함수 이름(`flow_keys`, `draft_check.py` 등)과 정확한 나눔 경계.
 - 6의 오류 문구 세부, 7의 경로 계산 방식.
 - 8에서 git 명령이 실패할 때는 lint와 같이 폴더 전체로 대신한다.
+
+## 구현에서 정한 것
+
+- draft 모듈을 셋으로 나눴다. `draft_folder.py`는 폴더 해석과 `listed_files`를 둔다. `draft_check.py`는 사본과 check를 둔다. `draft_cmd.py`는 bump와 다시 내보내기를 둔다.
+  - 이유: 기존 테스트가 `draft_cmd.overlay`·`draft_cmd._supersede` 등을 부르고 `draft_cmd.check`를 patch하므로, 이 이름들은 `draft_cmd`에서 그대로 내보내야 한다. 두 모듈로만 나누면 `draft_check`와 `draft_cmd`가 서로 가져와 순환 import가 된다.
+- `listed_files`는 `lint/core.py`가 아니라 `draft_folder.py`에 둔다. `core.py`는 `map-versions.txt`가 해시로 고정한 원본이라 고치지 않는다. 목록 규칙은 `lint.core._collect`를 그대로 불러 한 곳에 남는다.
+- `_supersede`는 들여쓴 블록 목록과 들여쓰지 않은 블록 목록(`- x`)을 모두 지운다. 프론트매터 끝 줄(`---`)은 CRLF도 인식한다. CRLF 테스트에서 이 버그가 드러났다.
+- 오류 문구는 다음과 같다.
+  - 사본 실패: `사본을 만들지 못했다: <이유>`. 경로는 루트 아래 파일이면 그 상대 경로이고, 아니면 초안 폴더다.
+  - 검사 뒤 초안 변경: `초안이 검사 중 바뀌었다. 다시 저장한다`.
+  - 폴더 만들기 실패: `<폴더>/` 경로와 `폴더를 만들지 못했다: <이유>`.
+  - 쓰기 직전 초안을 읽지 못하면 기존 `읽지 못했다: <이유>`를 그대로 낸다.
+- 남긴 것(이 PR에서 고치지 않음): `save` 한 번에 파일 목록을 세 번 계산한다. 결과는 정확하지만 중복이다. `draft_folder`가 `lint.core`의 비공개 `_collect`를 가져다 쓴다. 다음에 `core.py`를 개정할 때 공개 함수로 바꾼다.
