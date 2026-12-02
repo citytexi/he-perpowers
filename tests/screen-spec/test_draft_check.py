@@ -328,6 +328,18 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(len(out), 1, out)
         self.assertRegex(out[0], r"^오류\tdrafts/sample/A-009_없음/\t")
 
+    def test_supersede_block_list(self):
+        from screen_spec import draft_cmd
+        text = "---\ntags: [source]\nstatus: partial\nsuperseded_by:\n  - A-old\n  - A-old2\nupdated: 2026-12-01\n---\n\n본문\n"
+        out = draft_cmd._supersede(text, "A-new")
+        self.assertEqual(out, "---\ntags: [source]\nstatus: superseded\nsuperseded_by: [A-new]\nupdated: 2026-12-01\n---\n\n본문\n")
+
+    def test_supersede_block_list_crlf(self):
+        from screen_spec import draft_cmd
+        text = "---\r\nstatus: partial\r\nsuperseded_by:\r\n  - A-old\r\n---\r\n"
+        self.assertEqual(draft_cmd._supersede(text, "A-new"),
+                         "---\r\nstatus: superseded\r\nsuperseded_by: [A-new]\r\n---\r\n")
+
 
 if __name__ == "__main__":
     unittest.main()

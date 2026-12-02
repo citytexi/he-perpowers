@@ -25,7 +25,6 @@ def _skip_links(directory, names):
     return [n for n in names if os.path.islink(os.path.join(directory, n))]
 
 
-
 def _target(base, rel):
     """rel 파일의 실제 Path. 있으면 NFC가 같은 기존 항목, 없으면 부모 폴더를 만들고 NFC 이름."""
     folder, _, name = rel.rpartition("/")
@@ -41,7 +40,21 @@ def _source_page(draft, parent_stem=None):
             f"updated: {datetime.date.today().isoformat()}\nstatus: current\n{back}---\n\n# draft check\n")
 
 
-_FRONT = re.compile(r"\A---\r?\n(.*?)^---[ \t]*$", re.S | re.M)
+_FRONT = re.compile(r"\A---\r?\n(.*?)^---[ \t\r]*$", re.S | re.M)
+
+
+def _drop_key(lines, key):
+    """key로 시작하는 줄을 지운다. 바로 뒤에 이어지는 들여쓴 줄(블록 목록 항목)도 함께 지운다."""
+    out, skipping = [], False
+    for ln in lines:
+        if ln.startswith(key):
+            skipping = True
+        elif skipping and ln[:1] in (" ", "\t"):
+            continue
+        else:
+            skipping = False
+            out.append(ln)
+    return out
 
 
 def _supersede(text, stem):
@@ -51,7 +64,7 @@ def _supersede(text, stem):
         return text
     lines = m.group(1).splitlines(keepends=True)
     eol = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
-    lines = [ln for ln in lines if not ln.startswith("superseded_by:")]
+    lines = _drop_key(lines, "superseded_by:")
     at = next((n for n, ln in enumerate(lines) if ln.startswith("status:")), None)
     if at is None:
         lines.append("status: superseded" + eol)
