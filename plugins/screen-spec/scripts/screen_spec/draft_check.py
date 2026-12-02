@@ -11,7 +11,7 @@ from pathlib import Path
 from . import levels, lint, outfile, yamlio
 from .model import flowmap
 from .draft_folder import (DRAFTS, RAW, DraftError, _entries, _error, _nfc, _saved,
-                           _schema_error, ensure_dir, load_draft, parent_of, real)
+                           _schema_error, ensure_dir, listed_files, load_draft, parent_of, real)
 
 # 격리 사본에 옮기는 대상 저장소 항목. 없으면 건너뛴다
 OVERLAY_ITEMS = ("screen-spec.config.yaml", lint.core.REGISTRY_FILE, RAW, "wiki")
@@ -96,7 +96,7 @@ def overlay(root, draft, dest, files=None):
     """
     root, dest = Path(root), Path(dest)
     if files is None:
-        files = lint.core.listed_files(root)
+        files = listed_files(root)
     for name in OVERLAY_ITEMS:
         src = root / name
         if src.is_symlink() or not src.exists():
@@ -183,7 +183,7 @@ def check(root, arg):
             message = _schema_error(model)
             if message:
                 return _error(draft.model_rel, message)
-        files = lint.core.listed_files(root)
+        files = listed_files(root)
         _saved(root, draft, files)
         parent_of(root, draft, files)
     except DraftError as exc:

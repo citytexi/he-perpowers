@@ -10,10 +10,9 @@
 from . import outfile
 from .lint import screens
 from .model import changes
-from .lint.core import listed_files
 # 다른 모듈과 테스트가 draft_cmd로 부르는 이름을 그대로 내보낸다
 from .draft_folder import (Draft, DraftError, _error, _load_model, _saved, _schema_error,
-                           ensure_dir, load_draft, parent_of, real)
+                           ensure_dir, listed_files, load_draft, parent_of, real)
 from .draft_check import MODEL_SUFFIX, SOURCES, _source_page, _supersede, check, overlay
 
 

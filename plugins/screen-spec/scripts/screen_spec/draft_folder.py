@@ -6,7 +6,7 @@ from pathlib import Path
 from . import levels, outfile, yamlio
 from .model.schema import SCHEMA_VERSION
 from .lint import screens
-from .lint.core import listed_files
+from .lint import core as lint_core
 from .model.normal import normalize
 
 DRAFTS = "drafts"
@@ -111,6 +111,14 @@ def load_draft(root, arg):
     if set(kinds) != {"md", "model"}:
         raise DraftError(rel, f"{screens.version_label(version)}의 문서(.md)와 화면 모델(.screen.yaml)이 한 쌍이어야 한다")
     return Draft(rel, app, folder, screen_id, name, version, kinds["md"], kinds["model"])
+
+
+def listed_files(root):
+    """lint가 검사 대상으로 보는 파일 목록: 루트 기준 NFC posix 경로의 frozenset. lint의 `_collect`를 그대로 불러 같은 목록을 낸다."""
+    # core.py는 map-versions.txt가 해시로 고정해서 이 함수를 여기 둔다
+    ctx = lint_core.Context(root=Path(root), base=None)
+    lint_core._collect(ctx)
+    return frozenset(_nfc(n) for n in ctx.files)
 
 
 def _listed_entries(root, draft, files):
