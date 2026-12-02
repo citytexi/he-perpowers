@@ -383,6 +383,24 @@ class SaveCase(unittest.TestCase):
             out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 1, out)
         self.assertRegex(out[-1], r"^오류\traw/shop/\t폴더를 만들지 못했다: PermissionError")
+        self.assertFalse((root / "raw/shop").exists())
+
+    def test_read_failure_at_write_reported(self):
+        root = self.repo()
+        real_read = save_cmd._read_one
+        calls = []
+
+        def flaky(r, src):
+            calls.append(src)
+            if len(calls) > 2:   # 처음 두 번은 save 앞의 스냅숏
+                raise PermissionError(13, "Permission denied")
+            return real_read(r, src)
+        before = snapshot(root / "raw")
+        with mock.patch.object(save_cmd, "_read_one", side_effect=flaky):
+            out, code = save_cmd.save(root, D)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out[-1], r"^오류\t" + re.escape(D) + r"[^\t]+\t읽지 못했다: PermissionError")
+        self.assertEqual(snapshot(root / "raw"), before)
 
     def run_cli_for(self, folder):
         res = subprocess.run(CLI + ["save", folder, "--root", str(self.root)],

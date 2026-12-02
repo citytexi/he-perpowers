@@ -196,19 +196,24 @@ def _rel(root, path):
     return _nfc(Path(path).relative_to(root).as_posix())
 
 
+def _read_one(root, src):
+    """초안 파일 하나의 바이트. 못 읽으면 OSError(없으면 FileNotFoundError(src))."""
+    path = draft_cmd.real(root, src)
+    if path is None:
+        raise FileNotFoundError(src)
+    return path.read_bytes()
+
+
 def _read_draft(root, draft):
-    """초안 두 파일의 바이트 (문서, 모델). 읽지 못하면 None."""
-    try:
-        return tuple(draft_cmd.real(root, rel).read_bytes() for rel in (draft.md_rel, draft.model_rel))
-    except (OSError, AttributeError):   # real이 None이면 AttributeError
-        return None
+    """초안 두 파일의 바이트 (문서, 모델). 못 읽으면 OSError."""
+    return tuple(_read_one(root, rel) for rel in (draft.md_rel, draft.model_rel))
 
 
 def _snapshot(root, arg):
     """preflight 전에 초안 바이트를 읽어 둔다. 초안을 못 불러오거나 못 읽으면 None(preflight가 오류를 낸다)."""
     try:
         return _read_draft(root, draft_cmd.load_draft(root, arg))
-    except draft_cmd.DraftError:
+    except (draft_cmd.DraftError, OSError):
         return None
 
 
@@ -220,8 +225,13 @@ def _write(root, draft, before):
     bad = fsutil.bad_parent(root, draft.raw_md)
     if bad is not None:
         return [outfile.line(levels.ERROR, bad[0] + "/", bad[1])]
-    now = _read_draft(root, draft)
-    if now is None or now != before:
+    now = []
+    for src in (draft.md_rel, draft.model_rel):
+        try:
+            now.append(_read_one(root, src))
+        except OSError as exc:
+            return [outfile.line(levels.ERROR, src, f"읽지 못했다: {outfile.exc_line(exc)}")]
+    if tuple(now) != before:   # before가 None이어도 다르다
         return [outfile.line(levels.ERROR, draft.rel, "초안이 검사 중 바뀌었다. 다시 저장한다")]
     pairs = list(zip((draft.raw_md, draft.raw_model), now))
     dirs, files = [], []
