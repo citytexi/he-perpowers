@@ -365,6 +365,21 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(len(out), 1, out)
         self.assertRegex(out[0], r"^오류\tdrafts/sample/A-001_스플래시/\t사본을 만들지 못했다: PermissionError")
 
+    def test_overlay_keeps_hidden_and_drops_ignored(self):
+        # .gitignore에 걸린 raw 파일은 사본에 없고, lint가 읽는 숨김 파일은 사본에 있다
+        from screen_spec import draft_cmd
+        lintcase.isolate_git(self)
+        hidden = "wiki/.screen-spec-generated.yaml"
+        ignored = "raw/sample/A-001_스플래시/ignored-v0.1.0.txt"
+        root = self.repo({**pair(), ".gitignore": "raw/**/*v0.1.0*\n", ignored: "x\n", hidden: "a: 1\n"})
+        dest = Path(self.tmp) / "overlay"
+        dest.mkdir()
+        draft_cmd.overlay(root, draft_cmd.load_draft(root, D), dest)
+        self.assertTrue((root / ignored).exists())
+        self.assertFalse((dest / ignored).exists())
+        self.assertTrue((dest / hidden).is_file())
+        self.assertTrue((dest / "raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

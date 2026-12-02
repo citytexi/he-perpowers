@@ -212,6 +212,16 @@ def _collect(ctx):
     ctx.files = sorted(n for n in set(names) if not _hidden(n))
 
 
+def listed_files(root):
+    """lint가 검사 대상으로 보는 파일 목록: 루트 기준 NFC posix 경로의 frozenset.
+
+    `_collect`를 그대로 불러 lint와 같은 목록을 낸다(git이면 추적 + 무시되지 않은 미추적, 아니면 폴더 전체).
+    """
+    ctx = Context(root=Path(root), base=None)
+    _collect(ctx)
+    return frozenset(unicodedata.normalize("NFC", n) for n in ctx.files)
+
+
 def build_context(root, base, notes=False):
     ctx = Context(root=Path(root), base=base, notes=notes)
     _collect(ctx)

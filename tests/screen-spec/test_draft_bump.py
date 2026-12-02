@@ -137,6 +137,42 @@ class DraftBumpCase(unittest.TestCase):
         self.assertEqual(self.run_bump(unicodedata.normalize("NFD", D)), want)
         self.assertEqual(self.run_bump(str(self.root.resolve() / D)), want)
 
+    def git_repo(self, edits, **kw):
+        lintcase.isolate_git(self)
+        self.root, _ = make_repo(Path(self.tmp) / "g", edits, git=True, **kw)
+        return self.root
+
+    def test_ignored_parent_not_used(self):
+        # raw/의 .gitignore된 v0.1.0 쌍은 부모가 아니다. 부모는 lint처럼 v0.0.1이다
+        # (v0.1.0이 부모면 _saved가 "이미 저장"으로 막고, 같은 모델이라 바뀐 ID도 달라진다)
+        raw = "raw/sample/A-001_스플래시/"
+        self.git_repo({**pair(raw, "v0.1.0"), ".gitignore": "raw/**/*v0.1.0*\n", **pair(D, "v0.1.0")})
+        code, out = self.run_bump(D)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out[0], "버전\tv0.1.0")
+        self.assertTrue(out[1].startswith("바뀐 ID\t+brand-area"), out)
+
+    def test_ignored_parent_in_subdir_repo(self):
+        raw = "raw/sample/A-001_스플래시/"
+        self.git_repo({**pair(raw, "v0.1.0"), ".gitignore": "raw/**/*v0.1.0*\n", **pair(D, "v0.1.0")},
+                      subdir="wiki-root")
+        code, out = self.run_bump(D, root=self.root / "wiki-root")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out[0], "버전\tv0.1.0")
+        self.assertTrue(out[1].startswith("바뀐 ID\t+brand-area"), out)
+
+    def test_parent_nfd_listed(self):
+        # git이 NFD 이름으로 든 raw 부모도 찾는다(못 찾으면 v0.0.1 최초가 된다)
+        nfd = lambda t: unicodedata.normalize("NFD", t)  # noqa: E731
+        raw, d2 = "raw/sample/A-002_로그인/", "drafts/sample/A-002_로그인/"
+        edits = {nfd(k): v for k, v in pair(raw, "v0.0.1", model=V001_MODEL, sid="A-002", name="로그인").items()}
+        edits.update(pair(d2, "v0.1.0", sid="A-002", name="로그인"))
+        self.git_repo(edits)
+        code, out = self.run_bump(d2)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out[0], "버전\tv0.1.0")
+        self.assertNotEqual(out[1], "바뀐 ID\t최초")
+
 
 if __name__ == "__main__":
     unittest.main()

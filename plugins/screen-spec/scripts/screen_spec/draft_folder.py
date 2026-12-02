@@ -6,6 +6,7 @@ from pathlib import Path
 from . import levels, outfile, yamlio
 from .model.schema import SCHEMA_VERSION
 from .lint import screens
+from .lint.core import listed_files
 from .model.normal import normalize
 
 DRAFTS = "drafts"
@@ -112,17 +113,28 @@ def load_draft(root, arg):
     return Draft(rel, app, folder, screen_id, name, version, kinds["md"], kinds["model"])
 
 
-def parent_of(root, draft):
+def _listed_entries(root, draft, files):
+    """draft.raw_dir 아래 항목 중 lint 파일 목록(files, 없으면 계산)에 든 것의 실제 이름. 폴더가 없으면 None."""
+    raw_path = real(root, draft.raw_dir)
+    if raw_path is None or not raw_path.is_dir():
+        return None
+    if files is None:
+        files = listed_files(root)
+    return [e for e in _entries(raw_path) if _nfc(draft.raw_dir + e) in files]
+
+
+def parent_of(root, draft, files=None):
     """raw/의 같은 화면 폴더에서 가장 큰 버전과 그 모델 경로. 없으면 (None, None).
 
     lint의 부모 규칙과 같다: 모델 없이 문서(.md)만 있어도 가장 큰 버전이 기준이다.
     그 버전에 모델 파일이 없으면 DraftError(그 버전 문서 경로)를 올린다.
+    lint와 같은 파일 목록(files, 없으면 계산)에 든 파일만 본다. git이 무시하는 파일은 부모가 아니다.
     """
-    raw_path = real(root, draft.raw_dir)
-    if raw_path is None or not raw_path.is_dir():
+    entries = _listed_entries(root, draft, files)
+    if entries is None:
         return None, None
     found = {}   # 버전 -> {kind: 경로}
-    for entry in _entries(raw_path):
+    for entry in entries:
         parsed = screens.parse_file(_nfc(entry))
         if parsed and parsed[0] == draft.screen_id and parsed[1] == draft.name:
             found.setdefault(parsed[2], {})[parsed[3]] = draft.raw_dir + _nfc(entry)
@@ -135,12 +147,12 @@ def parent_of(root, draft):
     return version, kinds["model"]
 
 
-def _saved(root, draft):
-    """초안 파일명이 이미 raw/에 있으면 DraftError(초안 폴더). 이미 저장한 초안은 검사하지 않는다."""
-    raw_path = real(root, draft.raw_dir)
-    if raw_path is None or not raw_path.is_dir():
+def _saved(root, draft, files=None):
+    """초안 파일명이 이미 raw/에 있으면 DraftError(초안 폴더). 이미 저장한 초안은 검사하지 않는다. 파일 목록은 parent_of와 같다."""
+    entries = _listed_entries(root, draft, files)
+    if entries is None:
         return
-    names = {_nfc(e) for e in _entries(raw_path)}
+    names = {_nfc(e) for e in entries}
     if {draft.md, draft.model} & names:
         raise DraftError(draft.rel, f"{screens.version_label(draft.version)}은 이미 {draft.raw_dir}에 저장돼 있다")
 

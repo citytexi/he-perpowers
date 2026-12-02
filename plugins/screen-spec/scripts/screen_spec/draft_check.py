@@ -75,15 +75,35 @@ def _supersede(text, stem):
     return text[:m.start(1)] + "".join(lines) + text[m.end(1):]
 
 
-def overlay(root, draft, dest):
-    """dest에 "초안을 저장하고 정리까지 끝난 상태"의 사본을 만든다. 심볼릭 링크는 따라가지도 옮기지도 않는다."""
+def _skip_unlisted(root, files):
+    """copytree ignore 콜백: 심볼릭 링크와, raw/·wiki/의 숨김이 아닌 파일 중 lint 파일 목록(files)에 없는 것을 건너뛴다."""
+    def ignore(directory, names):
+        skip = set(_skip_links(directory, names))
+        base = os.path.relpath(directory, root).replace(os.sep, "/")
+        for n in names:
+            rel = _nfc(f"{base}/{n}")
+            if n not in skip and not any(p.startswith(".") for p in rel.split("/")) \
+                    and not os.path.isdir(os.path.join(directory, n)) and rel not in files:
+                skip.add(n)
+        return skip
+    return ignore
+
+
+def overlay(root, draft, dest, files=None):
+    """dest에 "초안을 저장하고 정리까지 끝난 상태"의 사본을 만든다. 심볼릭 링크는 따라가지도 옮기지도 않는다.
+
+    raw/·wiki/는 lint 파일 목록(files, 없으면 계산)에 든 파일만 옮긴다. 숨김 파일은 lint가 직접 읽는 것이 있어 그대로 옮긴다.
+    """
     root, dest = Path(root), Path(dest)
+    if files is None:
+        files = lint.core.listed_files(root)
     for name in OVERLAY_ITEMS:
         src = root / name
         if src.is_symlink() or not src.exists():
             continue
         if src.is_dir():
-            shutil.copytree(src, dest / name, symlinks=True, ignore=_skip_links)
+            ignore = _skip_unlisted(root, files) if name in (RAW, "wiki") else _skip_links
+            shutil.copytree(src, dest / name, symlinks=True, ignore=ignore)
         else:
             shutil.copy2(src, dest / name)
     raw_dir = ensure_dir(dest, draft.raw_dir)
@@ -91,13 +111,13 @@ def overlay(root, draft, dest):
         target = next((raw_dir / e for e in _entries(raw_dir) if _nfc(e) == name), raw_dir / name)
         shutil.copyfile(real(root, draft.rel + name), target)
     stem = draft.md[:-len(".md")]
-    parent_stem = _supersede_parent(root, draft, dest, stem)
+    parent_stem = _supersede_parent(root, draft, dest, stem, files)
     _target(dest, f"{SOURCES}/{stem}.md").write_text(_source_page(draft, parent_stem), encoding="utf-8")
 
 
-def _supersede_parent(root, draft, dest, stem):
+def _supersede_parent(root, draft, dest, stem, files=None):
     """dest의 부모 sources 페이지를 superseded로 바꾸고 부모 stem을 낸다. 부모나 그 페이지가 없거나 읽을 수 없으면 None."""
-    _parent, parent_rel = parent_of(root, draft)
+    _parent, parent_rel = parent_of(root, draft, files)
     if parent_rel is None:
         return None
     parent_stem = parent_rel.rsplit("/", 1)[-1][:-len(MODEL_SUFFIX)]
@@ -163,8 +183,9 @@ def check(root, arg):
             message = _schema_error(model)
             if message:
                 return _error(draft.model_rel, message)
-        _saved(root, draft)
-        parent_of(root, draft)
+        files = lint.core.listed_files(root)
+        _saved(root, draft, files)
+        parent_of(root, draft, files)
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
     # 초안 한 쌍과 그 상위 폴더(raw/, raw/<앱>/, 화면 폴더) 경로의 줄은 초안 탓일 수 있으므로 drafts 경로로 낸다.
@@ -176,7 +197,7 @@ def check(root, arg):
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         dest = Path(tmp).resolve()
         try:
-            overlay(root, draft, dest)
+            overlay(root, draft, dest, files)
         except OSError as exc:
             return _error(_root_relative(root, exc.filename) or draft.rel,
                           f"사본을 만들지 못했다: {outfile.exc_line(exc)}")

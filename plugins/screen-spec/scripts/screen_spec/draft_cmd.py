@@ -10,6 +10,7 @@
 from . import outfile
 from .lint import screens
 from .model import changes
+from .lint.core import listed_files
 # 다른 모듈과 테스트가 draft_cmd로 부르는 이름을 그대로 내보낸다
 from .draft_folder import (Draft, DraftError, _error, _load_model, _saved, _schema_error,
                            ensure_dir, load_draft, parent_of, real)
@@ -30,8 +31,9 @@ def bump(root, arg):
     if message:
         return _error(draft.model_rel, message)
     try:
-        _saved(root, draft)
-        parent, parent_rel = parent_of(root, draft)
+        files = listed_files(root)
+        _saved(root, draft, files)
+        parent, parent_rel = parent_of(root, draft, files)
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
     pmodel = None
