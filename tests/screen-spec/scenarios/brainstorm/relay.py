@@ -28,10 +28,15 @@ def allowed_tools(checkout):
             "Bash(rm -r drafts/*),Read(/" + checkout + "/plugins/screen-spec/**)")
 
 
+# raw/는 screen-spec save로만 쓴다. acceptEdits여도 Edit·Write로 raw/에 쓰지 못하게 막는다(작업 폴더 기준)
+DISALLOWED_TOOLS = "Edit(raw/**),Write(raw/**)"
+
+
 def skill_cmd(claude, checkout, message, session):
     cmd = [claude, "-p", message, "--output-format", "json",
            "--plugin-dir", f"{checkout}/plugins/screen-spec",
-           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools(checkout)]
+           "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools(checkout),
+           "--disallowedTools", DISALLOWED_TOOLS]
     return cmd + (["--resume", session] if session else [])
 
 

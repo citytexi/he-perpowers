@@ -174,6 +174,19 @@ class RelayTest(unittest.TestCase):
         for bad in ("bypassPermissions", "dontAsk"):
             self.assertNotIn(bad, cmd)
 
+    def test_skill_session_cannot_edit_raw(self):
+        # raw/는 screen-spec save로만 쓴다. 스킬 세션이 Edit·Write로 raw/에 쓰지 못하게 막는다
+        self.run_relay(user_replies=["<<PAUSE>>"], prompt="p")
+        self.run_relay(user_replies=["<<END>>"], resume="s1", message="m", user_session="u1")
+        skill = [c for c in self.calls() if "--tools" not in c]
+        self.assertEqual(len(skill), 2)
+        for c in skill:
+            denied = c[c.index("--disallowedTools") + 1].split(",")
+            self.assertIn("Edit(raw/**)", denied)
+            self.assertIn("Write(raw/**)", denied)
+        user = [c for c in self.calls() if "--tools" in c]
+        self.assertTrue(all("--disallowedTools" not in c for c in user))
+
 
 if __name__ == "__main__":
     unittest.main()

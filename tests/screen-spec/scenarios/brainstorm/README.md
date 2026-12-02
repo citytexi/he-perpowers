@@ -70,6 +70,8 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 | `Bash(rm -r drafts/*)` | 버릴 때 초안 폴더를 지운다. `drafts/` 밖은 지울 수 없다 |
 | `Read(/<체크아웃>/plugins/screen-spec/**)` | 스킬이 읽는 플러그인 문서(`docs/`). 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다 |
 
+- `--disallowedTools Edit(raw/**),Write(raw/**)`: `acceptEdits`여도 `Edit`·`Write`로 `raw/`에 쓰지 못하게 막는다. `raw/`는 `screen-spec save`로만 쓴다. 경로는 작업 폴더(위키 루트) 기준이다. `Bash(python3 *)`로 쓰는 길은 막지 않는다.
+
 쓰기 권한은 플러그인 폴더에 주지 않는다. 스킬은 `--plugin-dir <체크아웃>/plugins/screen-spec`으로 이 체크아웃에서 불러온다. 마켓플레이스 설치본이 아니다. 세션에는 계획과 설계 문서를 주지 않는다.
 
 ## 작업 폴더
