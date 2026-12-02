@@ -340,6 +340,12 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(draft_cmd._supersede(text, "A-new"),
                          "---\r\nstatus: superseded\r\nsuperseded_by: [A-new]\r\n---\r\n")
 
+    def test_supersede_block_list_zero_indent(self):
+        from screen_spec import draft_cmd
+        text = "---\nstatus: partial\nsuperseded_by:\n- A-old\nupdated: 2026-12-01\n---\n"
+        self.assertEqual(draft_cmd._supersede(text, "A-new"),
+                         "---\nstatus: superseded\nsuperseded_by: [A-new]\nupdated: 2026-12-01\n---\n")
+
 
 if __name__ == "__main__":
     unittest.main()

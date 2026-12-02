@@ -44,12 +44,12 @@ _FRONT = re.compile(r"\A---\r?\n(.*?)^---[ \t\r]*$", re.S | re.M)
 
 
 def _drop_key(lines, key):
-    """key로 시작하는 줄을 지운다. 바로 뒤에 이어지는 들여쓴 줄(블록 목록 항목)도 함께 지운다."""
+    """key로 시작하는 줄을 지운다. 바로 뒤에 이어지는 블록 목록 항목(들여쓴 줄이나 같은 칸의 `-` 줄)도 함께 지운다."""
     out, skipping = [], False
     for ln in lines:
         if ln.startswith(key):
             skipping = True
-        elif skipping and ln[:1] in (" ", "\t"):
+        elif skipping and (ln[:1] in (" ", "\t") or ln.lstrip(" \t").startswith("-")):
             continue
         else:
             skipping = False
