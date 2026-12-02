@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """brainstorm 시나리오 중계: 스킬 세션과 사용자 역할 세션을 번갈아 부르고 원문을 적는다.
 
-종료 코드: 표식으로 멈추면 0, --max-turns 초과 2, claude 실패·is_error 1.
+종료 코드: 표식으로 멈추면 0, --max-turns 초과 2, claude 실패·is_error·--timeout 초과 1.
 """
 import argparse
 import json
@@ -45,10 +45,14 @@ def user_cmd(claude, prompt, session):
     return cmd + (["--resume", session] if session else [])
 
 
-def call(cmd, cwd):
-    """claude를 한 번 부르고 (result, session_id)를 돌려준다. 실패하면 RuntimeError."""
+def call(cmd, cwd, timeout=None):
+    """claude를 한 번 부르고 (result, session_id)를 돌려준다. 실패하거나 timeout초를 넘기면 RuntimeError."""
     # stdin을 닫는다. claude -p는 stdin을 기다리고, 물려받은 stdin이 있으면 백그라운드 실행에서 실패한다
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f"claude가 {timeout}초 안에 끝나지 않았다") from e
     if r.returncode != 0:
         raise RuntimeError(f"claude 종료 코드 {r.returncode}: {r.stderr.strip()[:300]} | stdout: {r.stdout.strip()[-300:]}")
     try:
@@ -59,8 +63,9 @@ def call(cmd, cwd):
         raise RuntimeError("claude 출력이 JSON 객체가 아니다")
     if data.get("is_error"):
         raise RuntimeError(f"claude 오류 결과: {str(data.get('result'))[:300]}")
-    if "result" not in data or not data.get("session_id"):
-        raise RuntimeError("claude 출력에 result 또는 session_id가 없다")
+    for key in ("result", "session_id"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            raise RuntimeError(f"claude 출력의 {key}가 비어 있지 않은 문자열이 아니다")
     return data["result"], data["session_id"]
 
 
@@ -87,6 +92,7 @@ def main(argv=None):
     p.add_argument("--user-session")
     p.add_argument("--claude", default="claude")
     p.add_argument("--max-turns", type=int, default=80)
+    p.add_argument("--timeout", type=int, default=1800, help="claude 호출 하나의 제한(초)")
     a = p.parse_args(argv)
     if bool(a.prompt) == bool(a.resume):
         p.error("--prompt와 --resume 중 하나만 준다")
@@ -111,14 +117,14 @@ def main(argv=None):
     empty.mkdir(parents=True, exist_ok=True)
     try:
         for _ in range(a.max_turns):
-            reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir)
+            reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir, a.timeout)
             a_n += 1
             append(tpath, "어시스턴트", a_n, reply)
             if user_session:
                 uprompt = reply
             else:
                 uprompt = f"{USER_RULES}\n\n## 대본\n{script}\n\n## 어시스턴트 메시지\n{reply}"
-            message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty)
+            message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty, a.timeout)
             u_n += 1
             append(tpath, "사용자", u_n, message)
             if marker(message):

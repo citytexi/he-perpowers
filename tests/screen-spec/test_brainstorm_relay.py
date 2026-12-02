@@ -174,6 +174,35 @@ class RelayTest(unittest.TestCase):
             relay.call(["x"], ".")
         self.assertIs(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
 
+    def test_timeout_exits_1(self):
+        code, _ = self.run_relay(user_replies=["답"], prompt="p",
+                                 extra_env={"FAKE_SLEEP": "5"}, extra_args=("--timeout", "1"))
+        self.assertEqual(code, 1)
+        self.assertIn("1초", self.stderr)
+        self.assertNotIn("Traceback", self.stderr)
+
+    def test_null_result_is_error(self):
+        code, _ = self.run_relay(user_replies=["답"], prompt="p", extra_env={"FAKE_RESULT_JSON": "null"})
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", self.stderr)
+
+    def test_empty_result_is_error(self):
+        code, _ = self.run_relay(user_replies=["답"], prompt="p", extra_env={"FAKE_RESULT_JSON": '""'})
+        self.assertEqual(code, 1)
+        self.assertNotIn("### 어시스턴트", self.transcript())   # 빈 답을 턴으로 적지 않고 첫 호출에서 멈춘다
+
+    def test_non_string_session_is_error(self):
+        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": 7}', "")
+        with mock.patch.object(relay.subprocess, "run", return_value=done):
+            with self.assertRaises(RuntimeError):
+                relay.call(["x"], ".")
+
+    def test_timeout_passed_to_subprocess(self):
+        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": "s"}', "")
+        with mock.patch.object(relay.subprocess, "run", return_value=done) as run:
+            relay.call(["x"], ".", timeout=30)
+        self.assertEqual(run.call_args.kwargs.get("timeout"), 30)
+
     def test_skill_command_permissions(self):
         cmd = relay.skill_cmd("claude", "/c", "m", None)
         self.assertIn("acceptEdits", cmd)
