@@ -18,40 +18,43 @@ next:
 elements:
   - id: logo
     type: image
-    description: 로고 로띠 애니메이션
+    description: 로고 애니메이션
     props:
-      animation: {kind: lottie, duration_ms: 3500}
+      animation: {kind: lottie}
+  - id: status-message
+    type: text
+    description: 무엇이 잘못됐는지 알려 주는 한 줄 문구. 재시도 버튼 위
+    visible_in: [check-failed, offline]
   - id: retry-button
     type: button
-    description: 버전·로그인 상태 확인 다시 시도
+    description: 버전·로그인 확인 다시 시도. 상태 메시지 아래
     visible_in: [check-failed, offline]
     props:
       label: 다시 시도
   - id: exit-button
     type: button
-    description: 앱 종료. 재시도가 거듭 실패하면 이 버튼만 남는다
-    visible_in: [retry-exhausted]
+    description: 앱 종료
+    visible_in: [check-exhausted]
 states:
   - id: default
     kind: default
-    description: 로고 로띠 애니메이션을 최소 3.5초 보여 주면서 버전과 로그인 상태를 확인
+    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다. 최소 노출 시간 3.5초
     transitions:
-      - when: 3.5초가 지났고 확인이 끝남
+      - when: 버전·로그인 확인이 끝나고 최소 노출 시간 3.5초가 지남
         to: next
-      - when: 3.5초가 지났고 확인 요청이 실패함(서버 오류, 응답 없음 등)
+      - when: 버전·로그인 확인 요청 실패
         to: check-failed
-      - when: 3.5초가 지났고 오프라인
+      - when: 기기가 오프라인
         to: offline
   - id: check-failed
     kind: error-recoverable
-    description: 확인 요청 실패(서버 오류, 응답 없음 등). 재시도 버튼을 보여 준다
+    description: 버전·로그인 확인 요청 실패. 상태 메시지와 그 아래 재시도 버튼을 보여 준다
+    transitions:
+      - when: 재시도가 거듭 실패함(횟수 미확정)
+        to: check-exhausted
+  - id: check-exhausted
+    kind: error-unrecoverable
+    description: 재시도가 거듭 실패함. 앱 종료 버튼만 남긴다
   - id: offline
     kind: offline
-    description: 오프라인. 재시도 버튼을 보여 준다
-  - id: retry-exhausted
-    kind: error-unrecoverable
-    description: 재시도가 거듭 실패함. 앱 종료 버튼만 남는다
-    transitions:
-      - when: 탭
-        by: exit-button
-        to: external
+    description: 기기가 오프라인. 상태 메시지와 그 아래 재시도 버튼을 보여 준다
