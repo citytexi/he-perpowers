@@ -41,7 +41,19 @@
 - 플러그인 안 데이터 파일(스키마 등)은 `screen_spec.compat.PLUGIN_ROOT` 기준 경로로 찾는다.
 - 화면 모델 `schema_version` 상수의 정본은 #7이 정하는 스키마 모듈이다. `compat`은 그 모듈을 가져다 쓰도록 #7이 옮긴다. 화면 모델은 하나의 로드 함수가 변환기를 적용해 현재 형식으로 돌려준다(이름과 위치는 #7이 정한다).
 - schema_version 검사는 `compat.check_schema_value`를 재사용한다(lint SS-09 포함).
-- 화면 기획 체크리스트는 `docs/checklist.yaml`이다. 대상 저장소 루트에 `screen-spec.checklist.local.yaml`(선택)을 두면 범주를 더할 수 있다. 형식은 플러그인 파일과 같고 ID는 `local-`로 시작한다. 플러그인 범주를 지우거나 고치지 않고 더하기만 한다. 파일 형식이 틀리면 스킬은 로컬 범주 없이 진행하고 그 사실을 알린다.
+- 화면 기획 체크리스트는 `docs/checklist.yaml`이다. 대상 저장소 루트에 `screen-spec.checklist.local.yaml`(선택)을 두면 범주를 더할 수 있다. 형식은 플러그인 파일과 같고 ID는 `local-`로 시작한다. 플러그인 범주를 지우거나 고치지 않고 더하기만 한다. 파일 형식이 틀리면 스킬은 로컬 범주 없이 진행하고 그 사실을 알린다. 형식은 아래 "로컬 체크리스트"에 있다.
+
+### 로컬 체크리스트
+
+`screen-spec.checklist.local.yaml`의 형식 계약이다. 기획 스킬은 이 파일을 쓰기 전에 아래를 모두 검사한다.
+
+- 최상위는 `checklist_version: 1`과 `categories` 목록이다.
+- 범주 키는 `id`, `name`, `hints`, `record`가 필수이고 `retired`만 선택이다. 다른 키는 쓰지 않는다.
+- `id`는 `^local-[a-z][a-z0-9-]*$`에 맞고, 플러그인 범주와 로컬 범주를 통틀어 겹치지 않는다.
+- `hints`와 `record`는 비어 있지 않은 목록이고, 빈 문자열 항목이 없다.
+- `retired`는 `true`만 쓴다. `retired: true` 범주는 새로 묻지 않는다.
+- 하나라도 틀리면 스킬은 로컬 범주 전체를 빼고, 로컬 범주 없이 진행한다는 것과 틀린 곳을 사용자에게 알린다.
+- 범주는 플러그인 `checklist.yaml`의 범주 다음에, 파일에 적힌 순서대로 묻는다.
 
 ## 기획 스킬
 
