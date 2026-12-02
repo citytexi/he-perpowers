@@ -70,6 +70,17 @@ class ProcedureTest(unittest.TestCase):
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2-3-splash-resume", readme)
 
+    def test_reason_source_recorded(self):
+        # 이유 출처는 자동 검사하지 않는다(#40 설계). 다시 돌릴 때 손으로 확인한 항목을 남긴다
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] 확인: 이유 출처", readme)
+        self.assertRegex((SCN / "record.md").read_text(encoding="utf-8"), r"(?m)^- \[x\] 확인: 이유 출처 ")
+
+    def test_8a_examples_are_category_answers(self):
+        body = (SCN / "input" / "8a-login-abandon.md").read_text(encoding="utf-8")
+        self.assertIn("데이터 로딩", body)
+        self.assertIn("타이밍", body)
+
     def test_gitignore(self):
         self.assertIn("transcripts/*.user/", (SCN / ".gitignore").read_text(encoding="utf-8").splitlines())
 
