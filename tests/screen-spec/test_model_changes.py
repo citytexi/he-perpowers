@@ -47,6 +47,10 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(added, in_cur - in_old)
         self.assertEqual(removed, in_old - in_cur)
 
+    def test_flow_keys_catches_next(self):
+        # 예시 v0.0.1 -> fixture v0.1.0은 흐름 중 next만 바뀌었다(개정 이력 행의 ~next)
+        self.assertEqual(changes.flow_keys(normalize(self.v010), normalize(self.v001)), {"next"})
+
     def test_compute_normalizes_once(self):
         with mock.patch.object(changes, "normalize", wraps=changes.normalize) as spy:
             changes.compute(self.v010, self.v001, (0, 0, 1))
