@@ -82,6 +82,21 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("물음 하나로 끝난다", t)
         self.assertIn("승인 요청에 확인받지 않은 결정을 끼워 넣지 않는다", t)
 
+    def test_prefix_comes_from_user(self):
+        t = text()
+        self.assertIn("접두사가 둘 이상이면", t)
+        self.assertIn("접두사를 고르지 않는다", t)
+
+    def test_undecided_cells_are_not_none(self):
+        t = text()
+        self.assertIn("사용자가 정하지 않은 칸은", t)
+        self.assertIn("\"없음\"은 사용자가 없다고 말했을 때만", t)
+        self.assertIn("사용자 행동 칸에", t)
+        self.assertIn("`by`", t)
+
+    def test_abandon_git_show_without_dash_c(self):
+        self.assertIn("`-C` 없이", text())
+
     def test_warnings_do_not_block(self):
         self.assertIn("경고는 저장을 막지 않는다", text())
 
