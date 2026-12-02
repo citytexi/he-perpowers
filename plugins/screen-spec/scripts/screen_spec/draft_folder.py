@@ -1,0 +1,185 @@
+"""초안 폴더 해석: 폴더 모양 검사, 초안 파일 쌍과 raw/ 부모 찾기, 모델 읽기."""
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import levels, outfile, yamlio
+from .model.schema import SCHEMA_VERSION
+from .lint import screens
+from .model.normal import normalize
+
+DRAFTS = "drafts"
+RAW = "raw"
+
+
+def _nfc(s):
+    return unicodedata.normalize("NFC", s)
+
+
+class DraftError(Exception):
+    """초안 폴더를 해석할 수 없다. args[0]은 메시지 한 줄, rel은 문제 경로."""
+
+    def __init__(self, rel, message):
+        super().__init__(message)
+        self.rel = rel
+
+
+@dataclass(frozen=True)
+class Draft:
+    rel: str                       # "drafts/<앱>/<폴더>/" (NFC)
+    app: str
+    folder: str
+    screen_id: str
+    name: str
+    version: tuple
+    md: str                        # 초안 문서 파일명
+    model: str                     # 초안 모델 파일명
+
+    @property
+    def raw_dir(self):
+        return f"{RAW}/{self.app}/{self.folder}/"
+
+    @property
+    def md_rel(self):
+        return self.rel + self.md
+
+    @property
+    def model_rel(self):
+        return self.rel + self.model
+
+    @property
+    def raw_md(self):
+        return self.raw_dir + self.md
+
+    @property
+    def raw_model(self):
+        return self.raw_dir + self.model
+
+
+def real(root, rel):
+    """NFC 상대 경로를 실제 디렉터리 항목 이름으로 풀어 Path를 낸다. 없으면 None. 파일시스템의 정규화 방식과 무관하게 찾는다."""
+    path = Path(root)
+    for part in rel.split("/"):
+        if not part:
+            continue
+        hit = next((e for e in _entries(path) if _nfc(e) == part), None)
+        if hit is None:
+            return None
+        path = path / hit
+    return path
+
+
+def _entries(path):
+    try:
+        return sorted(p.name for p in path.iterdir())
+    except OSError:
+        return []
+
+
+def _relative(root, arg):
+    """인자를 루트 기준 NFC 상대 경로로. 절대 경로는 루트 아래여야 한다."""
+    p = Path(arg)
+    if p.is_absolute():
+        try:
+            p = p.resolve().relative_to(Path(root).resolve())
+        except ValueError:
+            return _nfc(arg)
+    return _nfc(p.as_posix())
+
+
+def load_draft(root, arg):
+    rel = _relative(root, arg).rstrip("/") + "/"
+    parts = rel.rstrip("/").split("/")
+    if len(parts) != 3 or parts[0] != DRAFTS or not screens.APP_RE.fullmatch(parts[1]) \
+            or not screens.is_screen_folder(parts[2]):
+        raise DraftError(rel, f"{DRAFTS}/<앱>/<화면ID>_<화면이름>/ 모양이 아니다")
+    folder_path = real(root, rel)
+    if folder_path is None or not folder_path.is_dir():
+        raise DraftError(rel, "초안 폴더가 없다")
+    app, folder = parts[1], parts[2]
+    screen_id, name = screens.parse_folder(folder)
+    found = {}   # 버전 -> {kind: 파일명}
+    for entry in _entries(folder_path):
+        parsed = screens.parse_file(_nfc(entry))
+        if parsed and parsed[0] == screen_id and parsed[1] == name:
+            found.setdefault(parsed[2], {})[parsed[3]] = _nfc(entry)
+    if len(found) != 1:
+        raise DraftError(rel, "화면 파일이 정확히 한 버전이어야 한다" +
+                         (f" (찾은 버전 {len(found)}개)" if found else " (없다)"))
+    (version, kinds), = found.items()
+    if set(kinds) != {"md", "model"}:
+        raise DraftError(rel, f"{screens.version_label(version)}의 문서(.md)와 화면 모델(.screen.yaml)이 한 쌍이어야 한다")
+    return Draft(rel, app, folder, screen_id, name, version, kinds["md"], kinds["model"])
+
+
+def parent_of(root, draft):
+    """raw/의 같은 화면 폴더에서 가장 큰 버전과 그 모델 경로. 없으면 (None, None).
+
+    lint의 부모 규칙과 같다: 모델 없이 문서(.md)만 있어도 가장 큰 버전이 기준이다.
+    그 버전에 모델 파일이 없으면 DraftError(그 버전 문서 경로)를 올린다.
+    """
+    raw_path = real(root, draft.raw_dir)
+    if raw_path is None or not raw_path.is_dir():
+        return None, None
+    found = {}   # 버전 -> {kind: 경로}
+    for entry in _entries(raw_path):
+        parsed = screens.parse_file(_nfc(entry))
+        if parsed and parsed[0] == draft.screen_id and parsed[1] == draft.name:
+            found.setdefault(parsed[2], {})[parsed[3]] = draft.raw_dir + _nfc(entry)
+    if not found:
+        return None, None
+    version = max(found)
+    kinds = found[version]
+    if "model" not in kinds:
+        raise DraftError(kinds["md"], f"부모 {screens.version_label(version)}의 화면 모델(.screen.yaml)이 없다")
+    return version, kinds["model"]
+
+
+def _saved(root, draft):
+    """초안 파일명이 이미 raw/에 있으면 DraftError(초안 폴더). 이미 저장한 초안은 검사하지 않는다."""
+    raw_path = real(root, draft.raw_dir)
+    if raw_path is None or not raw_path.is_dir():
+        return
+    names = {_nfc(e) for e in _entries(raw_path)}
+    if {draft.md, draft.model} & names:
+        raise DraftError(draft.rel, f"{screens.version_label(draft.version)}은 이미 {draft.raw_dir}에 저장돼 있다")
+
+
+def _load_model(root, rel):
+    """정규화까지 해 본 화면 모델 dict. 읽거나 정규화할 수 없으면 ValueError(메시지 한 줄)."""
+    path = real(root, rel)
+    try:
+        value = yamlio.load_text_strict(path.read_text(encoding="utf-8"))
+    except Exception as exc:   # 파일 없음, 인코딩, YAML 문법, 중복 키
+        raise ValueError(outfile.exc_line(exc)) from exc
+    if not isinstance(value, dict):
+        raise ValueError("최상위가 매핑이 아니다")
+    try:
+        normalize(value)
+    except ValueError as exc:
+        raise ValueError(f"화면 모델을 정규화할 수 없다: {outfile.exc_line(exc)}") from exc
+    return value
+
+
+def _schema_error(value):
+    """초안 모델의 schema_version이 "0.2"가 아니면 메시지, 맞으면 None."""
+    if isinstance(value, dict) and value.get("schema_version") == SCHEMA_VERSION:
+        return None
+    return f'schema_version이 "{SCHEMA_VERSION}"이 아니다. 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
+
+
+def _error(where, message):
+    return [outfile.line(levels.ERROR, where, message)], 1
+
+
+def ensure_dir(base, rel):
+    """rel의 각 단계를 NFC가 같은 기존 항목으로 따라가고, 없으면 NFC 이름으로 만든다."""
+    path = Path(base)
+    for part in rel.split("/"):
+        if not part:
+            continue
+        hit = next((e for e in _entries(path) if _nfc(e) == part), None)
+        path = path / (hit or part)
+        if hit is None:
+            path.mkdir()
+    return path
