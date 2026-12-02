@@ -1,4 +1,5 @@
 """초안 폴더 해석: 폴더 모양 검사, 초안 파일 쌍과 raw/ 부모 찾기, 모델 읽기."""
+import contextlib
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -113,12 +114,38 @@ def load_draft(root, arg):
     return Draft(rel, app, folder, screen_id, name, version, kinds["md"], kinds["model"])
 
 
+_listing = None   # listing_once 안에서만: (해석한 루트, 목록)
+
+
+@contextlib.contextmanager
+def listing_once(root):
+    """이 블록 안에서 root의 listed_files를 한 번만 계산하고 같은 목록을 돌려준다.
+
+    save 사전 검사는 check·bump·parent_of가 각자 목록을 부른다. 검사는 실제 트리를 바꾸지 않으므로 목록이 같다.
+    check·bump의 호출 모양은 그대로 둔다.
+    """
+    global _listing
+    outer = _listing
+    _listing = (Path(root).resolve(), None)
+    try:
+        yield
+    finally:
+        _listing = outer
+
+
 def listed_files(root):
     """lint가 검사 대상으로 보는 파일 목록: 루트 기준 NFC posix 경로의 frozenset. lint의 `_collect`를 그대로 불러 같은 목록을 낸다."""
+    global _listing
+    key = Path(root).resolve() if _listing is not None else None
+    if key is not None and _listing[0] == key and _listing[1] is not None:
+        return _listing[1]
     # core.py는 map-versions.txt가 해시로 고정해서 이 함수를 여기 둔다
     ctx = lint_core.Context(root=Path(root), base=None)
     lint_core._collect(ctx)
-    return frozenset(_nfc(n) for n in ctx.files)
+    files = frozenset(_nfc(n) for n in ctx.files)
+    if key is not None and _listing[0] == key:
+        _listing = (key, files)
+    return files
 
 
 def _listed_entries(root, draft, files):
