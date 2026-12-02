@@ -97,6 +97,54 @@ class BrainstormSkillTest(unittest.TestCase):
     def test_abandon_git_show_without_dash_c(self):
         self.assertIn("`-C` 없이", text())
 
+    def test_abandon_git_show_from_wiki_root(self):
+        # 위키 루트가 git 저장소의 하위 폴더여도 등록부를 찾도록 ./로 위키 루트 기준 경로를 준다
+        t = text()
+        self.assertIn("git show HEAD:./screen-ids.yaml", t)
+        self.assertNotIn("git show HEAD:screen-ids.yaml", t)
+        self.assertIn("위키 루트에서", t)
+
+    def test_undecided_cells_follow_storage_rules(self):
+        t = text()
+        self.assertIn('`storage-rules.md` "상태"', t)
+        self.assertNotIn("모든 표 칸이 같다", t)
+        self.assertIn("`해당 없음`·`미확정` 행", t)
+        rules = (DOCS / "storage-rules.md").read_text(encoding="utf-8")
+        state = rules[rules.index("\n### 상태\n"):rules.index("\n### 화면 구성 요소\n")]
+        for form in ("`미확정`", "`미확정 → 결과", "`요소 ID → 미확정`", "떠나는 길이 아직 정해지지 않은"):
+            with self.subTest(form=form):
+                self.assertIn(form, state)
+
+    def test_revise_progress_written_early(self):
+        t = text()
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        steps = re.split(r"(?m)^(?=\d+\. )", rev)
+        step2 = next(s for s in steps if s.startswith("2. "))
+        self.assertIn("`mode: revise`", step2)
+        self.assertIn("`parent: <부모 버전>`", step2)
+        step4 = next(s for s in steps if s.startswith("4. "))
+        self.assertIn("`progress.yaml`을 새로 만들지 않는다", step4)
+
+    def test_local_checklist_format_in_install(self):
+        t = text()
+        self.assertIn('`install.md` "로컬 체크리스트"', t)
+        self.assertNotIn("^local-[a-z][a-z0-9-]*$", t)
+        install = (DOCS / "install.md").read_text(encoding="utf-8")
+        self.assertRegex(install, r"(?m)^### 로컬 체크리스트$")
+        self.assertIn("^local-[a-z][a-z0-9-]*$", install)
+
+    def test_neighbor_without_plan(self):
+        t = text()
+        self.assertIn("`targets()`·`ss20()`", t)
+        self.assertIn("SS-20", t)
+
+    def test_saved_but_draft_left_removes_progress_first(self):
+        t = text()
+        i = t.index("raw/에는 저장됐다")
+        branch = t[i:t.index("그 밖의 `오류`", i)]
+        self.assertIn("`progress.yaml`", branch)
+        self.assertIn("다른 일보다 먼저", branch)
+
     def test_warnings_do_not_block(self):
         self.assertIn("경고는 저장을 막지 않는다", text())
 
@@ -105,7 +153,7 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("다시 부르지 않는다", text())
 
     def test_abandon_without_head_registry(self):
-        self.assertIn("git show HEAD:screen-ids.yaml", text())
+        self.assertIn("git show HEAD:./screen-ids.yaml", text())
         self.assertIn("HEAD에 등록부가 없으면", text())
         self.assertIn("rm -r drafts/<앱>/<화면ID>_<화면이름>", text())
 

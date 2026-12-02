@@ -65,7 +65,7 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 | 허용 | 이유 |
 | --- | --- |
 | `Bash(screen-spec *)`, `Bash(python3 *)` | 스킬이 `screen-spec`을 PATH로 부르거나 `python3 .../bin/screen-spec`으로 부른다 |
-| `Bash(git show *)` | 버릴 때 `git show HEAD:screen-ids.yaml`로 커밋된 ID를 본다 |
+| `Bash(git show *)` | 버릴 때 `git show HEAD:./screen-ids.yaml`로 커밋된 ID를 본다 |
 | `Bash(git diff *)`, `Bash(git status*)` | 바뀐 줄을 사용자에게 보여 준다 |
 | `Bash(rm -r drafts/*)` | 버릴 때 초안 폴더를 지운다. `drafts/` 밖은 지울 수 없다 |
 | `Read(/<체크아웃>/plugins/screen-spec/**)` | 스킬이 읽는 플러그인 문서(`docs/`). 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다 |
