@@ -346,6 +346,25 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(draft_cmd._supersede(text, "A-new"),
                          "---\nstatus: superseded\nsuperseded_by: [A-new]\nupdated: 2026-12-01\n---\n")
 
+    def test_overlay_oserror_one_line(self):
+        from screen_spec import draft_cmd
+        root = self.repo(pair())
+        with mock.patch("shutil.copyfile", side_effect=PermissionError(13, "Permission denied", str(root / D / "x"))):
+            out, code = draft_cmd.check(root, D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\tdrafts/sample/A-001_스플래시/x\t사본을 만들지 못했다: PermissionError")
+
+    def test_overlay_oserror_outside_root_uses_draft_rel(self):
+        from screen_spec import draft_cmd
+        root = self.repo(pair())
+        other = Path(self.tmp) / "elsewhere" / "x"
+        with mock.patch("shutil.copyfile", side_effect=PermissionError(13, "Permission denied", str(other))):
+            out, code = draft_cmd.check(root, D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\tdrafts/sample/A-001_스플래시/\t사본을 만들지 못했다: PermissionError")
+
 
 if __name__ == "__main__":
     unittest.main()

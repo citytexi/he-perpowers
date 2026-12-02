@@ -8,7 +8,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import levels, lint, yamlio
+from . import levels, lint, outfile, yamlio
 from .model import flowmap
 from .draft_folder import (DRAFTS, RAW, DraftError, _entries, _error, _nfc, _saved,
                            _schema_error, ensure_dir, load_draft, parent_of, real)
@@ -134,6 +134,19 @@ def _involves(alert, sid):
     return alert.rule == "SM-02" and (alert.text.startswith(f"{sid} → ") or f" → {sid}:" in alert.text)
 
 
+def _root_relative(root, filename):
+    """filename이 root 아래면 루트 기준 NFC 상대 경로(posix), 아니면 None. 사본(임시 폴더) 쪽 경로는 None이다."""
+    if not filename:
+        return None
+    path = Path(os.path.abspath(os.fsdecode(filename)))
+    for base in (Path(os.path.abspath(root)), Path(root).resolve()):
+        try:
+            return _nfc(path.relative_to(base).as_posix())
+        except ValueError:
+            continue
+    return None
+
+
 def check(root, arg):
     """(출력 줄, 종료 코드). 초안 한 쌍과 등록부의 lint 줄, 초안 화면이 관련된 SM-02 줄."""
     try:
@@ -162,7 +175,11 @@ def check(root, arg):
              lint.core.REGISTRY_FILE: lint.core.REGISTRY_FILE}
     with tempfile.TemporaryDirectory(prefix=TEMP_PREFIX) as tmp:
         dest = Path(tmp).resolve()
-        overlay(root, draft, dest)
+        try:
+            overlay(root, draft, dest)
+        except OSError as exc:
+            return _error(_root_relative(root, exc.filename) or draft.rel,
+                          f"사본을 만들지 못했다: {outfile.exc_line(exc)}")
         with _git_ceiling(dest.parent):
             issues = lint.run(dest)
             fm = flowmap.build(lint.build_context(dest, None))
