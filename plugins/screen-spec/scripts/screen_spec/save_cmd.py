@@ -147,6 +147,10 @@ class _Refused(Exception):
     """쓸 위치의 한 조각이 심볼릭 링크이거나 폴더가 아니다. args = (조각 경로/, 이유)."""
 
 
+class _MkdirFailed(Exception):
+    """폴더를 만들지 못했다. args = (폴더 경로/, 만들지 못한 이유 줄)."""
+
+
 def _ensure_dirs(root, rel_dir, made):
     """rel_dir의 각 단계를 NFC가 같은 기존 폴더로 따라가고, 없으면 NFC 이름으로 만든다. 만든 폴더는 made에 더한다.
 
@@ -158,7 +162,10 @@ def _ensure_dirs(root, rel_dir, made):
         hit = next((e for e in _names(path) if _nfc(e) == part), None)
         path = path / (hit or part)
         if hit is None:
-            path.mkdir()
+            try:
+                path.mkdir()
+            except OSError as exc:
+                raise _MkdirFailed("/".join(done) + "/", outfile.exc_line(exc))
             made.append(path)
             continue
         mode = os.lstat(path).st_mode
@@ -189,20 +196,34 @@ def _rel(root, path):
     return _nfc(Path(path).relative_to(root).as_posix())
 
 
-def _write(root, draft):
-    """(오류 줄 목록). 빈 목록이면 raw/에 한 쌍을 다 썼다."""
+def _read_draft(root, draft):
+    """초안 두 파일의 바이트 (문서, 모델). 읽지 못하면 None."""
+    try:
+        return tuple(draft_cmd.real(root, rel).read_bytes() for rel in (draft.md_rel, draft.model_rel))
+    except (OSError, AttributeError):   # real이 None이면 AttributeError
+        return None
+
+
+def _snapshot(root, arg):
+    """preflight 전에 초안 바이트를 읽어 둔다. 초안을 못 불러오거나 못 읽으면 None(preflight가 오류를 낸다)."""
+    try:
+        return _read_draft(root, draft_cmd.load_draft(root, arg))
+    except draft_cmd.DraftError:
+        return None
+
+
+def _write(root, draft, before):
+    """(오류 줄 목록). 빈 목록이면 raw/에 한 쌍을 다 썼다.
+
+    다시 읽은 초안 바이트가 before와 다르면 검사 뒤에 바뀐 것이라 아무것도 쓰지 않는다.
+    """
     bad = fsutil.bad_parent(root, draft.raw_md)
     if bad is not None:
         return [outfile.line(levels.ERROR, bad[0] + "/", bad[1])]
-    pairs = []
-    for src, dst in ((draft.md_rel, draft.raw_md), (draft.model_rel, draft.raw_model)):
-        path = draft_cmd.real(root, src)
-        try:
-            if path is None:
-                raise FileNotFoundError(src)
-            pairs.append((dst, path.read_bytes()))
-        except OSError as exc:
-            return [outfile.line(levels.ERROR, src, f"읽지 못했다: {outfile.exc_line(exc)}")]
+    now = _read_draft(root, draft)
+    if now is None or now != before:
+        return [outfile.line(levels.ERROR, draft.rel, "초안이 검사 중 바뀌었다. 다시 저장한다")]
+    pairs = list(zip((draft.raw_md, draft.raw_model), now))
     dirs, files = [], []
     current = draft.raw_md
     try:
@@ -214,6 +235,9 @@ def _write(root, draft):
             files.append(target)
     except _Refused as exc:
         return _rollback(root, files, dirs) + [outfile.line(levels.ERROR, *exc.args)]
+    except _MkdirFailed as exc:
+        where, why = exc.args
+        return _rollback(root, files, dirs) + [outfile.line(levels.ERROR, where, f"폴더를 만들지 못했다: {why}")]
     except OSError as exc:
         return _rollback(root, files, dirs) + [
             outfile.line(levels.ERROR, current, f"쓰지 못했다: {outfile.exc_line(exc)}")]
@@ -256,12 +280,13 @@ def _remove_draft(root, draft):
 
 def save(root, arg, check=False):
     """(출력 줄, 종료 코드)."""
+    before = None if check else _snapshot(root, arg)
     draft, lines = preflight(root, arg)
     if draft is None:
         return lines, 1
     if check:
         return lines + [outfile.line("생성 예정", draft.raw_md), outfile.line("생성 예정", draft.raw_model)], 0
-    errors = _write(root, draft)
+    errors = _write(root, draft, before)
     if errors:
         return lines + errors, 1
     lines = lines + [outfile.line("생성", draft.raw_md), outfile.line("생성", draft.raw_model)]

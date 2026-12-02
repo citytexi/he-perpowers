@@ -354,6 +354,36 @@ class SaveCase(unittest.TestCase):
         self.assertFalse([ln for ln in out if ln.startswith("오류\t")], out)
         self.assertTrue((root / H_DIR.rstrip("/")).is_symlink())
 
+    def test_draft_changed_during_check_refused(self):
+        # bump 뒤 모델이 바뀌면 preflight는 못 잡는다. _write의 전후 비교만 잡는다
+        root = self.repo()
+        real_bump = draft_cmd.bump
+
+        def bump_then_edit(r, a):
+            out = real_bump(r, a)
+            with open(root / D / (STEM02 + ".screen.yaml"), "a", encoding="utf-8") as f:
+                f.write("# 바뀜\n")
+            return out
+        before = snapshot(root / "raw")
+        with mock.patch.object(draft_cmd, "bump", side_effect=bump_then_edit):
+            out, code = save_cmd.save(root, D)
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out[-1], f"오류\t{D}\t초안이 검사 중 바뀌었다. 다시 저장한다")
+        self.assertEqual(snapshot(root / "raw"), before)
+        self.assertTrue((root / D / (STEM02 + ".md")).is_file())
+        self.assertTrue((root / D / (STEM02 + ".screen.yaml")).is_file())
+
+    def test_mkdir_failure_names_folder(self):
+        root = self.h_repo()
+        shutil.rmtree(root / "raw/shop")
+        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), \
+                mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
+                    sorted(save_cmd.claimed_ids(H_DOC)))], 0)), \
+                mock.patch.object(Path, "mkdir", side_effect=PermissionError(13, "Permission denied")):
+            out, code = save_cmd.save(root, H_DIR)
+        self.assertEqual(code, 1, out)
+        self.assertRegex(out[-1], r"^오류\traw/shop/\t폴더를 만들지 못했다: PermissionError")
+
     def run_cli_for(self, folder):
         res = subprocess.run(CLI + ["save", folder, "--root", str(self.root)],
                              capture_output=True, text=True, encoding="utf-8", env=ENV, check=False)
