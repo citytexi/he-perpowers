@@ -17,8 +17,9 @@ sys.modules["brainstorm_relay"] = relay
 spec.loader.exec_module(relay)
 
 # 가짜 claude: 인자를 calls.jsonl에 적고, --tools가 있으면 큐에서 사용자 답을 꺼낸다.
-FAKE = '''#!/usr/bin/env python3
-import json, os, sys
+# shebang은 setUp이 실행 중인 파이썬(sys.executable)으로 붙인다. PATH의 python3는 다른 버전일 수 있다.
+# 스킬 호출은 FAKE_SLEEP(초)만큼 자고, FAKE_RESULT_JSON이 있으면 result를 그 JSON 값으로 바꾼다.
+FAKE_BODY = '''import json, os, sys, time
 d = os.environ["FAKE_DIR"]
 args = sys.argv[1:]
 with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as f:
@@ -37,6 +38,10 @@ else:
             if "--tools" not in json.loads(l))
     err = os.path.exists(os.path.join(d, "skill_error"))
     out = {"result": "질문 %d?" % n, "session_id": "s1", "is_error": err}
+    if os.environ.get("FAKE_SLEEP"):
+        time.sleep(float(os.environ["FAKE_SLEEP"]))
+    if "FAKE_RESULT_JSON" in os.environ:
+        out["result"] = json.loads(os.environ["FAKE_RESULT_JSON"])
     if os.path.exists(os.path.join(d, "no_session")) and n >= 2:
         del out["session_id"]
     print(json.dumps(out, ensure_ascii=False))
@@ -49,7 +54,7 @@ class RelayTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.dir = Path(self._tmp.name)
         self.claude = self.dir / "claude"
-        self.claude.write_text(FAKE, encoding="utf-8")
+        self.claude.write_text(f"#!{sys.executable}\n" + FAKE_BODY, encoding="utf-8")
         self.claude.chmod(0o755)
         (self.dir / "work").mkdir()
         self.script = self.dir / "script.md"
@@ -57,7 +62,7 @@ class RelayTest(unittest.TestCase):
         self.transcript_path = self.dir / "transcript.md"
 
     def run_relay(self, user_replies, prompt=None, resume=None, message=None,
-                  user_session=None, max_turns=80, skill_error=False):
+                  user_session=None, max_turns=80, skill_error=False, extra_env=None, extra_args=()):
         (self.dir / "queue.json").write_text(json.dumps(user_replies, ensure_ascii=False), encoding="utf-8")
         flag = self.dir / "skill_error"
         if skill_error:
@@ -73,7 +78,8 @@ class RelayTest(unittest.TestCase):
             cmd += ["--resume", resume, "--message", message]
         if user_session is not None:
             cmd += ["--user-session", user_session]
-        env = {"FAKE_DIR": str(self.dir), "PATH": "/usr/bin:/bin"}
+        cmd += list(extra_args)
+        env = {"FAKE_DIR": str(self.dir), "PATH": "/usr/bin:/bin", **(extra_env or {})}
         r = subprocess.run(cmd, capture_output=True, text=True, env=env)
         self.stderr = r.stderr
         return r.returncode, r.stdout.splitlines()
@@ -122,9 +128,11 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
     def test_error_result_exits_1_and_keeps_transcript(self):
+        before = "### 어시스턴트 1\n\n이전 실행\n\n### 사용자 1\n\n이전 답\n\n"
+        self.transcript_path.write_text(before, encoding="utf-8")
         code, _ = self.run_relay(user_replies=[], prompt="p", skill_error=True)
         self.assertEqual(code, 1)
-        self.assertTrue(self.transcript_path.exists())
+        self.assertEqual(self.transcript(), before)   # 오류 결과는 적지 않고 이전 내용은 그대로
 
     def test_user_cwd_stable_across_runs(self):
         self.run_relay(user_replies=["<<PAUSE>>"], prompt="p")
