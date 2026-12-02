@@ -166,6 +166,23 @@ class SaveCase(unittest.TestCase):
         self.assertFalse((root / D).exists())
         self.assertTrue((root / "drafts/sample").is_dir())
 
+    def test_save_lists_files_once(self):
+        # check·bump·parent_of가 같은 lint 파일 목록을 쓴다. 검사 중 실제 트리는 바뀌지 않으므로 한 번만 계산한다
+        root = self.repo()
+        from screen_spec import draft_folder
+        real = draft_folder.lint_core._collect
+        here = []
+
+        def counted(ctx):
+            if Path(ctx.root).resolve() == Path(root).resolve():   # check가 lint를 돌리는 사본은 세지 않는다
+                here.append(ctx.root)
+            return real(ctx)
+        with mock.patch.object(draft_folder.lint_core, "_collect", counted):
+            draft, lines = save_cmd.preflight(root, D)
+            draft_folder.listed_files(root)   # 사전 검사 밖에서는 다시 계산한다
+        self.assertIsNotNone(draft, lines)
+        self.assertEqual(len(here), 2)   # 사전 검사 1번 + 밖 1번
+
     def test_saved_tree_passes_lint(self):
         root = self.repo()
         draft = draft_cmd.load_draft(root, D)

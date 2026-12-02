@@ -14,7 +14,7 @@ import stat
 import unicodedata
 from pathlib import Path
 
-from . import draft_cmd, fsutil, josa, levels, outfile
+from . import draft_cmd, draft_folder, fsutil, josa, levels, outfile
 from .lint import screens, specdoc
 
 
@@ -58,7 +58,13 @@ def preflight(root, arg):
     """사전 검사 네 가지를 순서대로. 통과하면 (draft, 검사 줄), 실패하면 (None, 줄 + 오류 줄).
 
     처음 실패한 곳에서 멈춘다. 쓰기는 호출한 쪽이 한다.
+    lint 파일 목록은 listing_once로 한 번만 계산한다.
     """
+    with draft_folder.listing_once(root):
+        return _preflight(root, arg)
+
+
+def _preflight(root, arg):
     try:
         draft = draft_cmd.load_draft(root, arg)
     except draft_cmd.DraftError as exc:
