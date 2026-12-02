@@ -27,27 +27,30 @@ def full_pairs(n, pn):
 
 
 def sets(cur, old):
-    """(추가, 삭제, 내용 변경) ID 집합. cur·old: {"elements"|"states": {ID: 필드}}. 흐름 키는 다루지 않는다."""
+    """(추가, 삭제, 내용 변경, 지금 있는 ID, 부모에 있던 ID). cur·old: {"elements"|"states": {ID: 필드}}. 흐름 키는 다루지 않는다."""
     ids = set().union(*cur.values(), *old.values())
     in_cur = {i for i in ids if any(i in cur[k] for k in SHAPE)}
     in_old = {i for i in ids if any(i in old[k] for k in SHAPE)}
     added = in_cur - in_old
     removed = in_old - in_cur
     changed = {i for i in in_cur & in_old if any(not same(cur[k].get(i), old[k].get(i)) for k in SHAPE)}
-    return added, removed, changed
+    return added, removed, changed, in_cur, in_old
+
+
+def flow_keys(n, pn):
+    """정규화 값이 달라진 흐름 키(entry·next). n·pn은 normalize 결과."""
+    return {k for k in FLOW if not same(getattr(n, k), getattr(pn, k))}
 
 
 def shape_sets(n, pn):
-    """(추가, 삭제, 내용 변경, 바뀐 흐름 키). n·pn은 normalize 결과."""
-    added, removed, changed = sets({"elements": n.elements, "states": n.states},
-                                   {"elements": pn.elements, "states": pn.states})
-    flows = {k for k in FLOW if not same(getattr(n, k), getattr(pn, k))}
-    return added, removed, changed, flows
+    """(추가, 삭제, 내용 변경). 요소·상태만 본다. n·pn은 normalize 결과."""
+    added, removed, changed, _, _ = sets({"elements": n.elements, "states": n.states},
+                                         {"elements": pn.elements, "states": pn.states})
+    return added, removed, changed
 
 
-def unit(model, pmodel):
-    """부모에서 지금으로 가는 버전 단위. 흐름이 다르면 MAJOR, 아니고 모양이 다르면 MINOR, 아니면 PATCH."""
-    n, pn = normalize(model), normalize(pmodel)
+def _unit(n, pn):
+    """unit의 본체. n·pn은 normalize 결과."""
     if any(not same(cur, old) for _, cur, old in flow_pairs(n, pn)):
         return MAJOR
     if any(not same(cur, old) for _, cur, old in full_pairs(n, pn)):
@@ -55,16 +58,25 @@ def unit(model, pmodel):
     return PATCH
 
 
+def unit(model, pmodel):
+    """부모에서 지금으로 가는 버전 단위. 흐름이 다르면 MAJOR, 아니고 모양이 다르면 MINOR, 아니면 PATCH."""
+    return _unit(normalize(model), normalize(pmodel))
+
+
+def _changed_ids(n, pn):
+    """changed_ids의 본체. n·pn은 normalize 결과."""
+    added, removed, changed = shape_sets(n, pn)
+    changed = changed | flow_keys(n, pn) | set(_orders(pn, n))
+    return ([f"+{i}" for i in sorted(added)] + [f"~{i}" for i in sorted(changed)]
+            + [f"-{i}" for i in sorted(removed)])
+
+
 def changed_ids(model, pmodel):
     """부호 붙은 바뀐 ID 목록. `+` 묶음, `~` 묶음, `-` 묶음 순이고 묶음 안은 ID 사전순.
 
     내용이 같아도 순서가 바뀐 요소와 바뀐 흐름 키(entry·next)는 `~`로 넣는다.
     """
-    n, pn = normalize(model), normalize(pmodel)
-    added, removed, changed, flows = shape_sets(n, pn)
-    changed = changed | flows | set(_orders(pn, n))
-    return ([f"+{i}" for i in sorted(added)] + [f"~{i}" for i in sorted(changed)]
-            + [f"-{i}" for i in sorted(removed)])
+    return _changed_ids(normalize(model), normalize(pmodel))
 
 
 def next_version(parent, unit):
@@ -83,8 +95,9 @@ def compute(model, pmodel, parent):
     """(새 버전, `바뀐 ID` 칸 값). 부모가 없으면 ((0, 0, 1), "최초"), 바뀐 게 없으면 "없음"."""
     if parent is None:
         return (0, 0, 1), FIRST
-    u = unit(model, pmodel)
+    n, pn = normalize(model), normalize(pmodel)
+    u = _unit(n, pn)
     version = next_version(parent, u)
     if u == PATCH:
         return version, NONE
-    return version, ", ".join(changed_ids(model, pmodel))
+    return version, ", ".join(_changed_ids(n, pn))

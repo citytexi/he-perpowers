@@ -3,6 +3,7 @@ import re
 
 from ..compat import ERROR, READABLE_SCHEMA_VERSIONS
 from ..model import changes
+from ..model.changes import FIRST, FLOW, NONE, SHAPE
 from ..model.compare import same
 from ..model.normal import normalize
 from . import screens, ss_git
@@ -11,11 +12,8 @@ from .specdoc import history_items, history_table, load_doc
 from .ss_model import load_model
 
 TITLE = "개정 이력"
-FIRST, NONE = "최초", "없음"
 _CHANGED = re.compile(r"(최초|없음|[+~-][a-z][a-z0-9-]*(, [+~-][a-z][a-z0-9-]*)*)")
 _TICKS = re.compile(r"`([^`]*)`")
-FLOW = ("entry", "next")
-SHAPE = ("elements", "states")
 
 
 def check(ctx):
@@ -279,15 +277,13 @@ def _changes(claims, model, pmodel):
         n, pn = normalize(model), normalize(pmodel)
         cur = {"elements": n.elements, "states": n.states}
         old = {"elements": pn.elements, "states": pn.states}
-        flows = changes.shape_sets(n, pn)[3]
+        flows = changes.flow_keys(n, pn)
     yield from _compare(claims, cur, old, flows)
 
 
 def _compare(claims, cur, old, flows):
     """cur·old: {"elements"|"states": {ID: 필드}}. flows: 바뀐 entry·next 키 집합."""
-    added, removed, changed = changes.sets(cur, old)
-    in_cur = {i for k in SHAPE for i in cur[k]}
-    in_old = {i for k in SHAPE for i in old[k]}
+    added, removed, changed, in_cur, in_old = changes.sets(cur, old)
     changed |= flows
     said = {s: {i for sign, i in claims if sign == s} for s in "+-~"}
     flow_signs = sorted(f"{s}{i}" for s, i in claims if i in FLOW and s != "~")

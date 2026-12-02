@@ -328,6 +328,58 @@ class DraftCheckCase(unittest.TestCase):
         self.assertEqual(len(out), 1, out)
         self.assertRegex(out[0], r"^오류\tdrafts/sample/A-009_없음/\t")
 
+    def test_supersede_block_list(self):
+        from screen_spec import draft_cmd
+        text = "---\ntags: [source]\nstatus: partial\nsuperseded_by:\n  - A-old\n  - A-old2\nupdated: 2026-12-01\n---\n\n본문\n"
+        out = draft_cmd._supersede(text, "A-new")
+        self.assertEqual(out, "---\ntags: [source]\nstatus: superseded\nsuperseded_by: [A-new]\nupdated: 2026-12-01\n---\n\n본문\n")
+
+    def test_supersede_block_list_crlf(self):
+        from screen_spec import draft_cmd
+        text = "---\r\nstatus: partial\r\nsuperseded_by:\r\n  - A-old\r\n---\r\n"
+        self.assertEqual(draft_cmd._supersede(text, "A-new"),
+                         "---\r\nstatus: superseded\r\nsuperseded_by: [A-new]\r\n---\r\n")
+
+    def test_supersede_block_list_zero_indent(self):
+        from screen_spec import draft_cmd
+        text = "---\nstatus: partial\nsuperseded_by:\n- A-old\nupdated: 2026-12-01\n---\n"
+        self.assertEqual(draft_cmd._supersede(text, "A-new"),
+                         "---\nstatus: superseded\nsuperseded_by: [A-new]\nupdated: 2026-12-01\n---\n")
+
+    def test_overlay_oserror_one_line(self):
+        from screen_spec import draft_cmd
+        root = self.repo(pair())
+        with mock.patch("shutil.copyfile", side_effect=PermissionError(13, "Permission denied", str(root / D / "x"))):
+            out, code = draft_cmd.check(root, D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\tdrafts/sample/A-001_스플래시/x\t사본을 만들지 못했다: PermissionError")
+
+    def test_overlay_oserror_outside_root_uses_draft_rel(self):
+        from screen_spec import draft_cmd
+        root = self.repo(pair())
+        other = Path(self.tmp) / "elsewhere" / "x"
+        with mock.patch("shutil.copyfile", side_effect=PermissionError(13, "Permission denied", str(other))):
+            out, code = draft_cmd.check(root, D)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(out), 1, out)
+        self.assertRegex(out[0], r"^오류\tdrafts/sample/A-001_스플래시/\t사본을 만들지 못했다: PermissionError")
+
+    def test_overlay_keeps_hidden_and_drops_ignored(self):
+        # .gitignore에 걸린 raw 파일은 사본에 없고, lint가 읽는 숨김 파일은 사본에 있다
+        from screen_spec import draft_cmd
+        lintcase.isolate_git(self)
+        hidden = "wiki/.screen-spec-generated.yaml"
+        ignored = "raw/sample/A-001_스플래시/ignored-v0.1.0.txt"
+        root = self.repo({**pair(), ".gitignore": "raw/**/*v0.1.0*\n", ignored: "x\n", hidden: "a: 1\n"})
+        dest = Path(self.tmp) / "overlay"
+        dest.mkdir()
+        draft_cmd.overlay(root, draft_cmd.load_draft(root, D), dest)
+        self.assertTrue((root / ignored).exists())
+        self.assertFalse((dest / ignored).exists())
+        self.assertTrue((dest / hidden).is_file())
+        self.assertTrue((dest / "raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
