@@ -25,7 +25,7 @@ spec.loader.exec_module(relay)
 # FAKE_SLEEP_FROM=N이면 N번째 스킬 호출부터 잔다(기본 1). FAKE_GRANDCHILD(경로)가 있으면 자기 전에
 # 2초 뒤 그 경로에 쓰는 손자 프로세스를 띄운다(스킬 세션이 띄운 Bash 흉내). FAKE_DETACHED(초)가 있으면
 # 자기 세션으로 떨어져 나가 stdout을 물려받은 채 그만큼 자는 손자를 띄운다(killpg가 닿지 않는 프로세스).
-# FAKE_SESSION_WRITER(경로)가 있으면 자기 세션에서 2초 뒤 그 경로에 쓰는 손자를 띄운다. 실제 claude는
+# FAKE_SESSION_WRITER(경로)가 있으면 자기 세션에서 곧바로 <경로>.started를, 2초 뒤 그 경로를 쓰는 손자를 띄운다. 실제 claude는
 # Bash 도구를 이렇게 별도 세션으로 띄운다(2026-12-03 실제 claude -p로 확인).
 FAKE_BODY = '''import json, os, subprocess, sys, time
 d = os.environ["FAKE_DIR"]
@@ -53,7 +53,8 @@ else:
                               os.environ["FAKE_GRANDCHILD"]])
         if os.environ.get("FAKE_SESSION_WRITER"):
             subprocess.Popen([sys.executable, "-c",
-                              "import sys, time; time.sleep(2); open(sys.argv[1], 'w').write('x')",
+                              "import sys, time; open(sys.argv[1] + '.started', 'w').write('x'); "
+                              "time.sleep(2); open(sys.argv[1], 'w').write('x')",
                               os.environ["FAKE_SESSION_WRITER"]], start_new_session=True,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if os.environ.get("FAKE_DETACHED"):
@@ -238,6 +239,7 @@ class RelayTest(unittest.TestCase):
                                  extra_env={"FAKE_SLEEP": "5", "FAKE_SESSION_WRITER": str(late)},
                                  extra_args=("--timeout", "1"))
         self.assertEqual(code, 1)
+        self.assertTrue(Path(f"{late}.started").exists())   # 손자가 떴는데도 쓰지 못했음을 본다
         time.sleep(3)
         self.assertFalse(late.exists())
 
@@ -308,6 +310,43 @@ class RelayTest(unittest.TestCase):
         killed = {c.args[0] for c in killpg.call_args_list if c.args[1] == relay.signal.SIGKILL}
         self.assertEqual(killed, {NO_PID, 222})
         self.assertNotIn(own, {c.args[0] for c in killpg.call_args_list})
+
+    def test_kill_tree_kills_collected_groups_on_interrupt(self):
+        # 그룹을 모으다 예외가 나도 SIGSTOP한 그룹을 멈춘 채 두지 않는다
+        with mock.patch.object(relay, "descendants", side_effect=KeyboardInterrupt), \
+                mock.patch.object(relay.os, "killpg") as killpg:
+            with self.assertRaises(KeyboardInterrupt):
+                relay.kill_tree(NO_PID)
+        self.assertIn(mock.call(NO_PID, relay.signal.SIGKILL), killpg.call_args_list)
+
+    def test_descendants_warns_when_ps_fails(self):
+        err = io.StringIO()
+        with mock.patch.object(relay.subprocess, "run", side_effect=OSError("no ps")), \
+                mock.patch.object(relay.sys, "stderr", err):
+            self.assertEqual(relay.descendants(os.getpid()), set())
+        self.assertIn("경고:", err.getvalue())
+
+    def test_user_folder_is_file_exits_1_without_traceback(self):
+        (self.dir / "transcript.user").write_text("", encoding="utf-8")
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertIn("오류:", self.stderr)
+        self.assertNotIn("Traceback", self.stderr)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_non_utf8_script_exits_1_without_traceback(self):
+        self.script.write_bytes(b"\xff\xfe\x00bad")
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertIn("오류:", self.stderr)
+        self.assertNotIn("Traceback", self.stderr)
+
+    def test_non_utf8_transcript_exits_1_without_traceback(self):
+        self.transcript_path.write_bytes(b"\xff\xfe\x00bad")
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", self.stderr)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
 
     def test_descendants_finds_grandchild(self):
         child = subprocess.Popen([sys.executable, "-c",
