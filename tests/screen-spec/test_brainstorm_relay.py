@@ -1,6 +1,7 @@
 """brainstorm 시나리오 중계 relay.py: 두 claude 세션 중계, 원문 기록, 종료 코드."""
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -231,6 +232,29 @@ class RelayTest(unittest.TestCase):
         code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
         self.assertEqual(code, 1)
         self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_transcript_inside_workdir_case_variant_refused(self):
+        # APFS 기본값처럼 대소문자를 가리지 않는 파일 시스템에서는 WORK와 work가 같은 폴더다
+        upper = self.dir / "WORK"
+        if not upper.exists() or not os.path.samefile(upper, self.dir / "work"):
+            self.skipTest("대소문자를 구분하는 파일 시스템")
+        self.transcript_path = upper / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertIn("작업 폴더", self.stderr)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_transcript_via_symlink_into_workdir_refused(self):
+        (self.dir / "link").symlink_to(self.dir / "work")
+        self.transcript_path = self.dir / "link" / "sub" / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_inside_missing_folder(self):
+        # 작업 폴더가 아직 없어도 예외 없이 경로로 판정한다
+        self.assertFalse(relay.inside(self.dir / "a" / "t.md", self.dir / "nope"))
+        self.assertTrue(relay.inside(self.dir / "nope" / "t.md", self.dir / "nope"))
 
     def test_workdir_inside_transcript_folder_allowed(self):
         # 원문 폴더 안에 작업 폴더가 있는 것은 막지 않는다(setUp의 원문은 self.dir, 작업 폴더는 self.dir/work)

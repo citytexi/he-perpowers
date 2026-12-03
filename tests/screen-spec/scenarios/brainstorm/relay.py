@@ -5,6 +5,7 @@
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -34,8 +35,18 @@ DISALLOWED_TOOLS = "Edit(raw/**),Write(raw/**)"
 
 
 def inside(path, folder):
-    """경로를 해석한 뒤 path가 folder 안(같은 경로 포함)인가."""
-    return Path(path).resolve().is_relative_to(Path(folder).resolve())
+    """경로를 해석한 뒤 path가 folder 안(같은 경로 포함)인가.
+
+    folder가 있으면 path와 그 상위 중 실제로 있는 것을 folder와 samefile로 비교한다.
+    APFS처럼 대소문자를 가리지 않는 파일 시스템에서도 같은 폴더를 알아본다.
+    """
+    target = Path(path).resolve()
+    if not os.path.isdir(folder):
+        return target.is_relative_to(Path(folder).resolve())
+    for p in (target, *target.parents):
+        if p.exists() and os.path.samefile(p, folder):
+            return True
+    return False
 
 
 def skill_cmd(claude, checkout, message, session):
