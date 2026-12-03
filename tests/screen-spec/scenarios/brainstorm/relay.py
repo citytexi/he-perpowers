@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 MARKERS = ("<<END>>", "<<PAUSE>>")
+KILL_DRAIN = 2  # 타임아웃으로 그룹을 죽인 뒤 남은 출력을 기다리는 초
 
 USER_RULES = ("너는 화면 기획을 요청한 사용자다. 대본에 적힌 사실과 지시만 따른다. "
               "대본에 없는 것을 물으면 '모르겠어요. 아직 정하지 못했어요.'라고 답한다. "
@@ -76,7 +77,13 @@ def call(cmd, cwd, timeout=None):
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        proc.communicate()
+        # 그룹을 떠난 하위 프로세스가 파이프를 물려받았으면 EOF가 오지 않는다. 오래 기다리지 않는다
+        try:
+            proc.communicate(timeout=KILL_DRAIN)
+        except subprocess.TimeoutExpired:
+            proc.stdout.close()
+            proc.stderr.close()
+            proc.wait()
         raise RuntimeError(f"claude가 {timeout}초 안에 끝나지 않았다") from e
     if proc.returncode != 0:
         raise RuntimeError(f"claude 종료 코드 {proc.returncode}: {err.strip()[:300]} | stdout: {out.strip()[-300:]}")

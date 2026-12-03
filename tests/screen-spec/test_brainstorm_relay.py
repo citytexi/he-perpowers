@@ -22,7 +22,8 @@ spec.loader.exec_module(relay)
 # shebang은 setUp이 실행 중인 파이썬(sys.executable)으로 붙인다. PATH의 python3는 다른 버전일 수 있다.
 # 스킬 호출은 FAKE_SLEEP(초)만큼 자고, FAKE_RESULT_JSON이 있으면 result를 그 JSON 값으로 바꾼다.
 # FAKE_SLEEP_FROM=N이면 N번째 스킬 호출부터 잔다(기본 1). FAKE_GRANDCHILD(경로)가 있으면 자기 전에
-# 2초 뒤 그 경로에 쓰는 손자 프로세스를 띄운다(스킬 세션이 띄운 Bash 흉내).
+# 2초 뒤 그 경로에 쓰는 손자 프로세스를 띄운다(스킬 세션이 띄운 Bash 흉내). FAKE_DETACHED(초)가 있으면
+# 자기 세션으로 떨어져 나가 stdout을 물려받은 채 그만큼 자는 손자를 띄운다(killpg가 닿지 않는 프로세스).
 FAKE_BODY = '''import json, os, subprocess, sys, time
 d = os.environ["FAKE_DIR"]
 args = sys.argv[1:]
@@ -47,6 +48,9 @@ else:
             subprocess.Popen([sys.executable, "-c",
                               "import sys, time; time.sleep(2); open(sys.argv[1], 'w').write('x')",
                               os.environ["FAKE_GRANDCHILD"]])
+        if os.environ.get("FAKE_DETACHED"):
+            subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[1]))",
+                              os.environ["FAKE_DETACHED"]], start_new_session=True)
         time.sleep(float(os.environ["FAKE_SLEEP"]))
     if "FAKE_RESULT_JSON" in os.environ:
         out["result"] = json.loads(os.environ["FAKE_RESULT_JSON"])
@@ -214,6 +218,16 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(code, 1)
         time.sleep(3)
         self.assertFalse(late.exists())
+
+    def test_timeout_does_not_wait_for_detached_child(self):
+        # 그룹을 떠난 손자가 파이프를 쥐고 있어도 relay는 --timeout 뒤 곧 끝난다
+        start = time.monotonic()
+        code, _ = self.run_relay(user_replies=["답"], prompt="p",
+                                 extra_env={"FAKE_SLEEP": "5", "FAKE_DETACHED": "10"},
+                                 extra_args=("--timeout", "1"))
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - start, 7)
+        self.assertNotIn("Traceback", self.stderr)
 
     def test_timeout_below_1_rejected(self):
         for bad in ("0", "-5"):
