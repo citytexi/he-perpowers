@@ -134,15 +134,12 @@ def listing_once(root):
 
 
 def listed_files(root):
-    """lint가 검사 대상으로 보는 파일 목록: 루트 기준 NFC posix 경로의 frozenset. lint의 `_collect`를 그대로 불러 같은 목록을 낸다."""
+    """lint가 검사 대상으로 보는 파일 목록: 루트 기준 NFC posix 경로의 frozenset. lint의 `collect_files`를 그대로 불러 같은 목록을 낸다."""
     global _listing
     key = Path(root).resolve() if _listing is not None else None
     if key is not None and _listing[0] == key and _listing[1] is not None:
         return _listing[1]
-    # core.py는 map-versions.txt가 해시로 고정해서 이 함수를 여기 둔다
-    ctx = lint_core.Context(root=Path(root), base=None)
-    lint_core._collect(ctx)
-    files = frozenset(_nfc(n) for n in ctx.files)
+    files = frozenset(_nfc(n) for n in lint_core.collect_files(root))
     if key is not None and _listing[0] == key:
         _listing = (key, files)
     return files

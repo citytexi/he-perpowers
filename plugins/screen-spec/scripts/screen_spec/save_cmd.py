@@ -65,6 +65,10 @@ def preflight(root, arg):
 
 
 def _preflight(root, arg):
+    """`preflight`의 본체. 이 안에서 `raw/`·`wiki/`를 바꾸지 않는다.
+
+    `listing_once`가 lint 파일 목록을 한 번만 계산하므로, 트리를 바꾸는 단계를 더하면 오래된 목록을 쓰고 오류도 나지 않는다.
+    """
     try:
         draft = draft_cmd.load_draft(root, arg)
     except draft_cmd.DraftError as exc:

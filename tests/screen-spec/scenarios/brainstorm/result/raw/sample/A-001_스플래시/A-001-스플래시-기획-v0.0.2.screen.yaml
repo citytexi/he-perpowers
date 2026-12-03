@@ -18,30 +18,22 @@ next:
 elements:
   - id: logo
     type: image
-    description: 로고 애니메이션(로띠)
+    description: 로고 애니메이션
     props:
       animation: {kind: lottie, duration_ms: 3500}
   - id: retry-button
     type: button
-    description: 재시도 버튼. 확인 요청이 실패했을 때 보인다
-    visible_in: [check-failed]
-  - id: exit-button
-    type: button
-    description: 앱 종료 버튼. 재시도가 거듭 실패하면 이 버튼만 남는다
+    description: 버전·로그인 상태 확인을 다시 시도하는 버튼
     visible_in: [check-failed]
 states:
   - id: default
     kind: default
-    description: 로고 애니메이션(3.5초)을 재생하며 버전과 로그인 상태를 확인한다
+    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인
     transitions:
       - when: 3.5초가 지나고 확인이 끝남
         to: next
-      - when: 확인 실패
+      - when: 버전·로그인 상태 확인 요청이 실패함
         to: check-failed
   - id: check-failed
     kind: error-recoverable
-    description: 버전이나 로그인 상태 확인 요청이 실패했다. 재시도 버튼을 보여 준다. 재시도가 거듭 실패하면 앱 종료 버튼만 남긴다
-    transitions:
-      - when: 탭
-        by: exit-button
-        to: external
+    description: 버전·로그인 상태 확인 요청이 실패해 재시도 버튼을 보여 줌

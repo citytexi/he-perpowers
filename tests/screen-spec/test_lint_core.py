@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 
 import lintcase  # noqa: E402
 from screen_spec import compat  # noqa: E402
+from screen_spec.lint import core  # noqa: E402
 from screen_spec.lint import Issue, build_context, format_issue, sort_key  # noqa: E402
 
 MD = "raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.md"
@@ -106,6 +107,19 @@ class LintCoreTest(unittest.TestCase):
         self.assertEqual(lintcase.only(c, "SS-20"), c)
         self.assertEqual(len(lintcase.only(c, "SS-01")), 0)
 
+
+class CollectFilesTest(unittest.TestCase):
+    """lint 파일 목록의 공개 함수. 다른 모듈은 비공개 _collect 대신 이것을 쓴다."""
+
+    def test_same_as_build_context(self):
+        root = Path(__file__).resolve().parent / "fixtures" / "screen-map"
+        self.assertEqual(core.collect_files(root), build_context(root, None).files)
+
+    def test_non_git_root_walks(self):
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "a.md").write_text("x", encoding="utf-8")
+            Path(d, ".hidden").write_text("x", encoding="utf-8")
+            self.assertEqual(core.collect_files(d), ["a.md"])
 
 if __name__ == "__main__":
     unittest.main()

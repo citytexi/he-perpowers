@@ -212,6 +212,13 @@ def _collect(ctx):
     ctx.files = sorted(n for n in set(names) if not _hidden(n))
 
 
+def collect_files(root):
+    """lint가 검사 대상으로 보는 파일 목록(루트 기준 posix 경로, 정렬). 다른 모듈은 `_collect` 대신 이것을 쓴다."""
+    ctx = Context(root=Path(root), base=None)
+    _collect(ctx)
+    return ctx.files
+
+
 def build_context(root, base, notes=False):
     ctx = Context(root=Path(root), base=base, notes=notes)
     _collect(ctx)

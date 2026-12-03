@@ -170,14 +170,14 @@ class SaveCase(unittest.TestCase):
         # check·bump·parent_of가 같은 lint 파일 목록을 쓴다. 검사 중 실제 트리는 바뀌지 않으므로 한 번만 계산한다
         root = self.repo()
         from screen_spec import draft_folder
-        real = draft_folder.lint_core._collect
+        real = draft_folder.lint_core.collect_files
         here = []
 
-        def counted(ctx):
-            if Path(ctx.root).resolve() == Path(root).resolve():   # check가 lint를 돌리는 사본은 세지 않는다
-                here.append(ctx.root)
-            return real(ctx)
-        with mock.patch.object(draft_folder.lint_core, "_collect", counted):
+        def counted(r):
+            if Path(r).resolve() == Path(root).resolve():   # 다른 루트의 목록은 세지 않는다
+                here.append(r)
+            return real(r)
+        with mock.patch.object(draft_folder.lint_core, "collect_files", counted):
             draft, lines = save_cmd.preflight(root, D)
             draft_folder.listed_files(root)   # 사전 검사 밖에서는 다시 계산한다
         self.assertIsNotNone(draft, lines)

@@ -75,6 +75,14 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("결정과 이유를 한 메시지에서 함께 묻지 않는다", t)
         self.assertIn("해당 없다는 답에 까닭이 없을 때만", t)
 
+    def test_input_items_are_decisions(self):
+        # 확정 스펙의 동작·진입·다음 화면도 결정이라 이유나 `이유 미확정`이 있어야 한다(#45). 이름은 아니다
+        t = text()
+        self.assertIn("확정 스펙에 적는 동작·진입·다음 화면도 결정이다", t)
+        self.assertIn("이름은 화면을 가리키는 식별자라 결정으로 보지 않는다", t)
+        self.assertIn("확정 스펙의 결정마다(동작·진입·다음 화면 포함)", t)
+        self.assertIn("입력 항목의 답에 이유가 없으면 다음 메시지에서 그 이유를 묻는다", t)
+
     def test_decisions_come_from_user(self):
         t = text()
         self.assertIn("결정도 지어내지 않는다", t)

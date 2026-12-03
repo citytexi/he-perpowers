@@ -1,10 +1,12 @@
 """brainstorm 시나리오 중계 relay.py: 두 claude 세션 중계, 원문 기록, 종료 코드."""
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 from pathlib import Path
@@ -19,7 +21,10 @@ spec.loader.exec_module(relay)
 # 가짜 claude: 인자를 calls.jsonl에 적고, --tools가 있으면 큐에서 사용자 답을 꺼낸다.
 # shebang은 setUp이 실행 중인 파이썬(sys.executable)으로 붙인다. PATH의 python3는 다른 버전일 수 있다.
 # 스킬 호출은 FAKE_SLEEP(초)만큼 자고, FAKE_RESULT_JSON이 있으면 result를 그 JSON 값으로 바꾼다.
-FAKE_BODY = '''import json, os, sys, time
+# FAKE_SLEEP_FROM=N이면 N번째 스킬 호출부터 잔다(기본 1). FAKE_GRANDCHILD(경로)가 있으면 자기 전에
+# 2초 뒤 그 경로에 쓰는 손자 프로세스를 띄운다(스킬 세션이 띄운 Bash 흉내). FAKE_DETACHED(초)가 있으면
+# 자기 세션으로 떨어져 나가 stdout을 물려받은 채 그만큼 자는 손자를 띄운다(killpg가 닿지 않는 프로세스).
+FAKE_BODY = '''import json, os, subprocess, sys, time
 d = os.environ["FAKE_DIR"]
 args = sys.argv[1:]
 with open(os.path.join(d, "calls.jsonl"), "a", encoding="utf-8") as f:
@@ -38,7 +43,14 @@ else:
             if "--tools" not in json.loads(l))
     err = os.path.exists(os.path.join(d, "skill_error"))
     out = {"result": "질문 %d?" % n, "session_id": "s1", "is_error": err}
-    if os.environ.get("FAKE_SLEEP"):
+    if os.environ.get("FAKE_SLEEP") and n >= int(os.environ.get("FAKE_SLEEP_FROM", "1")):
+        if os.environ.get("FAKE_GRANDCHILD"):
+            subprocess.Popen([sys.executable, "-c",
+                              "import sys, time; time.sleep(2); open(sys.argv[1], 'w').write('x')",
+                              os.environ["FAKE_GRANDCHILD"]])
+        if os.environ.get("FAKE_DETACHED"):
+            subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(float(sys.argv[1]))",
+                              os.environ["FAKE_DETACHED"]], start_new_session=True)
         time.sleep(float(os.environ["FAKE_SLEEP"]))
     if "FAKE_RESULT_JSON" in os.environ:
         out["result"] = json.loads(os.environ["FAKE_RESULT_JSON"])
@@ -46,6 +58,13 @@ else:
         del out["session_id"]
     print(json.dumps(out, ensure_ascii=False))
 '''
+
+
+def fake_proc(stdout, returncode=0):
+    """relay.call이 쓰는 Popen 자리의 가짜: communicate()가 (stdout, "")를 돌려준다."""
+    proc = mock.Mock(returncode=returncode, pid=0)
+    proc.communicate.return_value = (stdout, "")
+    return proc
 
 
 class RelayTest(unittest.TestCase):
@@ -150,8 +169,7 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(heads, [("어시스턴트", "1"), ("사용자", "1")])
 
     def test_non_object_json_is_runtime_error(self):
-        with mock.patch.object(relay.subprocess, "run",
-                               return_value=subprocess.CompletedProcess([], 0, "[1]", "")):
+        with mock.patch.object(relay.subprocess, "Popen", return_value=fake_proc("[1]")):
             with self.assertRaises(RuntimeError):
                 relay.call(["x"], ".")
 
@@ -169,10 +187,10 @@ class RelayTest(unittest.TestCase):
 
     def test_claude_gets_no_stdin(self):
         # claude -p는 stdin을 기다린다. 부모의 stdin을 물려주면 백그라운드 실행에서 종료 1로 끝난다
-        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": "s"}', "")
-        with mock.patch.object(relay.subprocess, "run", return_value=done) as run:
+        with mock.patch.object(relay.subprocess, "Popen",
+                               return_value=fake_proc('{"result": "r", "session_id": "s"}')) as popen:
             relay.call(["x"], ".")
-        self.assertIs(run.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+        self.assertIs(popen.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
 
     def test_timeout_exits_1(self):
         code, _ = self.run_relay(user_replies=["답"], prompt="p",
@@ -180,6 +198,46 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("1초", self.stderr)
         self.assertNotIn("Traceback", self.stderr)
+
+    def test_timeout_keeps_earlier_turns(self):
+        code, _ = self.run_relay(user_replies=["답", "답2"], prompt="p",
+                                 extra_env={"FAKE_SLEEP": "5", "FAKE_SLEEP_FROM": "2"},
+                                 extra_args=("--timeout", "1"))
+        self.assertEqual(code, 1)
+        t = self.transcript()
+        self.assertIn("### 어시스턴트 1", t)
+        self.assertIn("### 사용자 1", t)
+        self.assertNotIn("### 어시스턴트 2", t)
+
+    def test_timeout_kills_process_group(self):
+        # 시간이 넘으면 claude가 띄운 하위 프로세스도 함께 죽어 작업 폴더에 더 쓰지 못한다
+        late = self.dir / "late"
+        code, _ = self.run_relay(user_replies=["답"], prompt="p",
+                                 extra_env={"FAKE_SLEEP": "5", "FAKE_GRANDCHILD": str(late)},
+                                 extra_args=("--timeout", "1"))
+        self.assertEqual(code, 1)
+        time.sleep(3)
+        self.assertFalse(late.exists())
+
+    def test_timeout_does_not_wait_for_detached_child(self):
+        # 그룹을 떠난 손자가 파이프를 쥐고 있어도 relay는 --timeout 뒤 곧 끝난다
+        start = time.monotonic()
+        code, _ = self.run_relay(user_replies=["답"], prompt="p",
+                                 extra_env={"FAKE_SLEEP": "5", "FAKE_DETACHED": "10"},
+                                 extra_args=("--timeout", "1"))
+        self.assertEqual(code, 1)
+        self.assertLess(time.monotonic() - start, 7)
+        self.assertNotIn("Traceback", self.stderr)
+
+    def test_timeout_below_1_rejected(self):
+        for bad in ("0", "-5"):
+            code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p", extra_args=("--timeout", bad))
+            self.assertEqual(code, 2)
+            self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_timeout_1_accepted(self):
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p", extra_args=("--timeout", "1"))
+        self.assertEqual(code, 0)
 
     def test_null_result_is_error(self):
         code, _ = self.run_relay(user_replies=["답"], prompt="p", extra_env={"FAKE_RESULT_JSON": "null"})
@@ -192,16 +250,17 @@ class RelayTest(unittest.TestCase):
         self.assertNotIn("### 어시스턴트", self.transcript())   # 빈 답을 턴으로 적지 않고 첫 호출에서 멈춘다
 
     def test_non_string_session_is_error(self):
-        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": 7}', "")
-        with mock.patch.object(relay.subprocess, "run", return_value=done):
+        with mock.patch.object(relay.subprocess, "Popen",
+                               return_value=fake_proc('{"result": "r", "session_id": 7}')):
             with self.assertRaises(RuntimeError):
                 relay.call(["x"], ".")
 
     def test_timeout_passed_to_subprocess(self):
-        done = subprocess.CompletedProcess([], 0, '{"result": "r", "session_id": "s"}', "")
-        with mock.patch.object(relay.subprocess, "run", return_value=done) as run:
+        proc = fake_proc('{"result": "r", "session_id": "s"}')
+        with mock.patch.object(relay.subprocess, "Popen", return_value=proc) as popen:
             relay.call(["x"], ".", timeout=30)
-        self.assertEqual(run.call_args.kwargs.get("timeout"), 30)
+        self.assertEqual(proc.communicate.call_args.kwargs.get("timeout"), 30)
+        self.assertIs(popen.call_args.kwargs.get("start_new_session"), True)
 
     def test_skill_command_permissions(self):
         cmd = relay.skill_cmd("claude", "/c", "m", None)
@@ -231,6 +290,29 @@ class RelayTest(unittest.TestCase):
         code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
         self.assertEqual(code, 1)
         self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_transcript_inside_workdir_case_variant_refused(self):
+        # APFS 기본값처럼 대소문자를 가리지 않는 파일 시스템에서는 WORK와 work가 같은 폴더다
+        upper = self.dir / "WORK"
+        if not upper.exists() or not os.path.samefile(upper, self.dir / "work"):
+            self.skipTest("대소문자를 구분하는 파일 시스템")
+        self.transcript_path = upper / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertIn("작업 폴더", self.stderr)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_transcript_via_symlink_into_workdir_refused(self):
+        (self.dir / "link").symlink_to(self.dir / "work")
+        self.transcript_path = self.dir / "link" / "sub" / "t.md"
+        code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")
+        self.assertEqual(code, 1)
+        self.assertFalse((self.dir / "calls.jsonl").exists())
+
+    def test_inside_missing_folder(self):
+        # 작업 폴더가 아직 없어도 예외 없이 경로로 판정한다
+        self.assertFalse(relay.inside(self.dir / "a" / "t.md", self.dir / "nope"))
+        self.assertTrue(relay.inside(self.dir / "nope" / "t.md", self.dir / "nope"))
 
     def test_workdir_inside_transcript_folder_allowed(self):
         # 원문 폴더 안에 작업 폴더가 있는 것은 막지 않는다(setUp의 원문은 self.dir, 작업 폴더는 self.dir/work)
