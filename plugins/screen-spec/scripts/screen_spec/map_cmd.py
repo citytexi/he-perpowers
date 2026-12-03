@@ -12,7 +12,7 @@ from .lint.core import build_context
 from .model import flowmap
 from .model.flowmap import CURRENT, EXTERNAL, PENDING, UNPLANNED
 
-MAP_VERSION = "0.1.1"
+MAP_VERSION = "0.1.2"
 MAP_REL = "wiki/화면-지도.md"
 MAX_READ = 4 * 1024 * 1024
 MARKER_RE = re.compile(r"<!-- screen-spec-map ([0-9]+\.[0-9]+\.[0-9]+) -->")
