@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -65,15 +66,22 @@ def user_cmd(claude, prompt, session):
 def call(cmd, cwd, timeout=None):
     """claude를 한 번 부르고 (result, session_id)를 돌려준다. 실패하거나 timeout초를 넘기면 RuntimeError."""
     # stdin을 닫는다. claude -p는 stdin을 기다리고, 물려받은 stdin이 있으면 백그라운드 실행에서 실패한다
+    # 스킬 세션이 띄운 Bash까지 함께 죽이려고 새 세션(프로세스 그룹)으로 띄운다
+    proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                           timeout=timeout)
+        out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired as e:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
         raise RuntimeError(f"claude가 {timeout}초 안에 끝나지 않았다") from e
-    if r.returncode != 0:
-        raise RuntimeError(f"claude 종료 코드 {r.returncode}: {r.stderr.strip()[:300]} | stdout: {r.stdout.strip()[-300:]}")
+    if proc.returncode != 0:
+        raise RuntimeError(f"claude 종료 코드 {proc.returncode}: {err.strip()[:300]} | stdout: {out.strip()[-300:]}")
     try:
-        data = json.loads(r.stdout)
+        data = json.loads(out)
     except json.JSONDecodeError as e:
         raise RuntimeError(f"claude 출력이 JSON이 아니다: {e}") from e
     if not isinstance(data, dict):
@@ -115,6 +123,8 @@ def main(argv=None):
         p.error("--prompt와 --resume 중 하나만 준다")
     if a.resume and not a.message:
         p.error("--resume에는 --message가 필요하다")
+    if a.timeout < 1:
+        p.error("--timeout은 1 이상이다")
 
     tpath = Path(a.transcript)
     # 원문과 옆의 .user/ 폴더가 작업 폴더 안이면 스킬 세션이 고칠 수 있고 대상 저장소를 더럽힌다
