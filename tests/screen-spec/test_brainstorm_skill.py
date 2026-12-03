@@ -172,6 +172,48 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertRegex(install, r"(?m)^## 기획 스킬$")
         self.assertIn("/screen-spec:brainstorm", install)
 
+    def test_input_step_one_question(self):
+        t = text()
+        step2 = t[t.index("2. **입력을 받는다.**"):t.index("3. **등록한다.**")]
+        self.assertIn("메시지 하나에 네 항목 중 하나만 묻는다", step2)
+        self.assertIn("…알려 주세요", step2)
+        self.assertIn("해당하는지와 해당 없는 이유를 한 메시지에서 함께 묻지 않는다", t)
+
+    def test_reason_check_before_save(self):
+        t = text()
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. **승인을 받는다.**")]
+        self.assertIn("`<결정>: 이유 미확정`", step6)
+        self.assertIn("미확정 사항에도", step6)
+        self.assertLess(step6.index("이유"), step6.index("screen-spec draft bump"))
+
+    def test_vocabulary_mapping_rule(self):
+        t = text()
+        self.assertIn("한 종류로만 옮겨지면", t)
+        self.assertIn("둘 이상으로 옮겨질 수 있으면", t)
+
+    def test_developer_memo_not_asked(self):
+        t = text()
+        self.assertIn("개발자 메모는 체크리스트 범주가 아니다", t)
+        self.assertIn("개발자 메모에 `미확정`을 쓰지 않고", t)
+
+    def test_category_status_matches_doc(self):
+        self.assertIn("`undecided`로 닫은 범주는 미확정 사항에 적고", text())
+
+    def test_saved_but_draft_left_skill_removes(self):
+        t = text()
+        i = t.index("raw/에는 저장됐다")
+        branch = t[i:t.index("그 밖의 `오류`", i)]
+        self.assertLess(branch.index("rm -r drafts/<앱>/<화면ID>_<화면이름>"),
+                        branch.index("`rm`이 실패하면"))
+
+    def test_command_fallback_only_when_not_found(self):
+        self.assertIn("`command not found`", text())
+
+    def test_revise_input_in_storage_rules(self):
+        rules = (DOCS / "storage-rules.md").read_text(encoding="utf-8")
+        self.assertIn("개정(`mode: revise`)은 부모 기획의 이름·동작·진입·다음 화면", rules)
+        self.assertNotIn("갈음한다", rules)
+
 
 if __name__ == "__main__":
     unittest.main()
