@@ -52,16 +52,21 @@ def inside(path, folder):
     return False
 
 
-def skill_cmd(claude, checkout, message, session):
-    cmd = [claude, "-p", message, "--output-format", "json",
+def model_args(model):
+    """모델을 주면 --model로 넘긴다. 주지 않으면 claude 기본 모델을 쓴다."""
+    return ["--model", model] if model else []
+
+
+def skill_cmd(claude, checkout, message, session, model=None):
+    cmd = [claude, "-p", message, "--output-format", "json", *model_args(model),
            "--plugin-dir", f"{checkout}/plugins/screen-spec",
            "--permission-mode", "acceptEdits", "--allowedTools", allowed_tools(checkout),
            "--disallowedTools", DISALLOWED_TOOLS]
     return cmd + (["--resume", session] if session else [])
 
 
-def user_cmd(claude, prompt, session):
-    cmd = [claude, "-p", prompt, "--output-format", "json", "--tools", ""]
+def user_cmd(claude, prompt, session, model=None):
+    cmd = [claude, "-p", prompt, "--output-format", "json", *model_args(model), "--tools", ""]
     return cmd + (["--resume", session] if session else [])
 
 
@@ -184,6 +189,8 @@ def main(argv=None):
     p.add_argument("--message")
     p.add_argument("--user-session")
     p.add_argument("--claude", default="claude")
+    p.add_argument("--skill-model", help="스킬 세션의 claude --model 값. 없으면 기본 모델")
+    p.add_argument("--user-model", help="사용자 역할 세션의 claude --model 값. 없으면 기본 모델")
     p.add_argument("--max-turns", type=int, default=80)
     p.add_argument("--timeout", type=int, default=1800, help="claude 호출 하나의 제한(초)")
     a = p.parse_args(argv)
@@ -223,14 +230,14 @@ def main(argv=None):
     code = 2
     try:
         for _ in range(a.max_turns):
-            reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session), a.workdir, a.timeout)
+            reply, skill_session = call(skill_cmd(a.claude, a.checkout, message, skill_session, a.skill_model), a.workdir, a.timeout)
             a_n += 1
             append(tpath, "어시스턴트", a_n, reply)
             if user_session:
                 uprompt = reply
             else:
                 uprompt = f"{USER_RULES}\n\n## 대본\n{script}\n\n## 어시스턴트 메시지\n{reply}"
-            message, user_session = call(user_cmd(a.claude, uprompt, user_session), empty, a.timeout)
+            message, user_session = call(user_cmd(a.claude, uprompt, user_session, a.user_model), empty, a.timeout)
             u_n += 1
             append(tpath, "사용자", u_n, message)
             if marker(message):

@@ -143,6 +143,24 @@ class RelayTest(unittest.TestCase):
         self.assertEqual(user[1][user[1].index("--resume") + 1], "u1")
         self.assertIn("## 대본", user[0][user[0].index("-p") + 1])
 
+    def test_models_passed_per_session(self):
+        # 스킬 세션과 사용자 역할 세션에 각각 모델을 준다(#51)
+        self.run_relay(user_replies=["답 1", "<<END>>"], prompt="p",
+                       extra_args=["--skill-model", "sonnet", "--user-model", "haiku"])
+        calls = self.calls()
+        skill = [c for c in calls if "--tools" not in c]
+        user = [c for c in calls if "--tools" in c]
+        for c in skill:
+            self.assertEqual(c[c.index("--model") + 1], "sonnet")
+        for c in user:
+            self.assertEqual(c[c.index("--model") + 1], "haiku")
+
+    def test_no_model_by_default(self):
+        # 모델을 주지 않으면 지금처럼 claude 기본 모델을 쓴다
+        self.run_relay(user_replies=["<<END>>"], prompt="p")
+        for c in self.calls():
+            self.assertNotIn("--model", c)
+
     def test_marker_inside_text(self):
         self.assertEqual(relay.marker("네. <<PAUSE>> 잠시만요"), "<<PAUSE>>")
         self.assertIsNone(relay.marker("<<끝>>"))

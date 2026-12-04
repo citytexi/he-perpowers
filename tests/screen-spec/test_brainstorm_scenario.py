@@ -77,6 +77,13 @@ class ProcedureTest(unittest.TestCase):
             self.assertIn("선택지가 있는 질문", body, f.name)
             self.assertIn("`미확정` 번호만 답한다", body, f.name)
 
+    def test_model_options_and_partial_rerun(self):
+        # 시나리오 모델 지정과 영향받는 사례부터 다시 돌리는 규칙(#51)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        for needle in ("--skill-model", "--user-model", "SKILL_MODEL=", "USER_MODEL=",
+                       "- 모델: 스킬 세션", "가장 앞에서 영향받는 사례부터"):
+            self.assertIn(needle, readme)
+
     def test_unknown_sentence_case_kept(self):
         # "모르겠어요"를 문장으로 답하는 경로를 대본 하나에 남긴다(#51 리뷰)
         body = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8")
