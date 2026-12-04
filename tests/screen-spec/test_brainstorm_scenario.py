@@ -139,6 +139,8 @@ class ResultTest(unittest.TestCase):
         for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8"):
             self.assertRegex(rec, rf"(?m)^- \[x\] 통과: {re.escape(case)} ")
         self.assertRegex(rec, r"체크아웃 커밋: [0-9a-f]{40}")
+        self.assertRegex(rec, r"(?m)^- \[x\] 확인: 선택지 ")
+        self.assertRegex(rec, r"(?m)^- 회차: 8$")
         for name in ("1-splash-new", "5-splash-patch", "6-splash-minor", "7-login-next-splash", "8a-login-abandon"):
             self.assertTrue((SCN / "transcripts" / f"{name}.md").is_file(), name)
 
