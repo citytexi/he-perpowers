@@ -25,7 +25,56 @@ def missing(titles: list[str], doc_text: str) -> list[str]:
             if not re.search(r"^#{2,4} " + re.escape(t) + r"$", doc_text, re.M)]
 
 
+def examples(t: str) -> list[str]:
+    m = re.search(r"<examples>(.*?)</examples>", t, re.S)
+    return re.findall(r"<example>(.*?)</example>", m.group(1), re.S) if m else []
+
+
 class BrainstormSkillTest(unittest.TestCase):
+    def test_purpose_first(self):
+        t = text()
+        self.assertEqual(re.findall(r"(?m)^## .+$", t)[0], "## 목적")
+        purpose = t[t.index("## 목적"):t.index("\n## ", t.index("## 목적") + 1)]
+        self.assertIn("정본", purpose)
+        self.assertIn("사용자가 정한", purpose)
+
+    def test_examples(self):
+        ex = examples(text())
+        self.assertEqual(text().count("<examples>"), 1)
+        self.assertGreaterEqual(len(ex), 5)
+        for e in ex:
+            self.assertNotRegex(e, "스플래시|로그인|A-001")
+
+    def test_example_options_format(self):
+        for e in examples(text()):
+            nums = re.findall(r"(?m)^(\d+)\. (.+)$", e)
+            if not nums:
+                continue
+            self.assertEqual([int(n) for n, _ in nums], list(range(1, len(nums) + 1)))
+            self.assertEqual([s for _, s in nums[-2:]], ["미확정", "직접 입력"])
+            self.assertGreaterEqual(len(nums), 4)
+
+    def test_example_one_question(self):
+        # 예시의 어시스턴트 메시지는 `어시스턴트:`로 시작하는 블록이고 물음표가 하나다
+        for e in examples(text()):
+            for msg in re.findall(r"어시스턴트:(.*?)(?=\n사용자:|\n처리:|\Z)", e, re.S):
+                self.assertEqual(msg.count("?"), 1, msg)
+
+    def test_new_meanings(self):
+        t = text()
+        for needle in ("`hints` 항목마다 답이 있어야",            # 바뀌는 뜻 1
+                       "앞 답에 이미 들어 있으면 다시 묻지 않는다",
+                       "부모 문서에 적힌 결정도 답으로 친다",
+                       "결정이 둘 이상이면 결정마다 따로 적",        # 2
+                       "개정 이력 `내용` 칸에 `이유 미확정`",         # 3
+                       "`data-loading`, `error-offline`, `empty`, `permission`",  # 4
+                       "글자 그대로",                              # 6
+                       "결정 하나에 선택지 하나",                    # 7
+                       "표기법은 묻지 않는다"):                      # 8
+            with self.subTest(needle=needle):
+                self.assertIn(needle, t)
+        self.assertNotIn("답이 대충이면 그 범주를 파고든다", t)        # 5
+
     def test_frontmatter(self):
         m = re.match(r"---\n(.*?)\n---\n", text(), re.S)
         self.assertIsNotNone(m)
@@ -102,7 +151,7 @@ class BrainstormSkillTest(unittest.TestCase):
                        "없는 번호",
                        "예·아니오 확인 질문에는 선택지를 붙이지 않는다"):
             self.assertIn(needle, t)
-        self.assertGreaterEqual(t.count("\"질문하는 법\"의 선택지"), 4)  # 새 기획 2·5, 개정 2·5
+        self.assertGreaterEqual(t.count("\"질문하는 법\"의 \"선택지\""), 4)  # 새 기획 2·5, 개정 2·5
 
     def test_choice_options_round7_fixes(self):
         # 7회차에서 드러난 선택지 규칙 해석 문제(#51)
@@ -213,7 +262,10 @@ class BrainstormSkillTest(unittest.TestCase):
         t = text()
         step2 = t[t.index("2. **입력을 받는다.**"):t.index("3. **등록한다.**")]
         self.assertIn("메시지 하나에 네 항목 중 하나만 묻는다", step2)
-        self.assertIn("…알려 주세요", step2)
+        self.assertIn("\"질문하는 법\"의 \"한 메시지에 물음 하나\"", step2)
+        one = t[t.index("### 한 메시지에 물음 하나"):t.index("### 선택지")]
+        self.assertIn("…알려 주세요", one)
+        self.assertIn("\"다른 경로도 있는지\"를 함께 묻지 않는다", one)
         self.assertIn("해당하는지와 해당 없는 이유를 한 메시지에서 함께 묻지 않는다", t)
 
     def test_reason_check_before_save(self):
