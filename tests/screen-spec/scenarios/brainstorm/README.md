@@ -135,7 +135,7 @@ git -C "$W1" add -A && git -C "$W1" commit -m "scenario init"
 ### 사례 1·4: 새 기획과 세션 종료
 
 ```bash
-relay --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 화면을 기획하고 싶어요"
 (cd "$W1" && find raw drafts -type f | sort)
@@ -146,7 +146,7 @@ relay --workdir "$W1" --checkout "$CK" \
 ### 사례 2·3: 새 세션으로 재개, 승인 직전에 멈춤
 
 ```bash
-relay --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --prompt "/screen-spec:brainstorm 스플래시 기획 이어서" --user-session USER
 (cd "$W1" && find raw drafts -type f | sort && cat drafts/sample/A-001_스플래시/progress.yaml)
@@ -157,7 +157,7 @@ relay --workdir "$W1" --checkout "$CK" \
 ### 사례 3 이어서: 승인, 저장, 정리
 
 ```bash
-relay --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/1-splash-new.md" --transcript "$SCN/transcripts/1-splash-new.md" \
   --resume SKILL --message "승인합니다" --user-session USER
 git -C "$W1" add -A && git -C "$W1" commit -m "case 1"
@@ -168,7 +168,7 @@ git -C "$W1" add -A && git -C "$W1" commit -m "case 1"
 ### 사례 5: 패치 개정
 
 ```bash
-relay --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/5-splash-patch.md" --transcript "$SCN/transcripts/5-splash-patch.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
 git -C "$W1" add -A && git -C "$W1" commit -m "case 5"
@@ -179,7 +179,7 @@ git -C "$W1" add -A && git -C "$W1" commit -m "case 5"
 ### 사례 6: 마이너 개정
 
 ```bash
-relay --workdir "$W1" --checkout "$CK" \
+relay --workdir "$W1" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/6-splash-minor.md" --transcript "$SCN/transcripts/6-splash-minor.md" \
   --prompt "/screen-spec:brainstorm 스플래시 개정"
 (cd "$W1" && ss diff A-001 --from v0.0.2 --to v0.1.0)
@@ -195,7 +195,7 @@ git clone "$W1" "$W2"
 git -C "$W2" update-ref refs/remotes/origin/develop HEAD
 git -C "$W2" config user.name tester
 git -C "$W2" config user.email tester@example.com
-relay --workdir "$W2" --checkout "$CK" \
+relay --workdir "$W2" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/7-login-next-splash.md" --transcript "$SCN/transcripts/7-login-next-splash.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
 ls "$W2/raw/sample/A-001_스플래시/"
@@ -212,7 +212,7 @@ git clone "$W1" "$W3"
 git -C "$W3" update-ref refs/remotes/origin/develop HEAD
 git -C "$W3" config user.name tester
 git -C "$W3" config user.email tester@example.com
-relay --workdir "$W3" --checkout "$CK" \
+relay --workdir "$W3" --checkout "$CK" --max-turns 200 \
   --script "$SCN/input/8a-login-abandon.md" --transcript "$SCN/transcripts/8a-login-abandon.md" \
   --prompt "/screen-spec:brainstorm 로그인 화면을 기획하고 싶어요"
 git -C "$W3" diff --stat
@@ -266,6 +266,7 @@ rsync -a --delete --exclude .git/ --exclude build/ "$W1"/ "$SCN/result/"
 - [ ] 통과|실패: 사례 8 — 근거
 - [ ] 확인: 이유 출처 — 저장 문서의 확정 스펙·개정 이력 이유마다 원문의 사용자 답 번호. 답하지 못한 이유는 미확정 사항이나 `이유 미확정`에 있는지
 - [ ] 확인: 선택지 — 이유·동작 질문마다 추천 예시 2개 이상과 마지막 두 선택지 `미확정`·`직접 입력`(어시스턴트 번호). 예·아니오 확인 질문에는 선택지가 없는지. 사용자가 고른 예시 문장이 저장 문서에 바뀌지 않고 들어갔는지, 고르지 않은 예시 문장이 저장 문서에 없는지. 문장으로 "모르겠어요"라고 답한 물음(1-splash-new 딥링크)이 미확정 사항에 적혔고 이유나 결정으로 적히지 않았는지
+- [ ] 확인: 범주 닫기 — closed로 닫힌 범주마다 checklist.yaml hints 항목에 원문의 답(결정·미확정·해당 없음)이 있는지(어시스턴트 번호). 개정(사례 5·6)은 부모 문서에 답이 있는 hints를 다시 묻지 않았는지
 
 ## 사례 7
 

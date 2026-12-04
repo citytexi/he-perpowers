@@ -76,6 +76,16 @@ class ProcedureTest(unittest.TestCase):
             body = f.read_text(encoding="utf-8")
             self.assertIn("선택지가 있는 질문", body, f.name)
             self.assertIn("`미확정` 번호만 답한다", body, f.name)
+            self.assertIn("같은 결정(같은 값·같은 대상)을 말하는", body, f.name)
+            self.assertNotIn("뜻이 같은 추천 예시", body, f.name)
+
+    def test_category_close_check_item(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] 확인: 범주 닫기", readme)
+
+    def test_relay_max_turns_raised(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("--max-turns 200", readme)
 
     def test_model_options_and_partial_rerun(self):
         # 시나리오 모델 지정과 영향받는 사례부터 다시 돌리는 규칙(#51)

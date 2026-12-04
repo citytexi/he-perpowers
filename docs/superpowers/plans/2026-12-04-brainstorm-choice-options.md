@@ -1,5 +1,7 @@
 # brainstorm 질문 선택지 구현 계획 (#51)
 
+> 마지막 회차는 9회차(#53 머지). 본문의 7회차 표기는 처음 계획 값이다.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** brainstorm 스킬이 이유·동작을 묻는 질문에 추천 예시 2개 이상 + `미확정` + `직접 입력` 번호 선택지를 붙이고, 시나리오를 7회차로 다시 돌려 확인한다.
