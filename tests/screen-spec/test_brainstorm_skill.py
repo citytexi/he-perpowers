@@ -113,6 +113,12 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("결정을 묻는 선택지에는 이유를 섞지 않는다", t)
         self.assertNotIn("결정이면 미확정 사항에 적고, 범주는 `undecided`로 닫는다", t)
 
+    def test_choice_options_review_fixes(self):
+        # 최종 리뷰 Important 1·2(#51)
+        t = text()
+        self.assertIn("범주가 해당하는지 묻는 질문도 범주의 결정이라 선택지를 붙인다", t)
+        self.assertIn("모른다·정하지 못했다는 뜻의 문장은 `미확정`을 고른 것으로 본다", t)
+
     def test_prefix_comes_from_user(self):
         t = text()
         self.assertIn("접두사가 둘 이상이면", t)

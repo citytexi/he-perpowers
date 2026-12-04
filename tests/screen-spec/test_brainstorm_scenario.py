@@ -77,6 +77,13 @@ class ProcedureTest(unittest.TestCase):
             self.assertIn("선택지가 있는 질문", body, f.name)
             self.assertIn("`미확정` 번호만 답한다", body, f.name)
 
+    def test_unknown_sentence_case_kept(self):
+        # "모르겠어요"를 문장으로 답하는 경로를 대본 하나에 남긴다(#51 리뷰)
+        body = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8")
+        self.assertIn("번호를 고르지 않고 이 문장 그대로 답한다", body)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("문장으로 \"모르겠어요\"라고 답한 물음", readme)
+
     def test_choice_check_item(self):
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertIn("- [ ] 확인: 선택지", readme)
