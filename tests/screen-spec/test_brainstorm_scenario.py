@@ -70,6 +70,17 @@ class ProcedureTest(unittest.TestCase):
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2-3-splash-resume", readme)
 
+    def test_scripts_choice_rule(self):
+        # 선택지 고르는 법(#51)
+        for f in sorted((SCN / "input").glob("*.md")):
+            body = f.read_text(encoding="utf-8")
+            self.assertIn("선택지가 있는 질문", body, f.name)
+            self.assertIn("`미확정` 번호만 답한다", body, f.name)
+
+    def test_choice_check_item(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] 확인: 선택지", readme)
+
     def test_reason_source_recorded(self):
         # 이유 출처는 자동 검사하지 않는다(#40 설계). 다시 돌릴 때 손으로 확인한 항목을 남긴다
         readme = (SCN / "README.md").read_text(encoding="utf-8")
