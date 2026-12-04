@@ -104,6 +104,15 @@ class BrainstormSkillTest(unittest.TestCase):
             self.assertIn(needle, t)
         self.assertGreaterEqual(t.count("\"질문하는 법\"의 선택지"), 4)  # 새 기획 2·5, 개정 2·5
 
+    def test_choice_options_round7_fixes(self):
+        # 7회차에서 드러난 선택지 규칙 해석 문제(#51)
+        t = text()
+        self.assertIn("그 결정만 미확정 사항에 적고 범주의 나머지는 계속 묻는다", t)
+        self.assertIn("범주를 통째로 정하지 못했을 때만", t)
+        self.assertIn("이유를 묻는 질문에 문장으로 답하면 그 문장을 이유로 받는다", t)
+        self.assertIn("결정을 묻는 선택지에는 이유를 섞지 않는다", t)
+        self.assertNotIn("결정이면 미확정 사항에 적고, 범주는 `undecided`로 닫는다", t)
+
     def test_prefix_comes_from_user(self):
         t = text()
         self.assertIn("접두사가 둘 이상이면", t)
