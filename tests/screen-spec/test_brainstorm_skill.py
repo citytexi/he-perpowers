@@ -90,6 +90,20 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("물음 하나로 끝난다", t)
         self.assertIn("승인 요청에 확인받지 않은 결정을 끼워 넣지 않는다", t)
 
+    def test_choice_options(self):
+        # 이유·동작 질문의 번호 선택지(#51)
+        t = text()
+        for needle in ("추천 예시를 2개 이상",
+                       "`미확정`과 `직접 입력`은 늘 마지막 두 번호다",
+                       "사용자가 고르기 전에는 초안·모델·`progress.yaml`에 적지 않는다",
+                       "그 예시 문장을 사용자의 답으로 보고 바꾸지 않고 적는다",
+                       "번호 없이 문장으로 답하면 직접 입력으로 받는다",
+                       "`직접 입력` 번호만 고르면 다음 메시지에서",
+                       "없는 번호",
+                       "예·아니오 확인 질문에는 선택지를 붙이지 않는다"):
+            self.assertIn(needle, t)
+        self.assertGreaterEqual(t.count("\"질문하는 법\"의 선택지"), 4)  # 새 기획 2·5, 개정 2·5
+
     def test_prefix_comes_from_user(self):
         t = text()
         self.assertIn("접두사가 둘 이상이면", t)
