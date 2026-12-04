@@ -46,11 +46,13 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
   --workdir <작업 폴더> --checkout <체크아웃> \
   --script <대본.md> --transcript <원문.md> \
   (--prompt <첫 메시지> | --resume <스킬 세션 ID> --message <메시지>) \
-  [--user-session <사용자 세션 ID>] [--claude claude] [--max-turns 80] [--timeout 1800]
+  [--user-session <사용자 세션 ID>] [--claude claude] [--max-turns 80] [--timeout 1800] \
+  [--skill-model <모델>] [--user-model <모델>]
 ```
 
 - `--prompt`는 새 스킬 세션을 연다. `--resume`은 그 세션을 이어 가며 `--message`를 운영자 말로 먼저 보낸다. 둘 중 하나만 준다.
 - 마지막 두 줄이 `스킬 세션<탭><ID>`, `사용자 세션<탭><ID>`다. 다음 실행에 쓰려고 적어 둔다.
+- `--skill-model`, `--user-model`: 스킬 세션과 사용자 역할 세션에 각각 `claude --model` 값을 넘긴다(예: `sonnet`). 주지 않거나 빈 값이면 `--model`을 넘기지 않아 claude 기본 모델을 쓴다. 사용자 역할은 대본대로 답하기만 하므로 싼 모델이어도 판정에 닿지 않는다. 스킬 세션 모델은 판정 결과에 닿으므로 `record.md`에 적는다.
 - `--timeout`: `claude` 호출 하나의 제한(초, 기본 1800). 1 이상이어야 하고, 1보다 작으면 `claude`를 부르기 전에 종료 2로 멈춘다. 넘기면 그 `claude` 호출의 프로세스 그룹과, 그 자손이 따로 만든 프로세스 그룹을 모두 죽이고 종료 1이다. 실제 `claude`는 Bash 도구를 자기 그룹 밖(별도 세션)으로 띄우므로 `claude` 그룹만 죽이면 스킬 세션의 Bash가 살아남는다. relay는 `claude`를 새 세션으로 띄우고 자기 그룹은 죽이지 않는다. 부모가 먼저 끝나 relay가 찾을 수 없게 된 프로세스는 죽이지 못한다. 자손을 찾는 짧은 사이에 자손이 끝나고 그 pid가 무관한 프로세스에 다시 쓰이면 그 프로세스의 그룹을 죽일 수 있다. `ps`를 쓸 수 없으면 `claude` 그룹만 죽이고 stderr에 `경고:` 한 줄을 낸다.
 - `--transcript`는 작업 폴더 밖에 둔다. 작업 폴더 안이면 relay가 `claude`를 부르기 전에 종료 1로 멈춘다. 스킬 세션이 원문을 고칠 수 있고 원문 옆 `.user/` 폴더가 대상 저장소를 더럽히기 때문이다.
 - 종료 코드: 표식으로 멈추면 0, `--max-turns`를 넘기거나 인자가 잘못되면 2, `claude` 실패나 오류 결과, 타임아웃, 준비 실패(원문이 작업 폴더 안, 대본을 읽을 수 없음 등)면 1. 준비 단계의 파일 오류(UTF-8이 아닌 대본·원문 포함)도 트레이스백 없이 `오류:` 한 줄로 낸다. 0이 아니면 그 사례는 판정하지 않고 원문과 출력을 기록한 뒤 원인을 본다.
@@ -102,7 +104,9 @@ SCN=$CK/tests/screen-spec/scenarios/brainstorm
 W1=<W1 절대 경로>
 W2=<W2 절대 경로>
 W3=<W3 절대 경로>
-relay() { python3 "$SCN/relay.py" "$@"; }
+SKILL_MODEL=sonnet   # 스킬 세션 모델. 비우면 claude 기본 모델
+USER_MODEL=sonnet    # 사용자 역할 세션 모델. 비우면 claude 기본 모델
+relay() { python3 "$SCN/relay.py" --skill-model "$SKILL_MODEL" --user-model "$USER_MODEL" "$@"; }
 ss() { python3 "$CK/plugins/screen-spec/bin/screen-spec" "$@"; }
 mkdir -p "$SCN/transcripts"
 ```
@@ -247,6 +251,7 @@ rsync -a --delete --exclude .git/ --exclude build/ "$W1"/ "$SCN/result/"
 - 체크아웃 커밋: 40자리 sha (`git -C <체크아웃> rev-parse HEAD`)
 - 실행일: YYYY-MM-DD
 - 회차: 몇 번째 실행인가(스킬을 고쳐 다시 돌렸으면 1, 2, ...)
+- 모델: 스킬 세션 <SKILL_MODEL 값 또는 기본>, 사용자 역할 <USER_MODEL 값 또는 기본>
 
 ## 사례
 
@@ -260,6 +265,7 @@ rsync -a --delete --exclude .git/ --exclude build/ "$W1"/ "$SCN/result/"
 - [ ] 통과|실패: 사례 8a — 근거
 - [ ] 통과|실패: 사례 8 — 근거
 - [ ] 확인: 이유 출처 — 저장 문서의 확정 스펙·개정 이력 이유마다 원문의 사용자 답 번호. 답하지 못한 이유는 미확정 사항이나 `이유 미확정`에 있는지
+- [ ] 확인: 선택지 — 이유·동작 질문마다 추천 예시 2개 이상과 마지막 두 선택지 `미확정`·`직접 입력`(어시스턴트 번호). 예·아니오 확인 질문에는 선택지가 없는지. 사용자가 고른 예시 문장이 저장 문서에 바뀌지 않고 들어갔는지, 고르지 않은 예시 문장이 저장 문서에 없는지. 문장으로 "모르겠어요"라고 답한 물음(1-splash-new 딥링크)이 미확정 사항에 적혔고 이유나 결정으로 적히지 않았는지
 
 ## 사례 7
 
@@ -284,4 +290,20 @@ W1·W2·W3의 `screen-spec lint` 출력
 
 ## 결과 갱신
 
-스킬(`brainstorm`)이나 그것이 따르는 문서(`storage-rules.md`, `screen-model.md`, `checklist.yaml`, `install.md`)가 바뀌었으면 `RES`와 `SCN/transcripts/`를 지우고 이 문서의 처음부터 다시 한다. 작업 폴더도 새로 만든다. 다시 도는 사례는 회차를 올려 `record.md`를 새로 쓴다.
+스킬(`brainstorm`)이나 그것이 따르는 문서(`storage-rules.md`, `screen-model.md`, `checklist.yaml`, `install.md`)가 바뀌었으면 가장 앞에서 영향받는 사례부터 그 뒤 사례를 모두 다시 돌린다. 사례는 앞 결과에 이어져 있다. W1에서 사례 1·4 → 2·3 → 3 승인 → 5 → 6 순으로 이어지고, 사례 7(W2)과 8a(W3)는 사례 6 뒤의 W1을 복제해 시작한다. 결과 트리(`RES`)는 사례 6 뒤의 W1이다.
+
+- 사례 1~6 중 하나라도 영향받으면 `RES`와 `SCN/transcripts/`를 지우고 이 문서의 처음부터 다시 한다. 작업 폴더도 새로 만든다. W1 결과가 바뀌면 사례 7·8a의 입력도 바뀌기 때문이다.
+- 사례 7이나 8a만 영향받으면 그 사례만 다시 돌린다. 그 사례의 원문과 `.user/` 폴더만 지운다. W1은 `RES`로 다시 만든다(아래). 그다음 그 사례의 "실행" 명령(복제부터)과 사례 8을 돌린다.
+- 어느 사례가 영향받는지 판단이 서지 않으면 처음부터 다시 한다.
+- 사례 8(lint)은 언제나 다시 돌린다.
+
+```bash
+mkdir "$W1" && rsync -a "$SCN/result/" "$W1/"
+git -C "$W1" init -q
+git -C "$W1" config user.name tester
+git -C "$W1" config user.email tester@example.com
+git -C "$W1" add -A && git -C "$W1" commit -q -m "case 6 (RES)"
+git -C "$W1" update-ref refs/remotes/origin/develop HEAD
+```
+
+다시 도는 사례는 회차를 올려 `record.md`를 새로 쓴다. 일부 사례만 다시 돌렸으면 `## 실행`에 다시 돌린 사례와, 나머지 사례의 판정을 어느 회차에서 가져왔는지 적는다.

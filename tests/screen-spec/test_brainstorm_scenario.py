@@ -70,6 +70,31 @@ class ProcedureTest(unittest.TestCase):
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2-3-splash-resume", readme)
 
+    def test_scripts_choice_rule(self):
+        # 선택지 고르는 법(#51)
+        for f in sorted((SCN / "input").glob("*.md")):
+            body = f.read_text(encoding="utf-8")
+            self.assertIn("선택지가 있는 질문", body, f.name)
+            self.assertIn("`미확정` 번호만 답한다", body, f.name)
+
+    def test_model_options_and_partial_rerun(self):
+        # 시나리오 모델 지정과 영향받는 사례부터 다시 돌리는 규칙(#51)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        for needle in ("--skill-model", "--user-model", "SKILL_MODEL=", "USER_MODEL=",
+                       "- 모델: 스킬 세션", "가장 앞에서 영향받는 사례부터"):
+            self.assertIn(needle, readme)
+
+    def test_unknown_sentence_case_kept(self):
+        # "모르겠어요"를 문장으로 답하는 경로를 대본 하나에 남긴다(#51 리뷰)
+        body = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8")
+        self.assertIn("번호를 고르지 않고 이 문장 그대로 답한다", body)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("문장으로 \"모르겠어요\"라고 답한 물음", readme)
+
+    def test_choice_check_item(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] 확인: 선택지", readme)
+
     def test_reason_source_recorded(self):
         # 이유 출처는 자동 검사하지 않는다(#40 설계). 다시 돌릴 때 손으로 확인한 항목을 남긴다
         readme = (SCN / "README.md").read_text(encoding="utf-8")
@@ -128,6 +153,9 @@ class ResultTest(unittest.TestCase):
         for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8"):
             self.assertRegex(rec, rf"(?m)^- \[x\] 통과: {re.escape(case)} ")
         self.assertRegex(rec, r"체크아웃 커밋: [0-9a-f]{40}")
+        self.assertRegex(rec, r"(?m)^- \[x\] 확인: 선택지 ")
+        self.assertRegex(rec, r"(?m)^- 회차: 9$")
+        self.assertRegex(rec, r"(?m)^- 모델: 스킬 세션 \S+, 사용자 역할 \S+")
         for name in ("1-splash-new", "5-splash-patch", "6-splash-minor", "7-login-next-splash", "8a-login-abandon"):
             self.assertTrue((SCN / "transcripts" / f"{name}.md").is_file(), name)
 
