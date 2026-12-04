@@ -41,7 +41,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 ## 순서
 
 1. **모드를 정한다.** 대상이 하나면 단일 모드, 여럿이거나 사용자가 "배치로", "한꺼번에"라고 하면 배치 모드다. 배치 모드의 규칙은 `wiki-rules.md` "배치"다. 분석은 모든 원본에 한다. 분석을 건너뛰면 상충과 미결이 위키에 남지 않기 때문이다. 배치에서 줄이는 것은 사용자와의 논의뿐이다.
-2. **이미 정리된 원본인지 본다.** 같은 stem의 `wiki/sources/<stem>.md`가 있으면 이미 정리된 원본이다. 같은 원본의 페이지가 둘이 되지 않도록 기존 sources 페이지, 개념 페이지, `open-questions.md` 항목을 갱신한다. 원본이 그대로면 바꿀 것이 없다고 보고한다.
+2. **이미 정리된 원본인지 본다.** 같은 stem의 `wiki/sources/<stem>.md`가 있으면 이미 정리된 원본이다. 새 페이지와 새 미결 항목을 만들지 않고 기존 sources 페이지, 개념 페이지, `open-questions.md` 항목을 갱신한다. 같은 원본의 내용이 위키에 둘로 갈라지지 않게 하기 위해서다. 원본이 그대로면 바꿀 것이 없다고 보고한다.
 3. **분석한다.** 파일을 쓰기 전에 `wiki-rules.md` "ingest"의 2단계 항목을 글로 정리한다. 엔티티와 개념 후보는 `wiki-rules.md` "페이지 생성 기준"으로 거르고, 페이지 이름은 `wiki-rules.md` "파일명"으로 정한다. 단일 모드면 정리한 것을 사용자와 논의한 뒤 생성한다.
 4. **생성한다.** `wiki-rules.md` "ingest"의 3~8단계를 따른다. 판본 상태는 `wiki-rules.md` "판본 상태 작업"을 따른다. 이미지가 있으면 `wiki-rules.md` "이미지"를 따른다.
 5. **끝낸다.** 화면 기획 문서를 처리했으면 `screen-spec map`을 실행한다. 지도 페이지 `wiki/화면-지도.md`는 손으로 고치지 않는다. 그다음 `screen-spec lint`를 실행해 오류가 0이 될 때까지 고친다. WK-01은 예외다(아래 "지키는 것"). 이번 대상이 아닌 원본의 WK-06은 `wiki-rules.md` "ingest" 10단계를 따른다. `wiki/index.md`와 `wiki/log.md`가 갱신됐는지 확인한다.
@@ -73,5 +73,5 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 
 - `raw/`는 읽기만 한다. 원본은 고칠 수 없는 기록이므로 이름 정리, 프론트매터 추가, 줄 끝 변환도 하지 않는다. 고치면 그 기록을 근거로 한 위키가 어긋난다.
 - 위키 링크는 `[[파일명]]`만 쓴다. 경로나 폴더 접두사를 붙이면 파일을 옮길 때 링크가 깨진다(`wiki-rules.md` "공통 규칙" 2).
-- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/`)은 고치지 않는다. `screen-spec sync`가 다시 쓰면 고친 내용이 사라진다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
-- WK-01(민감 패턴)은 스킬이 임의로 고치지 않는다. 무엇을 지우고 가릴지는 사용자만 정할 수 있고, 커밋하면 되돌리기 어렵기 때문이다. 파일과 줄을 사용자에게 보고하고 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.
+- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/`)은 고치지 않는다. `screen-spec sync`가 만들고 갱신하는 파일이라 손으로 고치면 sync가 거부하고 WK-09가 남는다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
+- WK-01(민감 패턴)은 고치지 않는다. 무엇을 지우고 가릴지는 사용자만 정할 수 있고, 커밋하면 되돌리기 어렵기 때문이다. 파일과 줄을 사용자에게 보고하고 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.

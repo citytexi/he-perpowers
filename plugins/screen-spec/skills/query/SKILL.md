@@ -40,7 +40,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 
 ## 순서
 
-1. `wiki-rules.md` "query"의 1~4단계를 따른다. 근거는 `wiki-rules.md` "근거 우선순위" 순서로 읽는다. `wiki/index.md`로 관련 페이지를 찾고, 개념과 엔티티를 읽은 뒤 필요할 때만 sources를 본다. `wiki/synthesis/open-questions.md`도 반드시 읽는다. 답이 기대는 사실에 미결이 걸렸는지 여기서만 알 수 있다.
+1. `wiki-rules.md` "query"의 1~4단계를 따른다. 근거는 `wiki-rules.md` "근거 우선순위" 순서로 읽는다. `wiki/index.md`로 관련 페이지를 찾고, 개념과 엔티티를 읽은 뒤 필요할 때만 sources를 본다. `wiki/synthesis/open-questions.md`도 읽는다. 답이 기대는 사실에 걸린 미결이 여기에 모여 있다.
 2. **미결을 판정한다.** 부정 매칭으로 판정한다. 상태 값이 다양해도 닫힌 것만 가려내면 열린 것을 빠뜨리지 않기 때문이다. `[[open-questions]]` 항목의 `- **상태**:` 값이 `해소됨`으로 시작하지 않는 항목은 모두 미결이다. `미해결`이라는 문자열로만 찾으면 다른 표기의 미결을 놓친다. 상태 칸에 괄호로 남은 내용이 있어도 `해소됨`으로 시작하지 않으면 미결이다. 현행 판본과 미결 판정의 정의는 `wiki/conventions.md`를 따른다.
 3. **조건부로 답한다.** 답이 기대는 사실에 미결이 걸려 있으면 결론을 조건부라고 밝히고, 어느 미결 항목이 걸렸는지 적는다. 그 미결이 상충 항목이면 표기는 `wiki-rules.md` "query" 4단계를 따른다. 대체된 판본(`🔁`)과 ⚠️가 붙은 조항은 이미 바뀌었거나 상충하므로 현행 근거가 아니다.
 4. **근거를 단다.** 답에 근거 페이지를 `[[파일명]]` 링크로 단다. 위키에 없는 내용은 없다고 말한다. 추측으로 채우면 사용자가 그것을 위키의 근거로 믿는다.
@@ -52,5 +52,5 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 
 - `raw/`는 읽기만 한다. 원본은 고칠 수 없는 기록이기 때문이다.
 - 위키 링크는 `[[파일명]]`만 쓴다. 경로나 폴더 접두사를 붙이면 파일을 옮길 때 링크가 깨진다(`wiki-rules.md` "공통 규칙" 2).
-- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/`)은 고치지 않는다. `screen-spec sync`가 다시 쓰면 고친 내용이 사라진다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
-- WK-01(민감 패턴)은 스킬이 임의로 고치지 않는다. 무엇을 지우고 가릴지는 사용자만 정할 수 있고, 커밋하면 되돌리기 어렵기 때문이다. 파일과 줄을 사용자에게 보고하고 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.
+- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/`)은 고치지 않는다. `screen-spec sync`가 만들고 갱신하는 파일이라 손으로 고치면 sync가 거부하고 WK-09가 남는다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
+- WK-01(민감 패턴)은 고치지 않는다. 무엇을 지우고 가릴지는 사용자만 정할 수 있고, 커밋하면 되돌리기 어렵기 때문이다. 파일과 줄을 사용자에게 보고하고 처리 방법(삭제, 마스킹, `personal-private` 이동)을 확인받는다. 처리 전에는 커밋하지 않는다.

@@ -32,7 +32,7 @@ class SkillStructureTest(unittest.TestCase):
     def test_no_shouting(self):
         for name in SKILLS:
             with self.subTest(skill=name):
-                self.assertNotRegex(skill_text(name), r"\b(MUST|CRITICAL|IMPORTANT)\b")
+                self.assertNotRegex(skill_text(name), r"\b(MUST|CRITICAL|IMPORTANT)\b|반드시")
 
     def test_frontmatter_unchanged(self):
         for name in SKILLS:
