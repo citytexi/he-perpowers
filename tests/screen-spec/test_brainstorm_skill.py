@@ -275,6 +275,16 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("미확정 사항에도", step6)
         self.assertLess(step6.index("이유"), step6.index("screen-spec draft bump"))
 
+    def test_revision_items_name_ids(self):
+        # `<br>`로 나눈 개정 이력 `내용` 항목은 백틱 안 부호 붙은 ID만 가리킨다(#52 11회차 사례 6)
+        t = text()
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        step5 = next(s for s in re.split(r"(?m)^(?=\d+\. )", rev) if s.startswith("5. "))
+        self.assertIn('`storage-rules.md` "개정 이력"', step5)
+        self.assertIn("항목마다 그 항목이 가리키는 부호 붙은 ID를 백틱으로 감싸 적는다", step5)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. **승인을 받는다.**")]
+        self.assertIn("항목마다 백틱으로 적은 ID도 bump 값의 `바뀐 ID`와 맞춘다", step6)
+
     def test_vocabulary_mapping_rule(self):
         t = text()
         self.assertIn("한 종류로만 옮겨지면", t)
