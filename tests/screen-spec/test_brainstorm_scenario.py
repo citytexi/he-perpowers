@@ -65,8 +65,12 @@ class ProcedureTest(unittest.TestCase):
     def test_scripts_rules(self):
         for f in sorted((SCN / "input").glob("*.md")):
             self.assertIn("이어 가기·등록·대상 화면 확인 질문", f.read_text(encoding="utf-8"), f.name)
-        for n in ("1-splash-new.md", "8a-login-abandon.md"):
-            self.assertIn("체크리스트 범주 질문만 센다", (SCN / "input" / n).read_text(encoding="utf-8"), n)
+        self.assertIn("체크리스트 범주 질문만 센다", (SCN / "input" / "8a-login-abandon.md").read_text(encoding="utf-8"))
+        # 사례 4는 답 개수가 아니라 범주로 끊는다(#52 13·14회차: 사용자 역할이 개수를 잘못 셌다)
+        splash = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8")
+        self.assertIn("에셋(로고·이미지·애니메이션) 범주의 첫 질문에는 위 사실로 답한다", splash)
+        self.assertIn("이 구간에서는 `<<END>>`를 내지 않는다", splash)
+        self.assertNotIn("다섯 번 답한다", splash)
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2-3-splash-resume", readme)
 
