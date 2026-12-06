@@ -211,6 +211,28 @@ class BrainstormSkillTest(unittest.TestCase):
         step4 = next(s for s in steps if s.startswith("4. "))
         self.assertIn("`progress.yaml`을 새로 만들지 않는다", step4)
 
+    def test_write_each_answer_before_next_question(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        heads = re.findall(r"(?m)^### .+$", q)
+        self.assertIn("### 답을 적는 때", heads)
+        self.assertEqual(heads[heads.index("### 답을 받는 법") + 1], "### 답을 적는 때")
+        sec = q[q.index("### 답을 적는 때"):q.index("\n### ", q.index("### 답을 적는 때") + 1)]
+        order = [sec.index(s) for s in ("할 일:", "적용 범위:", "이유:")]
+        self.assertEqual(order, sorted(order))
+        for needle in ("다음 물음을 보내기 전에", "`note`", "`asked`", "범주를 닫을 때까지",
+                       "첫 범주를 묻기 전에", "`미확정`", "해당 없음",
+                       "새 기획 3~7", "개정 2~6", "끊길 수 있다", "같은 물음을 다시", "건너뛴다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, sec)
+        new5 = t[t.index("5. **초안을 쓴다.**"):t.index("\n6. ", t.index("5. **초안을 쓴다.**"))]
+        self.assertIn('"답을 적는 때"', new5)
+        self.assertNotIn("그래야 중간에 끊겨도 1의 재개로 잇는다", new5)
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        rev6 = next(s for s in re.split(r"(?m)^(?=\d+\. )", rev) if s.startswith("6. "))
+        self.assertIn('"답을 적는 때"', rev6)
+        self.assertIn("`mode: revise`와 `parent`는 바꾸지 않는다", rev6)
+
     def test_local_checklist_format_in_install(self):
         t = text()
         self.assertIn('`install.md` "로컬 체크리스트"', t)
