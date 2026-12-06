@@ -64,7 +64,7 @@ class BrainstormSkillTest(unittest.TestCase):
         t = text()
         for needle in ("`hints` 항목마다 답이 있어야",            # 바뀌는 뜻 1
                        "앞 답에 이미 들어 있으면 다시 묻지 않는다",
-                       "부모 문서에 적힌 결정도 답으로 친다",
+                       "부모 문서에 적힌 결정·`미확정`·해당 없음도 그 `hints`의 답으로 친다",
                        "결정이 둘 이상이면 결정마다 따로 적",        # 2
                        "개정 이력 `내용` 칸에 `이유 미확정`",         # 3
                        "`data-loading`, `error-offline`, `empty`, `permission`",  # 4
@@ -286,6 +286,20 @@ class BrainstormSkillTest(unittest.TestCase):
         step6 = t[t.index("6. **검사한다.**"):t.index("7. **승인을 받는다.**")]
         self.assertIn("항목마다 백틱으로 적은 ID도 bump 값의 `바뀐 ID`와 맞춘다", step6)
         self.assertIn("`바뀐 ID`의 ID는 모두 어느 한 항목에 있어야 한다", step6)
+
+    def test_revise_keeps_parent_undecided(self):
+        # 개정은 부모의 `미확정`도 답으로 치고, 이번 개정과 닿을 때만 다시 묻는다(#52 12회차 사례 6)
+        t = text()
+        close = t[t.index("### 범주를 닫는 조건"):t.index("### 표 칸과 모델 어휘")]
+        self.assertIn("부모 답이 `미확정`인 `hints`는 이번 개정이 그 `hints`가 다루는 것을 바꿀 때나", close)
+        self.assertIn("다시 묻지 않은 부모의 `미확정` 항목은 초안의 미확정 사항에 그대로 남긴다", close)
+        self.assertIn("개정은 사용자가 바꾸려는 것 안에서만 묻는다", close)
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        steps = re.split(r"(?m)^(?=\d+\. )", rev)
+        step2 = next(s for s in steps if s.startswith("2. "))
+        self.assertIn("부모 문서의 결정·`미확정`·해당 없음은 모두 답으로 친다", step2)
+        step3 = next(s for s in steps if s.startswith("3. "))
+        self.assertIn("초안의 미확정 사항에 그대로 남긴다", step3)
 
     def test_vocabulary_mapping_rule(self):
         t = text()
