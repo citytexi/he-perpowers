@@ -220,6 +220,24 @@ class BrainstormSkillTest(unittest.TestCase):
         step4 = next(s for s in steps if s.startswith("4. "))
         self.assertIn("`progress.yaml`을 새로 만들지 않는다", step4)
 
+    def test_state_table_cells_asked_and_checked(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        choice = q[q.index("### 선택지"):q.index("\n### ", q.index("### 선택지") + 1)]
+        self.assertIn("상태 표의 사용자 행동·자동 전이 칸을 묻는 질문도", choice)
+        cells = q[q.index("### 표 칸과 모델 어휘"):q.index("\n### ", q.index("### 표 칸과 모델 어휘") + 1)]
+        for needle in ("행마다 두 칸을 따로 묻는다",
+                       "한 칸의 답을 받았다고 다른 칸을 \"없음\"으로 채우지 않는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, cells)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        for needle in ("사용자가 없다고(해당 없다고) 말한 답이 있는지 확인한다",
+                       "5로 돌아가 그 칸을 묻는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step6)
+        # 없음 칸 검사는 bump 전에 한다
+        self.assertLess(step6.index("말한 답이 있는지 확인한다"), step6.index("draft bump"))
+
     def test_write_each_answer_before_next_question(self):
         t = text()
         q = t[t.index("## 질문하는 법"):]
