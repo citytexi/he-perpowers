@@ -250,6 +250,16 @@ class BrainstormSkillTest(unittest.TestCase):
         choice = q[q.index("### 선택지"):q.index("\n### ", q.index("### 선택지") + 1)]
         self.assertIn("사용자 답의 뜻을 되묻는 질문", choice)
 
+    def test_step6_checks_na_categories_in_doc(self):
+        t = text()
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        for needle in ("`na`로 닫은 범주마다 문서에 \"해당 없음\"이 있는지 확인한다",
+                       "상태 표의 `해당 없음` 행",
+                       "확정 스펙의 한 줄"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step6)
+        self.assertLess(step6.index("`na`로 닫은 범주마다"), step6.index("draft bump"))
+
     def test_write_each_answer_before_next_question(self):
         t = text()
         q = t[t.index("## 질문하는 법"):]
