@@ -238,6 +238,18 @@ class BrainstormSkillTest(unittest.TestCase):
         # 없음 칸 검사는 bump 전에 한다
         self.assertLess(step6.index("말한 답이 있는지 확인한다"), step6.index("draft bump"))
 
+    def test_revise_keep_answer_and_clarify_question(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        recv = q[q.index("### 답을 받는 법"):q.index("\n### ", q.index("### 답을 받는 법") + 1)]
+        for needle in ("부모 답을 그대로 둔 것으로 받는다",
+                       "부모 문서에 그 질문의 답이 없으면",
+                       "되묻는 질문도 \"선택지\" 형식(추천 예시 2개 이상, `미확정`, `직접 입력`)을 따른다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, recv)
+        choice = q[q.index("### 선택지"):q.index("\n### ", q.index("### 선택지") + 1)]
+        self.assertIn("사용자 답의 뜻을 되묻는 질문", choice)
+
     def test_write_each_answer_before_next_question(self):
         t = text()
         q = t[t.index("## 질문하는 법"):]
