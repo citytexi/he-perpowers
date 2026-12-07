@@ -70,7 +70,9 @@ class BrainstormSkillTest(unittest.TestCase):
                        "`data-loading`, `error-offline`, `empty`, `permission`",  # 4
                        "글자 그대로",                              # 6
                        "결정 하나에 선택지 하나",                    # 7
-                       "표기법은 묻지 않는다"):                      # 8
+                       "표기법은 묻지 않는다",                       # 8
+                       "특정 조건으로 좁히지 않고 묻는다",            # 9
+                       "사용자가 없다고 할 때까지 같은 방식으로 이어 묻는다"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, t)
         self.assertNotIn("답이 대충이면 그 범주를 파고든다", t)        # 5
