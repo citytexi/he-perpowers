@@ -9,22 +9,25 @@ entry:
   - when: 앱 아이콘으로 실행
     from: [external]
 next:
-  - when: 로그인돼 있음
+  - when: 로그인됨
     to: [H-001]
     transition: replace
-  - when: 로그인돼 있지 않음
+  - when: 로그인 안 됨
     to: [A-002]
     transition: replace
 elements:
   - id: logo
     type: image
-    description: 로고 로띠 애니메이션
+    description: 로고
+    visible_in: [default]
     props:
       animation: {kind: lottie}
   - id: status-message
     type: text
-    description: 안내 메시지. 재시도 버튼 위
+    description: 실패나 오프라인일 때 무엇이 잘못됐는지 알리는 한 줄 문구. 재시도 버튼 위
     visible_in: [check-failed, offline]
+    props:
+      max_length: {lines: 1}
   - id: retry-button
     type: button
     description: 재시도 버튼
@@ -34,36 +37,13 @@ elements:
   - id: exit-button
     type: button
     description: 앱 종료 버튼
-    visible_in: [retry-exhausted]
 states:
   - id: default
     kind: default
-    description: 로고를 보여 주고 앱 버전과 로그인 상태를 확인한다
-    transitions:
-      - when: 최소 노출 시간 3.5초를 채우고 확인이 끝남
-        to: next
-      - when: 확인에 실패함
-        to: check-failed
-      - when: 오프라인임
-        to: offline
+    description: 로고를 보여 주고 로그인 상태를 확인한다
   - id: check-failed
     kind: error-recoverable
-    description: 확인에 실패하면 재시도 버튼을 보여 준다
-    transitions:
-      - when: 재시도가 거듭 실패함
-        by: retry-button
-        to: retry-exhausted
-  - id: retry-exhausted
-    kind: error-unrecoverable
-    description: 재시도가 거듭 실패하면 앱 종료 버튼만 남긴다
-    transitions:
-      - when: 탭
-        by: exit-button
-        to: external
+    description: 확인 실패. 재시도 버튼을 보여 준다
   - id: offline
     kind: offline
-    description: 확인 실패와 똑같이 재시도 버튼을 보여 준다
-    transitions:
-      - when: 재시도가 거듭 실패함
-        by: retry-button
-        to: retry-exhausted
+    description: 오프라인. 재시도 버튼을 보여 준다
