@@ -9,7 +9,7 @@ description: Use when setting up screen-spec in a project for the first time, or
 
 init은 대상 저장소의 기존 파일과 `raw/`를 건드리지 않고, 플러그인이 그 저장소를 읽을 수 있게 만든다. 저장소에는 사용자가 쓴 파일과 고칠 수 없는 원본이 이미 있을 수 있으므로, 없는 것만 만들고 있는 파일의 내용은 바꾸지 않는다(목록 파일에 항목을 더하는 것만 예외다). 그래서 다시 실행해도 안전하다.
 
-이 스킬은 대상 저장소에 화면 기획용 설정 파일과 폴더, 위키 골격을 만든다. 위키 골격은 소유 파일(`wiki/index.md`, `wiki/log.md`, `wiki/overview.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격), 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`), 목록 파일(`wiki/.screen-spec-generated.yaml`)이다. 이미 있는 파일은 고치지 않는다. 사용자가 쓴 내용을 덮어쓰지 않기 위해서다.
+이 스킬은 대상 저장소에 화면 기획용 설정 파일과 폴더, 위키 골격을 만든다. 위키 골격은 소유 파일(`wiki/index.md`, `wiki/log.md`, `wiki/overview.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격), 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`), 목록 파일(`wiki/.screen-spec-generated.yaml`)이다. 이미 있는 파일은 고치지 않는다(목록 파일에 항목을 더하는 것만 예외다). 사용자가 쓴 내용을 덮어쓰지 않기 위해서다.
 
 ## 명령
 
