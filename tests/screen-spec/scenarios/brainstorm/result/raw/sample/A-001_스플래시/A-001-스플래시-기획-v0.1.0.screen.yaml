@@ -6,7 +6,7 @@ screen:
   app: sample
 version: v0.1.0
 entry:
-  - when: 앱 아이콘으로 실행
+  - when: 앱 아이콘을 눌러 실행한다
     from: [external]
 next:
   - when: 로그인됨
@@ -38,34 +38,34 @@ elements:
 states:
   - id: default
     kind: default
-    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다
+    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다.
     transitions:
-      - when: 로그인됨. 데이터가 먼저 와도 3.5초를 채운다
-        to: H-001
-      - when: 로그인 안 됨. 데이터가 먼저 와도 3.5초를 채운다
-        to: A-002
+      - when: 3.5초를 채우고 확인이 끝남
+        to: next
       - when: 확인 실패
         to: check-failed
       - when: 오프라인
         to: offline
-      - when: 버전 확인과 로그인 상태 확인 중 하나만 성공
-        to: check-failed
   - id: check-failed
     kind: error-recoverable
-    description: 확인 실패. 재시도 버튼을 보여 준다
+    description: 확인 실패. 재시도 버튼을 보여 준다.
     transitions:
-      - when: 재시도가 거듭 실패
-        to: retry-failed
-  - id: offline
-    kind: offline
-    description: 오프라인. 재시도 버튼을 보여 준다
-    transitions:
+      - when: 재시도한 확인이 성공
+        to: next
       - when: 재시도가 거듭 실패
         to: retry-failed
   - id: retry-failed
     kind: error-unrecoverable
-    description: 재시도가 거듭 실패. 앱 종료 버튼만 남긴다
+    description: 재시도가 거듭 실패. 앱 종료 버튼만 남긴다.
     transitions:
       - when: 탭
         by: exit-button
         to: external
+  - id: offline
+    kind: offline
+    description: 오프라인. 재시도 버튼을 보여 준다.
+    transitions:
+      - when: 재시도한 확인이 성공
+        to: next
+      - when: 재시도가 거듭 실패
+        to: retry-failed
