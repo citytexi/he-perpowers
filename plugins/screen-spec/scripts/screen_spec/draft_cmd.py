@@ -2,6 +2,7 @@
 
   screen-spec draft check <초안 폴더> [--root .]
   screen-spec draft bump <초안 폴더> [--root .]
+  screen-spec draft progress <초안 폴더> [--root .]   (draft_progress.py)
 
 초안 파일명은 `raw/`와 같다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다(검사 줄은 lint 형식).
 두 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다. check는 임시 폴더의 격리 사본에만 쓴다.
