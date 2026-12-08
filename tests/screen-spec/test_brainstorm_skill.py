@@ -178,7 +178,7 @@ class BrainstormSkillTest(unittest.TestCase):
                          ["없는 절"])
 
     def test_commands(self):
-        for cmd in ("screen-spec draft bump", "screen-spec draft check", "--check",
+        for cmd in ("screen-spec draft bump", "screen-spec draft check", "screen-spec draft progress", "--check",
                     "screen-spec save", "screen-spec render", "screen-spec map", "screen-spec lint"):
             self.assertIn(cmd, text())
 
@@ -362,6 +362,23 @@ class BrainstormSkillTest(unittest.TestCase):
         rev6 = next(s for s in rev_steps(revise()) if s.startswith("6. "))
         self.assertIn('"답을 적는 때"', rev6)
         self.assertIn("`mode: revise`와 `parent`는 바꾸지 않는다", rev6)
+
+    def test_progress_checked_after_each_write(self):
+        # #56: progress.yaml을 만들거나 고칠 때마다 draft progress로 검사하고, 오류면 형식만 고쳐 다시 검사한다
+        t = text()
+        sec = t[t.index("### 답을 적는 때"):t.index("\n### ", t.index("### 답을 적는 때") + 1)]
+        todo = sec[sec.index("할 일:"):sec.index("적용 범위:")]
+        scope = sec[sec.index("적용 범위:"):sec.index("이유:")]
+        reason = sec[sec.index("이유:"):]
+        for needle in ("`screen-spec draft progress <초안 폴더>`", "다음 물음을 보내기 전에", "`통과`",
+                       "형식만 고친다", "적은 답은 바꾸지 않는다", "다시 검사한다",
+                       "`progress_version` 오류면 고치지 않고 멈춰서"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, todo)
+        for needle in ("새 기획 3", "개정 2", "개정 3·4"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, scope)
+        self.assertIn("YAML로 읽히지 않으면", reason)
 
     def test_local_checklist_format_in_install(self):
         t = text()

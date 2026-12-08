@@ -89,7 +89,11 @@ def _relative(root, arg):
     return _nfc(p.as_posix())
 
 
-def load_draft(root, arg):
+def resolve_folder(root, arg):
+    """초안 폴더 인자를 (rel, 실제 Path, 앱, 폴더 이름)으로. 모양이 다르거나 폴더가 없으면 DraftError(rel).
+
+    load_draft와 draft progress가 같은 규칙으로 폴더를 해석한다. 초안 파일 한 쌍은 보지 않는다.
+    """
     rel = _relative(root, arg).rstrip("/") + "/"
     parts = rel.rstrip("/").split("/")
     if len(parts) != 3 or parts[0] != DRAFTS or not screens.APP_RE.fullmatch(parts[1]) \
@@ -98,7 +102,11 @@ def load_draft(root, arg):
     folder_path = real(root, rel)
     if folder_path is None or not folder_path.is_dir():
         raise DraftError(rel, "초안 폴더가 없다")
-    app, folder = parts[1], parts[2]
+    return rel, folder_path, parts[1], parts[2]
+
+
+def load_draft(root, arg):
+    rel, folder_path, app, folder = resolve_folder(root, arg)
     screen_id, name = screens.parse_folder(folder)
     found = {}   # 버전 -> {kind: 파일명}
     for entry in _entries(folder_path):

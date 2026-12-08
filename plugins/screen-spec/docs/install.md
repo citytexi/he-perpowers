@@ -63,7 +63,7 @@
 |---|---|---|
 | `brainstorm` | `/screen-spec:brainstorm` | 화면 하나를 체크리스트로 묻고 승인되면 `save`로 저장한 뒤 ingest·render·map·lint를 잇는다 |
 
-- 스킬이 부르는 명령은 `draft bump`, `draft check`, `save`다. 계약은 아래 "초안 검사와 버전 계산 (draft)"와 "저장 (save)"에 있다.
+- 스킬이 부르는 명령은 `draft progress`, `draft bump`, `draft check`, `save`다. 계약은 아래 "초안 검사와 버전 계산 (draft)"와 "저장 (save)"에 있다.
 - 진행 기록은 `drafts/<앱>/<화면ID>_<화면이름>/progress.yaml`이다. 형식은 [storage-rules.md](storage-rules.md) §3 "진행 기록"에 있다.
 
 ## 위키 스킬
@@ -152,15 +152,16 @@ screen-spec diff <화면ID> --from vX.Y.Z --to vX.Y.Z [--root <경로>] [--check
 ```bash
 screen-spec draft check <초안 폴더> [--root <경로>]
 screen-spec draft bump <초안 폴더> [--root <경로>]
+screen-spec draft progress <초안 폴더> [--root <경로>]
 ```
 
 승인 전 초안을 `raw/`에 저장하기 전에 검사하고, 올릴 버전을 계산한다. `raw/`는 저장한 뒤 고칠 수 없으므로 위반은 초안일 때 잡는다.
 
-- 초안 폴더는 `drafts/<앱>/<화면ID>_<화면이름>/`이다. 안에 파일명 버전이 같은 기획 문서(`.md`)와 화면 모델(`.screen.yaml`)이 한 쌍 있다. 파일명은 `raw/`와 같다. 다른 파일(`progress.yaml` 등)은 보지 않는다.
+- 초안 폴더는 `drafts/<앱>/<화면ID>_<화면이름>/`이다. 안에 파일명 버전이 같은 기획 문서(`.md`)와 화면 모델(`.screen.yaml`)이 한 쌍 있다. 파일명은 `raw/`와 같다. `check`와 `bump`는 다른 파일(`progress.yaml` 등)은 보지 않는다. `progress.yaml`은 `draft progress`가 따로 검사한다.
 - 폴더 모양이 다르거나, 폴더가 없거나, 버전이 둘 이상이거나, 한 쌍이 아니면 `오류	<초안 폴더>	<메시지>` 한 줄이다. 초안 파일명이 이미 `raw/`에 있어도(이미 저장한 초안) 같은 오류다.
 - 초안 모델의 `schema_version`은 문자열 `"0.2"`여야 한다(새 모델은 0.2). 아니면 `오류	<초안 모델 경로>	<메시지>` 한 줄이다. 부모 모델은 0.1이어도 된다.
 - 경로는 루트 기준 상대 경로나 루트 아래 절대 경로다. 끝의 `/`는 있어도 없어도 된다. 이름은 NFC로 비교한다.
-- 두 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다.
+- 세 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다.
 
 `draft bump`는 부모 판본과 초안 모델을 비교해 두 줄을 낸다.
 
@@ -186,6 +187,22 @@ screen-spec draft bump <초안 폴더> [--root <경로>]
 - 다른 파일의 기존 위반은 이 초안 탓이 아니므로 내지 않는다. 가짜 sources 페이지와 위키 페이지의 줄도 내지 않는다.
 - SS-16(`raw/` 변경 검사)은 내지 않는다. 격리 사본은 git 저장소가 아니어서 늘 생략 경고가 나기 때문이다. 저장 뒤 실제 `screen-spec lint`가 검사한다.
 - 종료 코드: `오류` 줄이 있으면 1, 아니면 0이다. `경고`는 영향이 없다.
+
+`draft progress`는 초안 폴더의 진행 기록 `progress.yaml`이 YAML로 읽히고 [storage-rules.md](storage-rules.md) "진행 기록" 형식에 맞는지 검사한다. 이 파일은 세션이 끊겼을 때 답을 잇는 유일한 기록이라, brainstorm 스킬이 고칠 때마다 부른다.
+
+- 폴더 해석은 위와 같다. 초안 한 쌍은 보지 않는다. 새 기획은 한 쌍을 만들기 전에 `progress.yaml`부터 만들기 때문이다.
+- 문제가 없으면 `통과` 한 줄, 종료 0이다.
+- 문제마다 `<수준>	<progress.yaml 경로>	<키>: <메시지>` 한 줄이다. 키는 `checklist[2].status`처럼 쓰고, 목록 번호는 1부터 센다.
+- `오류`:
+  - 파일이 없거나 읽지 못함. 심볼릭 링크나 일반 파일이 아닌 것은 읽지 않는다.
+  - YAML로 읽지 못함: `YAML로 읽지 못했다(N행): <문제>`. 원인 행과 PyYAML이 알아챈 행이 다르면 `N~M행`이다. 중복 키, 앵커·별칭(`&`, `*`)도 여기에 든다. 이 줄 하나만 낸다.
+  - 최상위가 매핑이 아님.
+  - `progress_version`이 없거나 정수 1이 아님. 모르는 값이면 다른 키를 판정하지 않고 이 줄 하나만 낸다. 모르는 형식을 이 형식으로 판정해 고치면 그 안의 답을 잃는다.
+  - 키가 없음: `mode`, `screen`, `parent`, `input`(`name`, `action`, `entry`, `next`), `checklist` 항목의 `id`·`status`·`note`, `asked`, `registered`.
+  - 값이 맞지 않음: `mode`가 `new`·`revise`가 아님, `screen`이 초안 폴더의 화면 ID와 다름, `parent`가 `mode: new`인데 `none`이 아니거나 `mode: revise`인데 `vX.Y.Z`가 아님, `status`가 `open`·`closed`·`na`·`undecided`가 아님, `checklist`의 `id`가 겹침, 그 밖에 문자열·목록·매핑이어야 할 값이 아님. `note`와 `asked`는 비어 있어도 된다.
+- `경고`: 형식에 없는 최상위 키. 키는 더하기만 하므로 막지 않고, 오타일 수 있으니 알린다.
+- 지금 체크리스트에 없는 범주 ID는 문제로 보지 않는다. 재개할 때 지우지 않고 남기는 항목이다.
+- 종료 코드: `오류` 줄이 있으면 1, 아니면 0이다.
 
 ## 저장 (save)
 

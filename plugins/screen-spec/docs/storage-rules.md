@@ -139,7 +139,7 @@ registered: [A-001]       # 이 기획이 등록부에 더한 ID(§8.1a)
   - 저장은 `open`이 하나도 없을 때만 한다.
 - 재개: 화면 폴더에 `progress.yaml`이 있으면 `asked`부터 이어 간다.
 - 키는 더하기만 한다. 형식을 바꿔야 하면 `progress_version`을 올린다. 스킬은 모르는 `progress_version`을 만나면 덮어쓰지 않고 멈춘다.
-- lint는 이 파일을 검사하지 않는다. `screen-spec save`가 저장에 성공하면 지운다.
+- lint는 이 파일을 검사하지 않는다. 형식 검사는 `screen-spec draft progress <초안 폴더>`가 한다(install.md "초안 검사와 버전 계산 (draft)"). `screen-spec save`가 저장에 성공하면 지운다.
 
 ### 화면 이름
 
