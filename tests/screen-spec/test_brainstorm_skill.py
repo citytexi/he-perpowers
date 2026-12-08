@@ -260,6 +260,17 @@ class BrainstormSkillTest(unittest.TestCase):
                 self.assertIn(needle, step6)
         self.assertLess(step6.index("`na`로 닫은 범주마다"), step6.index("draft bump"))
 
+    def test_revise_partly_decided_undecided_kept(self):
+        t = text()
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        for needle in ("한 항목의 일부만 정했으면 그 항목을 지우지 않는다",
+                       "정하지 않은 나머지로 문구를 좁혀 미확정 사항에 남긴다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rev)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        self.assertIn("빠진 부분 전체를 정한 사용자 답이 이번 대화에 있는지 확인한다", step6)
+        self.assertLess(step6.index("빠진 부분 전체를 정한"), step6.index("draft bump"))
+
     def test_write_each_answer_before_next_question(self):
         t = text()
         q = t[t.index("## 질문하는 법"):]
