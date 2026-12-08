@@ -25,7 +25,65 @@ def missing(titles: list[str], doc_text: str) -> list[str]:
             if not re.search(r"^#{2,4} " + re.escape(t) + r"$", doc_text, re.M)]
 
 
+def examples(t: str) -> list[str]:
+    m = re.search(r"<examples>(.*?)</examples>", t, re.S)
+    return re.findall(r"<example>(.*?)</example>", m.group(1), re.S) if m else []
+
+
 class BrainstormSkillTest(unittest.TestCase):
+    def test_purpose_first(self):
+        t = text()
+        self.assertEqual(re.findall(r"(?m)^## .+$", t)[0], "## 목적")
+        purpose = t[t.index("## 목적"):t.index("\n## ", t.index("## 목적") + 1)]
+        self.assertIn("정본", purpose)
+        self.assertIn("사용자가 정한", purpose)
+
+    def test_examples(self):
+        ex = examples(text())
+        self.assertEqual(text().count("<examples>"), 1)
+        self.assertGreaterEqual(len(ex), 5)
+        for e in ex:
+            self.assertNotRegex(e, "스플래시|로그인|A-001")
+
+    def test_example_options_format(self):
+        for e in examples(text()):
+            nums = re.findall(r"(?m)^(\d+)\. (.+)$", e)
+            if not nums:
+                continue
+            self.assertEqual([int(n) for n, _ in nums], list(range(1, len(nums) + 1)))
+            self.assertEqual([s for _, s in nums[-2:]], ["미확정", "직접 입력"])
+            self.assertGreaterEqual(len(nums), 4)
+
+    def test_example_one_question(self):
+        # 예시의 어시스턴트 메시지는 `어시스턴트:`로 시작하는 블록이고 물음표가 하나다
+        for e in examples(text()):
+            for msg in re.findall(r"어시스턴트:(.*?)(?=\n사용자:|\n처리:|\Z)", e, re.S):
+                self.assertEqual(msg.count("?"), 1, msg)
+
+    def test_new_meanings(self):
+        t = text()
+        for needle in ("`hints` 항목마다 답이 있어야",            # 바뀌는 뜻 1
+                       "앞 답에 이미 들어 있으면 다시 묻지 않는다",
+                       "부모 문서에 적힌 결정·`미확정`·해당 없음도 그 `hints`의 답으로 친다",
+                       "결정이 둘 이상이면 결정마다 따로 적",        # 2
+                       "개정 이력 `내용` 칸에 `이유 미확정`",         # 3
+                       "`data-loading`, `error-offline`, `empty`, `permission`",  # 4
+                       "글자 그대로",                              # 6
+                       "결정 하나에 선택지 하나",                    # 7
+                       "표기법은 묻지 않는다",                       # 8
+                       "특정 조건으로 좁히지 않고 묻는다",            # 9
+                       "사용자가 없다고 할 때까지 이어 묻는다",
+                       "다음 메시지에서 다른 진입(다음 화면이면 다른 다음 화면)이 있는지 따로 묻는다",   # 9
+                       "진입은 사용자가 \"없다\"고 답한 뒤에 다음 화면으로 넘어간다",
+                       "이유를 물은 뒤에도 3을 건너뛰지 않는다",
+                       "이미 닫힌 범주(`progress.yaml`, `raw/` 문서)는 다시 열지 않는다",  # 1
+                       "해당 여부가 `미확정`이면 범주를 `undecided`로 닫고, 그 범주에 대응하는 상태 표 행의 상태 ID 칸에 `미확정`을 적고",  # 4
+                       "화면 ID를 끼워 넣거나 어미를 바꾸지 않는다",   # 6
+                       "다듬은 문장을 다음 메시지에서 보여 주고"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, t)
+        self.assertNotIn("답이 대충이면 그 범주를 파고든다", t)        # 5
+
     def test_frontmatter(self):
         m = re.match(r"---\n(.*?)\n---\n", text(), re.S)
         self.assertIsNotNone(m)
@@ -102,7 +160,7 @@ class BrainstormSkillTest(unittest.TestCase):
                        "없는 번호",
                        "예·아니오 확인 질문에는 선택지를 붙이지 않는다"):
             self.assertIn(needle, t)
-        self.assertGreaterEqual(t.count("\"질문하는 법\"의 선택지"), 4)  # 새 기획 2·5, 개정 2·5
+        self.assertGreaterEqual(t.count("\"질문하는 법\"의 \"선택지\""), 4)  # 새 기획 2·5, 개정 2·5
 
     def test_choice_options_round7_fixes(self):
         # 7회차에서 드러난 선택지 규칙 해석 문제(#51)
@@ -162,6 +220,79 @@ class BrainstormSkillTest(unittest.TestCase):
         step4 = next(s for s in steps if s.startswith("4. "))
         self.assertIn("`progress.yaml`을 새로 만들지 않는다", step4)
 
+    def test_state_table_cells_asked_and_checked(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        choice = q[q.index("### 선택지"):q.index("\n### ", q.index("### 선택지") + 1)]
+        self.assertIn("상태 표의 사용자 행동·자동 전이 칸을 묻는 질문도", choice)
+        cells = q[q.index("### 표 칸과 모델 어휘"):q.index("\n### ", q.index("### 표 칸과 모델 어휘") + 1)]
+        for needle in ("행마다 두 칸을 따로 묻는다",
+                       "한 칸의 답을 받았다고 다른 칸을 \"없음\"으로 채우지 않는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, cells)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        for needle in ("사용자가 없다고(해당 없다고) 말한 답이 있는지 확인한다",
+                       "5로 돌아가 그 칸을 묻는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step6)
+        # 없음 칸 검사는 bump 전에 한다
+        self.assertLess(step6.index("말한 답이 있는지 확인한다"), step6.index("draft bump"))
+
+    def test_revise_keep_answer_and_clarify_question(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        recv = q[q.index("### 답을 받는 법"):q.index("\n### ", q.index("### 답을 받는 법") + 1)]
+        for needle in ("부모 답을 그대로 둔 것으로 받는다",
+                       "부모 문서에 그 질문의 답이 없으면",
+                       "되묻는 질문도 \"선택지\" 형식(추천 예시 2개 이상, `미확정`, `직접 입력`)을 따른다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, recv)
+        choice = q[q.index("### 선택지"):q.index("\n### ", q.index("### 선택지") + 1)]
+        self.assertIn("사용자 답의 뜻을 되묻는 질문", choice)
+
+    def test_step6_checks_na_categories_in_doc(self):
+        t = text()
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        for needle in ("`na`로 닫은 범주마다 문서에 \"해당 없음\"이 있는지 확인한다",
+                       "상태 표의 `해당 없음` 행",
+                       "확정 스펙의 한 줄"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, step6)
+        self.assertLess(step6.index("`na`로 닫은 범주마다"), step6.index("draft bump"))
+
+    def test_revise_partly_decided_undecided_kept(self):
+        t = text()
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        for needle in ("한 항목의 일부만 정했으면 그 항목을 지우지 않는다",
+                       "정하지 않은 나머지로 문구를 좁혀 미확정 사항에 남긴다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, rev)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. ", t.index("6. **검사한다.**"))]
+        self.assertIn("빠진 부분 전체를 정한 사용자 답이 이번 대화에 있는지 확인한다", step6)
+        self.assertLess(step6.index("빠진 부분 전체를 정한"), step6.index("draft bump"))
+
+    def test_write_each_answer_before_next_question(self):
+        t = text()
+        q = t[t.index("## 질문하는 법"):]
+        heads = re.findall(r"(?m)^### .+$", q)
+        self.assertIn("### 답을 적는 때", heads)
+        self.assertEqual(heads[heads.index("### 답을 받는 법") + 1], "### 답을 적는 때")
+        sec = q[q.index("### 답을 적는 때"):q.index("\n### ", q.index("### 답을 적는 때") + 1)]
+        order = [sec.index(s) for s in ("할 일:", "적용 범위:", "이유:")]
+        self.assertEqual(order, sorted(order))
+        for needle in ("다음 물음을 보내기 전에", "`note`", "`asked`", "범주를 닫을 때까지",
+                       "첫 범주를 묻기 전에", "`미확정`", "해당 없음",
+                       "새 기획 3~7", "개정 2~6", "끊길 수 있다", "같은 물음을 다시", "건너뛴다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, sec)
+        new5 = t[t.index("5. **초안을 쓴다.**"):t.index("\n6. ", t.index("5. **초안을 쓴다.**"))]
+        self.assertIn('"답을 적는 때"', new5)
+        self.assertNotIn("그래야 중간에 끊겨도 1의 재개로 잇는다", new5)
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        rev6 = next(s for s in re.split(r"(?m)^(?=\d+\. )", rev) if s.startswith("6. "))
+        self.assertIn('"답을 적는 때"', rev6)
+        self.assertIn("`mode: revise`와 `parent`는 바꾸지 않는다", rev6)
+
     def test_local_checklist_format_in_install(self):
         t = text()
         self.assertIn('`install.md` "로컬 체크리스트"', t)
@@ -213,7 +344,10 @@ class BrainstormSkillTest(unittest.TestCase):
         t = text()
         step2 = t[t.index("2. **입력을 받는다.**"):t.index("3. **등록한다.**")]
         self.assertIn("메시지 하나에 네 항목 중 하나만 묻는다", step2)
-        self.assertIn("…알려 주세요", step2)
+        self.assertIn("\"질문하는 법\"의 \"한 메시지에 물음 하나\"", step2)
+        one = t[t.index("### 한 메시지에 물음 하나"):t.index("### 선택지")]
+        self.assertIn("…알려 주세요", one)
+        self.assertIn("\"다른 경로도 있는지\"를 함께 묻지 않는다", one)
         self.assertIn("해당하는지와 해당 없는 이유를 한 메시지에서 함께 묻지 않는다", t)
 
     def test_reason_check_before_save(self):
@@ -222,6 +356,32 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("`<결정>: 이유 미확정`", step6)
         self.assertIn("미확정 사항에도", step6)
         self.assertLess(step6.index("이유"), step6.index("screen-spec draft bump"))
+
+    def test_revision_items_name_ids(self):
+        # `<br>`로 나눈 개정 이력 `내용` 항목은 백틱 안 부호 붙은 ID만 가리킨다(#52 11회차 사례 6)
+        t = text()
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        step5 = next(s for s in re.split(r"(?m)^(?=\d+\. )", rev) if s.startswith("5. "))
+        self.assertIn('`storage-rules.md` "개정 이력"', step5)
+        self.assertIn("항목마다 그 항목이 가리키는 부호 붙은 ID를 백틱으로 감싸 적는다", step5)
+        self.assertIn("`바뀐 ID`의 ID마다 어느 한 항목의 백틱 안에 있어야 한다", step5)
+        step6 = t[t.index("6. **검사한다.**"):t.index("7. **승인을 받는다.**")]
+        self.assertIn("항목마다 백틱으로 적은 ID도 bump 값의 `바뀐 ID`와 맞춘다", step6)
+        self.assertIn("`바뀐 ID`의 ID는 모두 어느 한 항목에 있어야 한다", step6)
+
+    def test_revise_keeps_parent_undecided(self):
+        # 개정은 부모의 `미확정`도 답으로 치고, 이번 개정과 닿을 때만 다시 묻는다(#52 12회차 사례 6)
+        t = text()
+        close = t[t.index("### 범주를 닫는 조건"):t.index("### 표 칸과 모델 어휘")]
+        self.assertIn("부모 답이 `미확정`인 `hints`는 이번 개정이 그 `hints`가 다루는 것을 바꿀 때나", close)
+        self.assertIn("다시 묻지 않은 부모의 `미확정` 항목은 초안의 미확정 사항에 그대로 남긴다", close)
+        self.assertIn("개정은 사용자가 바꾸려는 것 안에서만 묻는다", close)
+        rev = t[t.index("## 개정"):t.index("## 지키는 것")]
+        steps = re.split(r"(?m)^(?=\d+\. )", rev)
+        step2 = next(s for s in steps if s.startswith("2. "))
+        self.assertIn("부모 문서의 결정·`미확정`·해당 없음은 모두 답으로 친다", step2)
+        step3 = next(s for s in steps if s.startswith("3. "))
+        self.assertIn("초안의 미확정 사항에 그대로 남긴다", step3)
 
     def test_vocabulary_mapping_rule(self):
         t = text()

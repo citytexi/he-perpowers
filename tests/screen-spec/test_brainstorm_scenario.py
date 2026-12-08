@@ -65,8 +65,12 @@ class ProcedureTest(unittest.TestCase):
     def test_scripts_rules(self):
         for f in sorted((SCN / "input").glob("*.md")):
             self.assertIn("이어 가기·등록·대상 화면 확인 질문", f.read_text(encoding="utf-8"), f.name)
-        for n in ("1-splash-new.md", "8a-login-abandon.md"):
-            self.assertIn("체크리스트 범주 질문만 센다", (SCN / "input" / n).read_text(encoding="utf-8"), n)
+        self.assertIn("체크리스트 범주 질문만 센다", (SCN / "input" / "8a-login-abandon.md").read_text(encoding="utf-8"))
+        # 사례 4는 답 개수가 아니라 범주로 끊는다(#52 13·14회차: 사용자 역할이 개수를 잘못 셌다)
+        splash = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8")
+        self.assertIn("에셋(로고·이미지·애니메이션) 범주의 첫 질문에는 위 사실로 답한다", splash)
+        self.assertIn("이 구간에서는 `<<END>>`를 내지 않는다", splash)
+        self.assertNotIn("다섯 번 답한다", splash)
         readme = (SCN / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("2-3-splash-resume", readme)
 
@@ -76,6 +80,16 @@ class ProcedureTest(unittest.TestCase):
             body = f.read_text(encoding="utf-8")
             self.assertIn("선택지가 있는 질문", body, f.name)
             self.assertIn("`미확정` 번호만 답한다", body, f.name)
+            self.assertIn("같은 결정(같은 값·같은 대상)을 말하는", body, f.name)
+            self.assertNotIn("뜻이 같은 추천 예시", body, f.name)
+
+    def test_category_close_check_item(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("- [ ] 확인: 범주 닫기", readme)
+
+    def test_relay_max_turns_raised(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        self.assertIn("--max-turns 200", readme)
 
     def test_model_options_and_partial_rerun(self):
         # 시나리오 모델 지정과 영향받는 사례부터 다시 돌리는 규칙(#51)
@@ -154,7 +168,8 @@ class ResultTest(unittest.TestCase):
             self.assertRegex(rec, rf"(?m)^- \[x\] 통과: {re.escape(case)} ")
         self.assertRegex(rec, r"체크아웃 커밋: [0-9a-f]{40}")
         self.assertRegex(rec, r"(?m)^- \[x\] 확인: 선택지 ")
-        self.assertRegex(rec, r"(?m)^- 회차: 9$")
+        self.assertRegex(rec, r"(?m)^- 회차: 22$")
+        self.assertRegex(rec, r"(?m)^- \[x\] 확인: 범주 닫기 ")
         self.assertRegex(rec, r"(?m)^- 모델: 스킬 세션 \S+, 사용자 역할 \S+")
         for name in ("1-splash-new", "5-splash-patch", "6-splash-minor", "7-login-next-splash", "8a-login-abandon"):
             self.assertTrue((SCN / "transcripts" / f"{name}.md").is_file(), name)

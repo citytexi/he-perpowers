@@ -5,7 +5,11 @@ description: Use when setting up screen-spec in a project for the first time, or
 
 # screen-spec 초기화
 
-대상 저장소에 화면 기획용 설정 파일과 폴더, 위키 골격을 만든다. 위키 골격은 소유 파일(`wiki/index.md`, `wiki/log.md`, `wiki/overview.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격), 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`), 목록 파일(`wiki/.screen-spec-generated.yaml`)이다. 이미 있는 파일은 고치지 않는다.
+## 목적
+
+init은 대상 저장소의 기존 파일과 `raw/`를 건드리지 않고, 플러그인이 그 저장소를 읽을 수 있게 만든다. 저장소에는 사용자가 쓴 파일과 고칠 수 없는 원본이 이미 있을 수 있으므로, 없는 것만 만들고 있는 파일의 내용은 바꾸지 않는다(목록 파일에 항목을 더하는 것만 예외다). 그래서 다시 실행해도 안전하다.
+
+이 스킬은 대상 저장소에 화면 기획용 설정 파일과 폴더, 위키 골격을 만든다. 위키 골격은 소유 파일(`wiki/index.md`, `wiki/log.md`, `wiki/overview.md`, `wiki/synthesis/open-questions.md`, `wiki/conventions.local.md`, 폴더 골격), 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`), 목록 파일(`wiki/.screen-spec-generated.yaml`)이다. 이미 있는 파일은 고치지 않는다(목록 파일에 항목을 더하는 것만 예외다). 사용자가 쓴 내용을 덮어쓰지 않기 위해서다.
 
 ## 명령
 
@@ -25,7 +29,7 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 1. 저장소 루트에서 `screen-spec check`를 실행하고 출력으로 분기한다.
    - `통과`: 이미 초기화된 저장소다. 4번으로 간다.
    - `오류	screen-spec.config.yaml	설정 파일이 없다`로 시작하는 줄: 2번으로 간다.
-   - 그 밖의 `오류` 줄: init을 실행하지 않는다. 출력을 그대로 보여 주고 멈춘다. 설정 파일이 깨졌거나 플러그인 버전이 맞지 않는 경우다.
+   - 그 밖의 `오류` 줄: 설정 파일이 깨졌거나 플러그인 버전이 맞지 않는 경우다. init이 고칠 수 있는 문제가 아니므로 출력을 그대로 보여 주고 멈춘다.
 2. 사용자에게 묻는다. 한 번에 하나씩 묻는다.
    - 앱 이름: 소문자 영문으로 시작, 소문자 영문·숫자·하이픈. 예: `sample`
    - 화면 ID 접두사: 대문자 영문 1~3자, 쉼표로 여러 개. 예: `A,H`
@@ -47,15 +51,15 @@ python3 "${CLAUDE_PLUGIN_ROOT}/bin/screen-spec" <하위 명령>
 
 ## 지키는 것
 
-- 설정 파일(`screen-spec.config.yaml`)이나 등록부(`screen-ids.yaml`)가 이미 있으면 init은 건드리지 않는다. 값을 바꾸려면 사용자가 파일을 직접 고치게 안내한다.
-- `check`가 "플러그인을 업데이트한다"고 하면 `claude plugin update screen-spec@he-perpowers`를 안내한다. 대상 저장소 파일을 고쳐서 버전을 맞추지 않는다. `raw/`는 고칠 수 없다.
+- 설정 파일(`screen-spec.config.yaml`)이나 등록부(`screen-ids.yaml`)가 이미 있으면 init은 건드리지 않는다. 사용자가 정한 값이기 때문이다. 값을 바꾸려면 사용자가 파일을 직접 고치게 안내한다.
+- `check`가 "플러그인을 업데이트한다"고 하면 `claude plugin update screen-spec@he-perpowers`를 안내한다. 버전은 플러그인을 올려서 맞추고, 대상 저장소 파일을 고쳐서 맞추지 않는다. `raw/`는 고칠 수 없는 기록이기 때문이다.
 - init이 `오류`로 끝나면 출력을 보여 주고 멈춘다. 설정 파일은 마지막에 쓰므로, 원인을 고친 뒤 다시 실행하면 빠진 것만 만든다.
 - 플러그인을 업데이트한 뒤나 설정 `wiki.*`를 바꾼 뒤에는 `screen-spec sync`를 실행한다. 위키 생성 파일은 sync를 실행할 때만 바뀐다.
-- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`)은 고치지 않는다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
-- sync가 사람이 고친 생성 파일이라고 거부하면 `--force`를 바로 쓰지 않는다. 고친 내용을 사용자에게 보여 주고, 남길 것을 `wiki/conventions.local.md`나 `wiki/templates.local/`로 옮길지 확인받는다. 그다음 사용자에게 고른 방법을 확인받는다.
+- 생성 파일(`wiki/conventions.md`, `wiki/CLAUDE.md`, `wiki/templates/*.md`)은 고치지 않는다. `screen-spec sync`가 만들고 갱신하는 파일이라 손으로 고치면 sync가 거부하고 WK-09가 남는다. 프로젝트 내용은 `wiki/conventions.local.md`, `wiki/templates.local/`에 둔다.
+- sync가 사람이 고친 생성 파일이라고 거부하면 `--force`를 바로 쓰지 않는다. 덮어쓰면 사람이 고친 내용이 사라지기 때문이다. 고친 내용을 사용자에게 보여 주고, 남길 것을 `wiki/conventions.local.md`나 `wiki/templates.local/`로 옮길지 확인받는다. 그다음 사용자에게 고른 방법을 확인받는다.
   - 고친 것을 커밋하지 않았으면 `git checkout -- <파일>`로 되돌린 뒤 `screen-spec sync`를 실행한다.
   - 고친 것을 커밋했으면 `screen-spec sync --force`를 실행한다. `--force`는 파일이 HEAD에 커밋된 내용과 같을 때만 덮어쓴다. 커밋하지 않은 변경이 있으면 `--force`도 거부되므로, 먼저 사용자에게 커밋하거나 되돌려 달라고 한다.
-- sync가 목록에 없는 파일(사용자 파일)이라고 거부하면 `--force`로도 쓰지 않는다. install.md의 "직접 운영하던 위키에서 옮기기"를 따른다.
+- sync가 목록에 없는 파일(사용자 파일)이라고 거부하면 사용자 파일을 덮어쓰지 않도록 `--force`로도 쓰지 않는다. install.md의 "직접 운영하던 위키에서 옮기기"를 따른다.
 - 저장 규칙: `${CLAUDE_PLUGIN_ROOT}/docs/storage-rules.md`
 - 설치·버전 호환·sync: `${CLAUDE_PLUGIN_ROOT}/docs/install.md`
 - 위키 운영 규칙: `${CLAUDE_PLUGIN_ROOT}/docs/wiki-rules.md`
