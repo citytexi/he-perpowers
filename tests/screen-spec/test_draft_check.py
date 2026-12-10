@@ -187,6 +187,15 @@ class DraftCheckCase(unittest.TestCase):
         self.assertIn(f"SS-22\t오류\t{DRAFT_MODEL}\t", "\n".join(out))
         self.assertFalse([line for line in out if "\traw/" in line], out)
 
+    def test_history_item_without_id(self):
+        # 새 버전 행 항목에 바뀐 ID가 없다 → SS-24 오류, 경로는 drafts/... 문서
+        doc = one(DOC_TEXT, "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음",
+                  "`+brand-area, +feedback-area` 묶음<br>문구 다듬음")
+        self.repo(pair(doc=doc))
+        code, out = self.run_check(D)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"SS-24\t오류\t{D + STEM02}.md\t개정 이력 v0.1.0 행 항목 2에 바뀐 ID가 없다", out)
+
     def test_other_screen_issue_hidden(self):
         # 실제 raw에 다른 화면(H-001) 폴더를 SS-12 위반으로 둠 → 그 줄이 나오지 않음
         src = MODEL_DIR + "A-001-스플래시-기획-v0.0.1"

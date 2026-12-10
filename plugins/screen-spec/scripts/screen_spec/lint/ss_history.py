@@ -1,6 +1,7 @@
-"""SS-13·SS-14·SS-15·SS-23: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
+"""SS-13·SS-14·SS-15·SS-23·SS-24·SS-25: 개정 이력과 버전 올림 (storage-rules §5, §8)."""
 import re
 
+from .. import josa
 from ..compat import ERROR, READABLE_SCHEMA_VERSIONS
 from ..model import changes
 from ..model.changes import FIRST, FLOW, NONE, SHAPE
@@ -8,7 +9,7 @@ from ..model.compare import same
 from ..model.normal import normalize
 from . import screens, ss_git
 from .core import Issue, guarded
-from .specdoc import history_items, history_table, load_doc
+from .specdoc import _BR, history_items, history_table, load_doc
 from .ss_model import load_model
 
 TITLE = "개정 이력"
@@ -135,12 +136,13 @@ def _issues(ctx, sf, v, doc):
         pmodel = load_model(ctx, pm)[0] if pm else None
         pd = sf.versions[parent].get("md")
         pdoc = load_doc(ctx, pd)[0] if pd else None
+    new = _is_new(ctx, sf, v)
     rows, problem = _rows(ctx, doc)
     if problem:
         yield "SS-13", problem
     claims = None
     if rows is not None:
-        claims = yield from _history(ctx, sf, v, parent, rows, pdoc)
+        claims = yield from _history(ctx, sf, v, parent, rows, pdoc, new)
     if parent is not None:
         yield from _bump(v, parent, model, pmodel)
         if claims is not None and model is not None and pmodel is not None:
@@ -167,7 +169,34 @@ def _items(row):
                 yield "SS-23", f"{TITLE} {version} 행 항목 {n}의 {token}가 바뀐 ID에 없다"
 
 
-def _history(ctx, sf, v, parent, rows, pdoc):
+def _is_new(ctx, sf, v):
+    """SS-24·SS-25 대상인가. 이번에 추가한 문서, git 정보가 없으면 폴더에서 가장 큰 버전."""
+    added = ss_git.added(ctx)
+    if added is None:
+        return v == max(sf.versions)
+    return sf.versions[v].get("md") in added
+
+
+def _coverage(row):
+    """SS-24·SS-25. 새 버전 마지막 행의 모든 항목에 바뀐 ID가 있고, 바뀐 ID 칸 토큰이 어느 항목에든 있다.
+
+    `<br>`가 없는 행, `최초`·`없음` 행, 칸 형식이 틀린 행은 건너뛴다(형식은 SS-13이 보고한다).
+    """
+    version, _, content, cell = row
+    value = _value(cell)
+    if value is None or value in (FIRST, NONE) or not _BR.search(content):
+        return
+    items = history_items(content, cell)
+    for n, item in enumerate(items, 1):
+        if not item.ids:
+            yield "SS-24", f"{TITLE} {version} 행 항목 {n}에 바뀐 ID가 없다"
+    seen = {token for item in items for token in item.ids}
+    for token in value.split(", "):
+        if token not in seen:
+            yield "SS-25", f"{TITLE} {version} 행의 {token}{josa.iga(token)} 어느 항목에도 없다"
+
+
+def _history(ctx, sf, v, parent, rows, pdoc, new):
     """SS-13. 마지막 행의 바뀐 ID 주장(집합 목록, `최초`면 None)을 돌려준다."""
     skip = _skipped(ctx, sf, v)
     want = [screens.version_label(x) for x in sf.sorted_versions() if x <= v and x not in skip]
@@ -182,6 +211,8 @@ def _history(ctx, sf, v, parent, rows, pdoc):
     if not rows:
         return None
     yield from _items(rows[-1])
+    if new:
+        yield from _coverage(rows[-1])
     for n, r in enumerate(rows[:-1]):
         value = _value(r[3])
         if value is None:
