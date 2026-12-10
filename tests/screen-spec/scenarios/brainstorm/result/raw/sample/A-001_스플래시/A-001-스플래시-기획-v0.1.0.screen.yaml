@@ -6,60 +6,71 @@ screen:
   app: sample
 version: v0.1.0
 entry:
-  - when: "앱 아이콘으로 앱을 실행해 들어온다"
+  - when: 앱 아이콘을 눌러 실행하면 들어온다
     from: [external]
 next:
-  - when: "로그인됨"
+  - when: 로그인 상태이면 홈 화면으로 간다
     to: [H-001]
     transition: replace
-  - when: "로그인 안 됨"
+  - when: 로그인 상태가 아니면 로그인 화면으로 간다
     to: [A-002]
     transition: replace
 elements:
   - id: logo
     type: image
-    description: "로고 애니메이션"
+    description: 앱 로고가 움직이는 애니메이션이다
     props:
       animation: {kind: lottie}
   - id: status-message
     type: text
-    description: "상태 메시지"
+    description: 상태 메시지
     visible_in: [check-failed, offline]
   - id: retry-button
     type: button
-    description: "재시도 버튼"
+    description: 재시도 버튼
     visible_in: [check-failed, offline]
     props:
-      label: "다시 시도"
+      label: 다시 시도
   - id: exit-button
     type: button
-    description: "앱 종료 버튼"
+    description: 앱 종료 버튼
     visible_in: [retry-exhausted]
 states:
   - id: default
     kind: default
-    description: "로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다."
+    description: 앱 로고를 보여 준다. 로그인 상태를 확인한다. 앱 버전을 확인한다
+  - id: loading
+    kind: loading
+    description: 로그인 상태와 앱 버전을 확인하는 동안 앱 로고만 계속 보여 준다
     transitions:
-      - when: "3.5초를 채우고 로그인됨"
+      - when: 로그인 상태이면 홈 화면으로 간다
         to: H-001
-      - when: "3.5초를 채우고 로그인 안 됨"
+      - when: 로그인 상태가 아니면 로그인 화면으로 간다
         to: A-002
-      - when: "확인 실패"
+      - when: 확인 실패
         to: check-failed
-      - when: "버전 확인과 로그인 상태 확인 중 하나만 성공"
-        to: check-failed
-      - when: "오프라인"
+      - when: 오프라인
         to: offline
-  - id: check-failed
-    kind: error-recoverable
-    description: "확인 실패. 재시도 버튼을 보여 준다"
+      - when: 재시도가 거듭 실패한다
+        to: retry-exhausted
   - id: retry-exhausted
     kind: error-unrecoverable
-    description: "재시도가 거듭 실패하면 앱 종료 버튼만 남긴다."
+    description: 재시도가 거듭 실패하면 앱 종료 버튼만 남겨요.
     transitions:
-      - when: "탭"
+      - when: 앱 종료 버튼을 누른다
         by: exit-button
         to: external
+  - id: check-failed
+    kind: error-recoverable
+    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 줘요.
+    transitions:
+      - when: 재시도 버튼을 누른다
+        by: retry-button
+        to: loading
   - id: offline
     kind: offline
-    description: "오프라인. 재시도 버튼을 보여 준다"
+    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 줘요.
+    transitions:
+      - when: 재시도 버튼을 누른다
+        by: retry-button
+        to: loading
