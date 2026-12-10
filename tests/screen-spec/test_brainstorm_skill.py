@@ -243,6 +243,21 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("결정을 묻는 선택지에는 이유를 섞지 않는다", t)
         self.assertNotIn("결정이면 미확정 사항에 적고, 범주는 `undecided`로 닫는다", t)
 
+    def test_choice_options_no_reason_check(self):
+        # 결정 선택지에 이유를 섞는 일 줄이기(#55)
+        t = text()
+        choice = t[t.index("### 선택지"):t.index("### 답을 받는 법")]
+        todo = choice[:choice.index("적용 범위:")]
+        self.assertLess(todo.index("결정을 묻는 선택지에는 이유를 섞지 않는다"), todo.index("형식:"))
+        self.assertIn("결정 예시는 결정 문장 하나로 끝낸다", todo)
+        self.assertIn("보내기 전에", todo)
+        for w in ("해서", "라서", "니까", "때문", "므로", "위해", "려고"):
+            self.assertIn(w, todo)
+        na = t[t.index("### 해당 없음"):t.index("### 범주를 닫는 조건")]
+        self.assertIn("\"없다\" 선택지에 까닭을 붙이지 않는다", na)
+        ex2 = examples(t)[1]
+        self.assertIn("까닭을 붙이지 않는다", ex2.split("어시스턴트:")[0])
+
     def test_choice_options_review_fixes(self):
         # 최종 리뷰 Important 1·2(#51)
         t = text()
