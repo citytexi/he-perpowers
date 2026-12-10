@@ -9,14 +9,12 @@ from ..model.compare import same
 from ..model.normal import normalize
 from . import screens, ss_git
 from .core import Issue, guarded
-from .specdoc import history_items, history_table, load_doc
+from .specdoc import _BR, history_items, history_table, load_doc
 from .ss_model import load_model
 
 TITLE = "개정 이력"
 _CHANGED = re.compile(r"(최초|없음|[+~-][a-z][a-z0-9-]*(, [+~-][a-z][a-z0-9-]*)*)")
 _TICKS = re.compile(r"`([^`]*)`")
-# specdoc._BR과 같은 식. specdoc.py는 렌더러 원본 해시에 들어가 손대면 RENDERER_VERSION을 올려야 하므로 여기에 따로 둔다.
-_BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
 
 
 def check(ctx):
