@@ -253,6 +253,12 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertIn("보내기 전에", todo)
         for w in ("해서", "라서", "니까", "때문", "므로", "위해", "려고"):
             self.assertIn(w, todo)
+        # 점검 대상은 이유 질문을 뺀 모든 선택지 질문이다(#62)
+        check = next(l for l in todo.splitlines() if "보내기 전에" in l)
+        self.assertIn("이유 질문이 아닌, 선택지를 붙인 질문", check)
+        for w in ("동작·진입·다음 화면", "해당 여부", "상태 표 칸", "되묻는 질문", "개정 2의 바꿀 내용",
+                  "…어서·…아서", "방식을 말하는 말은 까닭 말이 아니다"):
+            self.assertIn(w, check)
         na = t[t.index("### 해당 없음"):t.index("### 범주를 닫는 조건")]
         self.assertIn("\"없다\" 선택지에 까닭을 붙이지 않는다", na)
         ex2 = examples(t)[1]

@@ -126,17 +126,34 @@ def lint(root, base, env=None, *, rules=("SS-", "LINT-ERR"), notes=False):
 
     종료 코드는 거르기 전 전체 출력의 것이다. notes면 --notes로 실행한다.
     """
+    code, lines = lint_lines(root, base, env, notes=notes)
+    return code, tally(lines, rules)
+
+
+def lint_lines(root, base, env=None, *, notes=False):
+    """(종료 코드, [(ID, 수준, 경로, 메시지)]). 거르지 않은 출력 줄 전체를 차례대로 돌려준다.
+
+    개수와 메시지를 함께 봐야 하는 테스트가 lint를 한 번만 돌리게 한다. 개수는 tally로 센다.
+    """
     if env is None:
         code, stdout = _lint_in_process(root, base, notes)
     else:
         code, stdout = _lint_cli(root, base, env, notes)
-    out = Counter()
+    lines = []
     for line in stdout.splitlines():
         parts = line.split("\t")
         assert len(parts) == 4, line
-        if rules is None or parts[0].startswith(tuple(rules)):
-            out[tuple(parts[:3])] += 1
-    return code, out
+        lines.append(tuple(parts))
+    return code, lines
+
+
+def tally(lines, rules=("SS-", "LINT-ERR")):
+    """lint_lines의 줄을 Counter[(ID, 수준, 경로)]로 센다. rules는 lint와 같다."""
+    out = Counter()
+    for line in lines:
+        if rules is None or line[0].startswith(tuple(rules)):
+            out[line[:3]] += 1
+    return out
 
 
 def _lint_cli(root, base, env, notes=False):

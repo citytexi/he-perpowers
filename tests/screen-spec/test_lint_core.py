@@ -107,6 +107,15 @@ class LintCoreTest(unittest.TestCase):
         self.assertEqual(lintcase.only(c, "SS-20"), c)
         self.assertEqual(len(lintcase.only(c, "SS-01")), 0)
 
+    def test_lint_lines_matches_lint(self):
+        # lint_lines는 거르지 않은 줄 전체이고, tally로 센 값이 lint와 같다(#62)
+        root, sha = lintcase.make_repo(tempfile.mkdtemp(dir=self.dir))
+        code, lines = lintcase.lint_lines(root, sha, notes=True)
+        _, text = lintcase._lint_in_process(root, sha, True)
+        self.assertEqual(["\t".join(l) for l in lines], text.splitlines())
+        for rules in (("SS-", "LINT-ERR"), ("DS-",), None):
+            self.assertEqual(lintcase.lint(root, sha, rules=rules, notes=True), (code, lintcase.tally(lines, rules)))
+
 
 class CollectFilesTest(unittest.TestCase):
     """lint 파일 목록의 공개 함수. 다른 모듈은 비공개 _collect 대신 이것을 쓴다."""

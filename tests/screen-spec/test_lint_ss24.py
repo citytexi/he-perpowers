@@ -41,9 +41,9 @@ class Ss24Test(unittest.TestCase):
             assert DOC_TEXT.count(OLD) == 1
             edits[DOC2] = DOC_TEXT.replace(OLD, content)
         root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), with_v010(edits), git=git)
-        _, got = lintcase.lint(root, sha if git else None)
-        _, text = lintcase._lint_in_process(root, sha if git else None)
-        msgs = sorted(l.split("\t")[3] for l in text.splitlines() if l.startswith("SS-24\t"))
+        _, lines = lintcase.lint_lines(root, sha if git else None)
+        got = lintcase.tally(lines)
+        msgs = sorted(l[3] for l in lines if l[0] == "SS-24")
         return got, msgs
 
     def test_full_coverage_passes(self):

@@ -77,6 +77,47 @@ class CountMixedTest(unittest.TestCase):
         body += "### 사용자 3\n\n1. 이건 비어 있기 때문에 안내를 보여 준다\n2. 미확정\n3. 직접 입력\n"
         self.assertEqual(self.run_count(body), [])
 
+    def test_eo_seo_reason(self):
+        # "-어서/-아서" 까닭(#62)
+        for o in ("입력 칸이 없어서 안내만 보여 준다", "문구가 길어서 두 줄로 쓴다", "항목이 많아서 접어 둔다",
+                  "글자가 어려워서 쉬운 말로 바꾼다"):
+            hits = self.run_count(msg(4, "문구는 어떻게 보여 주나요?", [o, "한 줄로 쓴다"]))
+            self.assertEqual(hits, [(4, "나", o)], o)
+
+    def test_action_manner_not_reason(self):
+        # 탭해서·선택해서·입력해서는 조작 방식이고 이어서는 진행 방식이다. 까닭이 아니다(#62, 24회차 1-splash-new 어시스턴트 57)
+        hits = self.run_count(msg(6, "다시 시도는 어떻게 하나요?",
+                                  ["버튼을 탭해서 다시 시도한다", "목록에서 선택해서 바꾼다", "코드를 입력해서 확인한다",
+                                   "버튼을 눌러서 닫는다", "목록에서 골라서 넣는다", "끊긴 지점부터 이어서 진행한다"]))
+        self.assertEqual(hits, [])
+
+    def test_display_manner_not_reason(self):
+        # 줄바꿈해서·스크롤해서는 보여 주는 방식이다. 까닭이 아니다(25회차 1-splash-new 48·61, 6-splash-minor 12)
+        hits = self.run_count(msg(48, "폰트를 키웠을 때 버튼 문구가 넘치면 어떻게 하나요?",
+                                  ["버튼 문구를 줄바꿈해서 모두 보여 준다", "상태 메시지 영역을 스크롤해서 보여 준다"]))
+        self.assertEqual(hits, [])
+
+    def test_reason_question_without_word(self):
+        # "이유"라는 말이 없는 이유 질문(#62)
+        for q in ("왜 그렇게 정했나요?", "그렇게 정한 까닭은 무엇인가요?"):
+            hits = self.run_count(msg(8, q, ["홈에서 시작하기 때문에", "기다리지 않게 하려고"]))
+            self.assertEqual(hits, [], q)
+
+    def test_guide_line_between_question_and_list(self):
+        # 물음과 목록 사이에 안내 줄이 끼어도 물음을 본다(#62)
+        reason = msg(8, "그렇게 정한 이유는 무엇인가요?\n\n아래에서 고르거나 직접 적어 주세요.",
+                     ["홈에서 시작하기 때문에", "기다리지 않게 하려고"])
+        self.assertEqual(self.run_count(reason), [])
+        o = "한국어만 지원해서 길이 차이가 없다"
+        decision = msg(9, "문구 길이는 어떻게 할까요?\n\n아래에서 고르세요.", ["버튼이 늘어난다", o])
+        self.assertEqual(self.run_count(decision), [(9, "나", o)])
+
+    def test_ellipsis_and_deung_one_sentence(self):
+        # 따옴표 밖 줄임표와 "등. "은 문장을 나누지 않는다(#62)
+        hits = self.run_count(msg(10, "확인 중에는 무엇을 보여 주나요?",
+                                  ["로딩 중... 표시를 띄운다", "로고, 진행 막대 등. 모두 보여 준다"]))
+        self.assertEqual(hits, [])
+
     def test_cli_output_and_exit(self):
         p = self.write(msg(58, "문구 길이는?", ["늘어난다", "한국어만 지원해서 차이가 없다"]), "1-splash-new.md")
         out = io.StringIO()
