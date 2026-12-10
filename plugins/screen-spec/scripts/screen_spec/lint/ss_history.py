@@ -9,12 +9,14 @@ from ..model.compare import same
 from ..model.normal import normalize
 from . import screens, ss_git
 from .core import Issue, guarded
-from .specdoc import _BR, history_items, history_table, load_doc
+from .specdoc import history_items, history_table, load_doc
 from .ss_model import load_model
 
 TITLE = "개정 이력"
 _CHANGED = re.compile(r"(최초|없음|[+~-][a-z][a-z0-9-]*(, [+~-][a-z][a-z0-9-]*)*)")
 _TICKS = re.compile(r"`([^`]*)`")
+# specdoc._BR과 같은 식. specdoc.py는 렌더러 원본 해시에 들어가 손대면 RENDERER_VERSION을 올려야 하므로 여기에 따로 둔다.
+_BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
 
 
 def check(ctx):
@@ -170,10 +172,13 @@ def _items(row):
 
 
 def _is_new(ctx, sf, v):
-    """SS-24·SS-25 대상인가. 이번에 추가한 문서, git 정보가 없으면 폴더에서 가장 큰 버전."""
+    """SS-24·SS-25 대상인가. 이번에 추가한 문서. git 저장소가 아니면 폴더에서 가장 큰 버전.
+
+    git 저장소인데 추가한 문서를 알 수 없으면(기준 ref 없음, 얕은 clone) 대상이 아니다.
+    """
     added = ss_git.added(ctx)
     if added is None:
-        return v == max(sf.versions)
+        return not ctx.is_git and v == max(sf.versions)
     return sf.versions[v].get("md") in added
 
 

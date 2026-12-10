@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, DOC2, FIXTURE02, STEM02, bump, only, with_v010  # noqa: E402
+from lintcase import BASE_OUT, DOC2, FIXTURE02, STEM02, only, with_v010  # noqa: E402
 
 DOC_TEXT = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
 OLD = "요소를 브랜드·안내 영역으로 묶고 노출·전이·기획 속성과 이동 방식을 모델에 적음"
@@ -51,7 +51,7 @@ class Ss25Test(unittest.TestCase):
         self.assertIn("개정 이력 v0.1.0 행의 ~next가 어느 항목에도 없다", msgs)
 
     def test_sign_must_match(self):
-        got, msgs = self.run_lint(FULL.replace("~logo", "-logo"))
+        _, msgs = self.run_lint(FULL.replace("~logo", "-logo"))
         self.assertEqual(len([m for m in msgs if "~logo" in m]), 1)
 
     def test_no_br_row_passes(self):
