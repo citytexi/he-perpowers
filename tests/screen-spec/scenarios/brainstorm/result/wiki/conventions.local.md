@@ -1,6 +1,6 @@
 ---
 tags: [conventions]
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # 이 저장소 전용 계약

@@ -6,60 +6,54 @@ screen:
   app: sample
 version: v0.0.1
 entry:
-  - when: 앱 아이콘을 눌러 실행한다
+  - when: "앱 아이콘으로 앱을 실행해 들어온다"
     from: [external]
 next:
-  - when: 로그인됨
+  - when: "로그인됨"
     to: [H-001]
     transition: replace
-  - when: 로그인 안 됨
+  - when: "로그인 안 됨"
     to: [A-002]
     transition: replace
 elements:
   - id: logo
     type: image
-    description: 로고 애니메이션
+    description: "로고 애니메이션"
     props:
       animation: {kind: lottie}
   - id: retry-button
     type: button
-    description: 재시도 버튼
+    description: "재시도 버튼"
     visible_in: [check-failed, offline]
   - id: exit-button
     type: button
-    description: 앱 종료 버튼
-    visible_in: [retry-failed]
+    description: "앱 종료 버튼"
+    visible_in: [retry-exhausted]
 states:
   - id: default
     kind: default
-    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다.
+    description: "로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다."
     transitions:
-      - when: 3.5초를 채우고 확인이 끝남
-        to: next
-      - when: 확인 실패
+      - when: "3.5초를 채우고 로그인됨"
+        to: H-001
+      - when: "3.5초를 채우고 로그인 안 됨"
+        to: A-002
+      - when: "확인 실패"
         to: check-failed
-      - when: 오프라인
+      - when: "버전 확인과 로그인 상태 확인 중 하나만 성공"
+        to: check-failed
+      - when: "오프라인"
         to: offline
   - id: check-failed
     kind: error-recoverable
-    description: 확인 실패. 재시도 버튼을 보여 준다.
-    transitions:
-      - when: 재시도한 확인이 성공
-        to: next
-      - when: 재시도가 거듭 실패
-        to: retry-failed
-  - id: retry-failed
+    description: "확인 실패. 재시도 버튼을 보여 준다"
+  - id: retry-exhausted
     kind: error-unrecoverable
-    description: 재시도가 거듭 실패. 앱 종료 버튼만 남긴다.
+    description: "재시도가 거듭 실패하면 앱 종료 버튼만 남긴다."
     transitions:
-      - when: 탭
+      - when: "탭"
         by: exit-button
         to: external
   - id: offline
     kind: offline
-    description: 오프라인. 재시도 버튼을 보여 준다.
-    transitions:
-      - when: 재시도한 확인이 성공
-        to: next
-      - when: 재시도가 거듭 실패
-        to: retry-failed
+    description: "오프라인. 재시도 버튼을 보여 준다"
