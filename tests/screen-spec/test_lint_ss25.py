@@ -35,9 +35,9 @@ class Ss25Test(unittest.TestCase):
             assert DOC_TEXT.count(OLD) == 1
             edits[DOC2] = DOC_TEXT.replace(OLD, content)
         root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), with_v010(edits))
-        _, got = lintcase.lint(root, sha)
-        _, text = lintcase._lint_in_process(root, sha)
-        msgs = sorted(l.split("\t")[3] for l in text.splitlines() if l.startswith("SS-25\t"))
+        _, lines = lintcase.lint_lines(root, sha)
+        got = lintcase.tally(lines)
+        msgs = sorted(l[3] for l in lines if l[0] == "SS-25")
         return got, msgs
 
     def test_full_coverage_passes(self):
