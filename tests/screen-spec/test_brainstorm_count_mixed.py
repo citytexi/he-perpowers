@@ -91,6 +91,12 @@ class CountMixedTest(unittest.TestCase):
                                    "버튼을 눌러서 닫는다", "목록에서 골라서 넣는다", "끊긴 지점부터 이어서 진행한다"]))
         self.assertEqual(hits, [])
 
+    def test_display_manner_not_reason(self):
+        # 줄바꿈해서·스크롤해서는 보여 주는 방식이다. 까닭이 아니다(25회차 1-splash-new 48·61, 6-splash-minor 12)
+        hits = self.run_count(msg(48, "폰트를 키웠을 때 버튼 문구가 넘치면 어떻게 하나요?",
+                                  ["버튼 문구를 줄바꿈해서 모두 보여 준다", "상태 메시지 영역을 스크롤해서 보여 준다"]))
+        self.assertEqual(hits, [])
+
     def test_reason_question_without_word(self):
         # "이유"라는 말이 없는 이유 질문(#62)
         for q in ("왜 그렇게 정했나요?", "그렇게 정한 까닭은 무엇인가요?"):
