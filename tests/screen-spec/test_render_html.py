@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
-from lintcase import M2, with_v010  # noqa: E402
+from lintcase import M2, bump, with_v010  # noqa: E402
 from screen_spec import render  # noqa: E402
 from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
@@ -100,6 +100,28 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn('<body class="device-phone">', out)
         self.assertEqual(out.count('class="ss-wire"'), 4)
         self.assertNotIn("\r", out)
+
+    def test_one_cell_per_state(self):
+        out = self.out
+        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out)
+        self.assertEqual(cells, ["default", "loading", "check-failed", "offline"])
+        self.assertEqual(len(re.findall(r'<div class="ss-frame" data-state="[^"]+" data-version="v0\.1\.0">', out)), 4)
+        self.assertNotRegex(out, r'<section class="ss-wire" data-state="[^"]+" hidden>')
+
+    def test_frame_label(self):
+        self.assertIn('<p class="ss-frame-label"><b>default</b> 기본</p>', self.out)
+        self.assertIn('<p class="ss-frame-label"><b>check-failed</b> 에러(사용자가 해결 가능)</p>', self.out)
+
+    def test_missing_cell_starts_hidden(self):
+        """직전 버전에만 있는 상태(empty)는 숨은 칸으로 그린다."""
+        added = bump("v0.1.1", "| v0.1.1 | 2026-11-28 | 빈 상태 추가 | `+empty` |",
+                     model_sub=[("states:\n", "states:\n  - id: empty\n    kind: empty\n")], base=with_v010())
+        removed = bump("v0.1.2", "| v0.1.2 | 2026-11-29 | 빈 상태 삭제 | `-empty` |",
+                       model_sub=[("  - id: empty\n    kind: empty\n", "")], base=added)
+        out = render_screen(collect(removed).inputs[3])
+        cell = re.search(r'<div class="ss-cell is-missing" data-state="empty" hidden>.*?</div></div>', out, re.S).group(0)
+        self.assertIn('<section class="ss-wire is-missing" data-state="empty">이 버전에 없는 상태</section>', cell)
+        self.assertIn('<p class="ss-frame-label"><b>empty</b> 빈</p>', cell)
 
     def test_slots_and_panels(self):
         out = self.out
