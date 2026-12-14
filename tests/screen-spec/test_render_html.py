@@ -266,6 +266,29 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertNotIn("setZoom", block)
         self.assertNotIn("fit(", block)
 
+    def test_space_only_over_stage(self):
+        """마우스가 캔버스 밖(패널 위)이면 Space는 브라우저 기본 동작(스크롤)을 한다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }')
+        guard = js[js.rfind("function", 0, start):start]
+        self.assertIn("if (!overStage) { return; }", guard)
+        self.assertIn('addEventListener("pointerleave"', js)
+
+    def test_reveal_cell_excludes_scrollbar(self):
+        """칸 보임 판정은 세로 스크롤바 폭을 뺀 보이는 영역으로 한다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function revealCell(")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("stage.clientLeft + stage.clientWidth", body)
+        self.assertNotIn("s.right", body)
+
+    def test_label_click_keeps_selection(self):
+        """다른 칸 이름표를 누르면 현재 상태만 바뀌고 선택은 그대로다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('document.addEventListener("click"')
+        handler = js[start:js.index("\n  });\n", start)]
+        self.assertLess(handler.index('t.closest(".ss-frame-label")'), handler.index("select(null);\n      pickCell(t);"))
+
     def test_js_cells(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         for needle in ('".ss-cell:not(.is-missing)"', "function cellOf(", "function revealCell(", '"is-current"'):
