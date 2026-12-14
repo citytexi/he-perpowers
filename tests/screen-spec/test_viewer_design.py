@@ -180,6 +180,13 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("background: var(--ss-wire-bg)", body)
         self.assertIn("color: var(--ss-wire-text)", body)
 
+    def test_panels_overlay_only_when_narrow(self):
+        css = CSS.read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 1099px)", css)
+        outside = css[:css.index("@media (max-width: 1099px)")]
+        self.assertNotIn("is-panels-open", outside)
+        self.assertIn("#ss-panels { display: none; }", outside)
+
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
         self.assertEqual(dark, ["body.dark .ss-frame, body.dark .ss-before"])

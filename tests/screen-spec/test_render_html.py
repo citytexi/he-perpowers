@@ -245,6 +245,9 @@ class ViewerControlsTest(unittest.TestCase):
         self.assertIn('<select id="ss-device" class="ss-select" aria-label="기기 보기">', self.out)
         self.assertIn('<button type="button" class="ss-tool" data-zoom="fit">맞춤</button>', self.out)
 
+    def test_panels_button(self):
+        self.assertIn('<button type="button" class="ss-tool" id="ss-panels" aria-expanded="false">패널</button>', self.out)
+
 
 class ViewerAssetTest(unittest.TestCase):
     def test_js_contract(self):
@@ -253,6 +256,15 @@ class ViewerAssetTest(unittest.TestCase):
             self.assertIn(needle, js)
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
             self.assertNotIn(banned, js)
+
+    def test_js_panels_toggle(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('getElementById("ss-panels")')
+        block = js[start:js.index("\n  }\n", start)]
+        self.assertIn('"is-panels-open"', block)
+        self.assertIn('"aria-expanded"', block)
+        self.assertNotIn("setZoom", block)
+        self.assertNotIn("fit(", block)
 
     def test_js_cells(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")

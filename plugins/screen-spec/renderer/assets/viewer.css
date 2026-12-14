@@ -42,6 +42,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-toggle { display: inline-flex; align-items: center; gap: var(--ss-space-xs); color: var(--ss-text); font-size: var(--ss-text-label); cursor: pointer; }
 .ss-toggle input { margin: 0; accent-color: var(--ss-primary); }
 .ss-select { background: var(--ss-bg); color: var(--ss-text); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-sm); padding: 2px var(--ss-space-sm); font: inherit; font-size: var(--ss-text-label); }
+#ss-panels { display: none; }
 
 /* 본문 배치: 왼쪽 패널, 캔버스, 오른쪽 패널 */
 .ss-main { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
@@ -215,3 +216,13 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
 .ss-el.d-warn { outline: 2px solid var(--ss-warn); outline-offset: 2px; }
 .ss-el.is-hover { outline-color: var(--ss-primary); }
 .ss-el.is-selected { outline-color: var(--ss-primary); }
+
+/* 좁은 창: 좌우 패널을 접고, 상단 막대의 패널 버튼이 둘을 캔버스 위에 겹쳐 연다. 캔버스 폭은 그대로라 배율이 바뀌지 않는다 */
+@media (max-width: 1099px) {
+  #ss-panels { display: inline-block; }
+  .ss-main { grid-template-columns: 1fr; position: relative; }
+  .ss-left, .ss-right { display: none; }
+  body.is-panels-open .ss-left, body.is-panels-open .ss-right { display: block; position: absolute; top: 0; bottom: 0; z-index: 3; }
+  body.is-panels-open .ss-left { left: 0; width: 260px; }
+  body.is-panels-open .ss-right { right: 0; width: 320px; }
+}

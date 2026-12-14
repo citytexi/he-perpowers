@@ -119,6 +119,7 @@ def _top(inp, label, d, modes=True):
         '<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>',
         '<label class="ss-toggle"><input type="checkbox" id="ss-show-hidden"> 숨은 요소 보기</label>',
         f'<select id="ss-device" class="ss-select" aria-label="기기 보기">{devices}</select>',
+        '<button type="button" class="ss-tool" id="ss-panels" aria-expanded="false">패널</button>',
         f'<span class="ss-versions">renderer {esc(RENDERER_VERSION)} · schema {esc(inp.schema_version)}</span>',
         "</header>",
     ])

@@ -382,6 +382,14 @@
   });
 
   /* 상단 막대 */
+  // 좁은 창(1100px 미만)에서 접힌 좌우 패널을 캔버스 위에 겹쳐 연다. 배율은 건드리지 않는다
+  var panelsBtn = document.getElementById("ss-panels");
+  if (panelsBtn) {
+    panelsBtn.addEventListener("click", function () {
+      var open = body.classList.toggle("is-panels-open");
+      panelsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
   var device = document.getElementById("ss-device");
   if (device) {
     device.addEventListener("change", function () {
