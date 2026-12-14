@@ -34,7 +34,7 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .ss-frame-label { margin: 0 0 4px; font-size: 11px; color: #666; }
 .ss-frame-label b { color: #222; }
 .ss-cell.is-current .ss-frame-label b { color: #36c; }
-.ss-cell.is-current .ss-frame { outline: 2px solid #36c; outline-offset: 3px; }
+body:not(.is-compare) .ss-cell.is-current .ss-frame { outline: 2px solid #36c; outline-offset: 3px; }
 body.is-compare .ss-frame-label { display: none; }
 .ss-stage.is-panning, body.is-space .ss-stage { cursor: grab; }
 .ss-stage.is-panning { cursor: grabbing; user-select: none; }

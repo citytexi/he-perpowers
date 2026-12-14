@@ -243,6 +243,28 @@ class ViewerAssetTest(unittest.TestCase):
         guard = js[js.rfind("function", 0, start):start]
         self.assertIn("INPUT", guard)
 
+    def test_reveal_cell_scrolls_stage_only(self):
+        """scrollIntoView는 overflow:hidden인 .ss-center까지 스크롤해 칩 줄을 가린다. 캔버스 가로 스크롤만 쓴다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function revealCell(")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertNotIn("scrollIntoView", body)
+        self.assertIn("stage.scrollLeft", body)
+        self.assertNotIn("scrollTop", body)
+
+    def test_fit_floor_keeps_current_state(self):
+        """맞춤 하한일 때 왼쪽에 두는 칸은 현재 상태(해시로 연 상태). 해시가 없으면 현재 상태가 기본 상태다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function fit()")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("cellOf(current)", body)
+        self.assertNotIn("default_state", body)
+
+    def test_current_cell_outline_only_in_inspect(self):
+        css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
+        self.assertIn("body:not(.is-compare) .ss-cell.is-current .ss-frame {", css)
+        self.assertNotRegex(css, r"(^|\n)\.ss-cell\.is-current \.ss-frame \{")
+
     def test_hash_decode_is_guarded(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         calls = [m.start() for m in re.finditer(r"decodeURIComponent\(", js)]

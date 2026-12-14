@@ -46,8 +46,12 @@
     return Array.prototype.filter.call(cells, function (c) { return c.getAttribute("data-state") === id; })[0] || null;
   }
   function revealCell(id) {
+    // 브라우저 기본 스크롤(요소 보이기)은 overflow:hidden인 .ss-center까지 움직여 칩 줄을 가린다. 캔버스를 가로로만, 칸이 밖에 있을 때만 옮긴다
     var c = cellOf(id);
-    if (c) { c.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+    if (!c || !stage || c.hidden) { return; }
+    var r = c.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    if (r.left < s.left) { stage.scrollLeft += r.left - s.left - 12; }
+    else if (r.right > s.right) { stage.scrollLeft += Math.min(r.right - s.right + 12, r.left - s.left - 12); }
   }
   function elNodes(id) {
     return Array.prototype.filter.call(document.querySelectorAll(".ss-el, .ss-layer[data-el]"), function (n) { return n.getAttribute("data-el") === id; });
@@ -277,13 +281,13 @@
     if (out) { out.textContent = zoom + "%"; }
   }
   function fit() {
-    // 폭만 맞춘다(프레임은 내용만큼 세로로 늘어나고 세로는 스크롤로 본다). 하한에 걸리면 기본 상태 칸을 왼쪽에 둔다
+    // 폭만 맞춘다(프레임은 내용만큼 세로로 늘어나고 세로는 스크롤로 본다). 하한에 걸리면 현재 상태 칸(해시가 없으면 기본 상태)을 왼쪽에 둔다
     if (!frame || !stage) { return; }
     var w = frame.offsetWidth;
     if (!w) { return; }
     var z = (stage.clientWidth - 24) / w * 100;
     setZoom(Math.max(FIT_MIN, Math.min(FIT_MAX, z)));
-    var c = z < FIT_MIN ? cellOf(data.default_state) : null;
+    var c = z < FIT_MIN ? cellOf(current) : null;
     if (c) { stage.scrollLeft += c.getBoundingClientRect().left - stage.getBoundingClientRect().left - 12; }
   }
   each(document.querySelectorAll("[data-zoom]"), function (b) {
