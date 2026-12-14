@@ -222,6 +222,12 @@ class ViewerAssetTest(unittest.TestCase):
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
             self.assertNotIn(banned, js)
 
+    def test_js_cells(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for needle in ('".ss-cell:not(.is-missing)"', "function cellOf(", "function revealCell(", '"is-current"'):
+            self.assertIn(needle, js)
+        self.assertNotIn('stateIds(".ss-wire', js)
+
     def test_hash_decode_is_guarded(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         calls = [m.start() for m in re.finditer(r"decodeURIComponent\(", js)]

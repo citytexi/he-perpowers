@@ -11,9 +11,9 @@
   function stateIds(selector) {
     return Array.prototype.map.call(document.querySelectorAll(selector), function (w) { return w.getAttribute("data-state"); });
   }
-  var states = stateIds(".ss-wire:not(.is-missing)");   // 지금 버전 상태
-  var compareStates = stateIds(".ss-wire");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
-  var wires = document.querySelectorAll(".ss-wire");
+  var states = stateIds(".ss-cell:not(.is-missing)");   // 지금 버전 상태
+  var compareStates = stateIds(".ss-cell");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
+  var cells = document.querySelectorAll(".ss-cell");    // 캔버스 칸: 상태마다 하나
   var beforeWires = document.querySelectorAll(".ss-wire-before");
   var beforeBox = document.querySelector(".ss-before");
   var legend = document.querySelector(".ss-legend");
@@ -41,6 +41,13 @@
   var DIFF_CLASSES = ["d-add", "d-mod", "d-mov", "d-del", "d-warn"];
 
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
+  function cellOf(id) {
+    return Array.prototype.filter.call(cells, function (c) { return c.getAttribute("data-state") === id; })[0] || null;
+  }
+  function revealCell(id) {
+    var c = cellOf(id);
+    if (c) { c.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  }
   function elNodes(id) {
     return Array.prototype.filter.call(document.querySelectorAll(".ss-el, .ss-layer[data-el]"), function (n) { return n.getAttribute("data-el") === id; });
   }
@@ -85,7 +92,12 @@
   /* 상태 전환 */
   function applyState(id) {
     current = id;
-    each(wires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
+    // 검사 모드: 지금 버전 칸을 모두 보인다. 비교 모드: 현재 상태 칸 하나만(#72 전까지 지금 모양 그대로)
+    each(cells, function (c) {
+      var on = c.getAttribute("data-state") === id;
+      c.classList.toggle("is-current", on);
+      c.hidden = mode === "compare" ? !on : c.classList.contains("is-missing");
+    });
     each(beforeWires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
     each(document.querySelectorAll(".ss-center .ss-tab[data-state]"), function (t) { t.classList.toggle("is-active", t.getAttribute("data-state") === id); });
     each(document.querySelectorAll(".ss-node[data-state]"), function (n) { n.classList.toggle("is-current", n.getAttribute("data-state") === id); });
@@ -101,8 +113,15 @@
     });
     renderProps();
     setZoom(zoom);
+    if (mode !== "compare") { revealCell(id); }
   }
   function gotoState(id) { go(mode, id); }
+  function pickCell(target) {
+    // 검사 모드에서 칸 안을 누르면 그 칸이 현재 상태가 된다
+    if (mode === "compare") { return; }
+    var c = target.closest(".ss-cell");
+    if (c && c.getAttribute("data-state") !== current) { gotoState(c.getAttribute("data-state")); }
+  }
 
   /* 모드 전환. 비교 모드는 직전 버전 프레임·삭제 레이어·범례를 보이고 변경 클래스를 붙인다 */
   function diffClasses(e) {
@@ -228,10 +247,11 @@
     var layer = t.closest(".ss-layer");
     if (layer) { select(layer.getAttribute("data-el")); return; }
     var el = t.closest(".ss-wire .ss-el[data-el], .ss-wire-before .ss-el[data-el]");
-    if (el) { select(el.getAttribute("data-el")); return; }
+    if (el) { select(el.getAttribute("data-el")); pickCell(t); return; }
     if (t.closest(".ss-frame, .ss-center")) {
       if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
       select(null);
+      pickCell(t);
     }
   });
 
