@@ -69,6 +69,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-center .ss-tab { flex: none; appearance: none; border: 1px solid var(--ss-line); border-radius: var(--ss-radius-full); background: var(--ss-panel); color: var(--ss-text); font: inherit; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); padding: 2px var(--ss-space-md); white-space: nowrap; cursor: pointer; }
 .ss-center .ss-tab:hover { background: var(--ss-raise); }
 .ss-center .ss-tab.is-active { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-primary); }
+.ss-center .ss-tab small { font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
+.ss-center .ss-tab.is-active small { color: inherit; }
 .ss-center .ss-tab.is-removed-state { border-style: dashed; color: var(--ss-text-dim); }
 
 /* 캔버스 칸: 상태마다 이름표(frame-label) + 프레임 하나. 줄을 바꾸지 않는다 */
@@ -172,12 +174,12 @@ body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: 
 .ss-chip.is-unspecified { border-style: dashed; }
 
 /* 이력 패널 */
-.ss-hist-row { border-left: 2px solid var(--ss-line); padding: 2px var(--ss-space-sm); margin: var(--ss-space-sm) 0; }
+.ss-hist-row { border-top: 1px solid var(--ss-line); padding: var(--ss-space-sm) 0; margin: 0; }
 .ss-hist-row h3 { margin: 0; font-size: var(--ss-text-body); font-weight: var(--ss-weight-title); }
 .ss-hist-item { margin: 2px 0; padding: 2px var(--ss-space-xs); border-radius: var(--ss-radius-sm); font-size: var(--ss-text-label); }
 .ss-hist-item.is-related { background: var(--ss-primary-bg); }
 .ss-hist-error { color: var(--ss-del); }
-.ss-hist-row.is-unexplained { border-left-color: var(--ss-warn); }
+.ss-hist-row.is-unexplained h3 { color: var(--ss-warn); }
 .ss-reason { border-left: 2px solid var(--ss-add); padding-left: var(--ss-space-xs); }
 .ss-reason.is-warn { border-left-color: var(--ss-warn); }
 
