@@ -226,6 +226,26 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn("&lt;/script&gt;&lt;script&gt;alert(1)", out)
 
 
+class ViewerControlsTest(unittest.TestCase):
+    """뷰어 컨트롤은 컴포넌트 클래스를 갖는다(브라우저 기본 버튼 모양을 쓰지 않는다)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = render_screen(second_input())
+
+    def test_no_bare_buttons(self):
+        head = self.out[:self.out.index('<div class="ss-stage">')]
+        tail = self.out[self.out.index('<div class="ss-zoom">'):]
+        for chunk in (head, tail):
+            for tag in re.findall(r"<button[^>]*>", chunk):
+                self.assertRegex(tag, r'class="ss-', tag)
+
+    def test_top_controls_have_component_classes(self):
+        self.assertIn('<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>', self.out)
+        self.assertIn('<select id="ss-device" class="ss-select" aria-label="기기 보기">', self.out)
+        self.assertIn('<button type="button" class="ss-tool" data-zoom="fit">맞춤</button>', self.out)
+
+
 class ViewerAssetTest(unittest.TestCase):
     def test_js_contract(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")

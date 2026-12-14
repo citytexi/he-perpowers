@@ -130,5 +130,60 @@ class DesignTokenTest(unittest.TestCase):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
 
 
+WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")
+SIZED = ("font-size", "border-radius", "padding", "margin", "gap")
+ALLOWED_PX = {"0", "1", "2"}
+
+
+def is_wire_rule(sel):
+    """쉼표로 나눈 선택자 하나하나가 와이어프레임 표시를 담으면 와이어프레임 규칙이다."""
+    return all(any(m in part for m in WIRE_MARKERS) for part in sel.split(","))
+
+
+def declarations(body):
+    return [(name.strip().lower(), val.strip()) for name, val in re.findall(r"([\w-]+)\s*:\s*([^;]+)", body)]
+
+
+class ViewerCssTest(unittest.TestCase):
+    def rules(self):
+        return css_rules(CSS.read_text(encoding="utf-8"))
+
+    def test_wire_markers_fixed(self):
+        self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text"))
+
+    def test_no_raw_colors(self):
+        """:root 밖에서는 와이어프레임 규칙까지 색을 토큰으로만 쓴다."""
+        for sel, body in self.rules():
+            if sel == ":root":
+                continue
+            rest = re.sub(r"var\(--ss-[\w-]+\)", "", body)
+            self.assertNotRegex(rest, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", sel)
+
+    def test_no_raw_sizes_outside_wireframe(self):
+        for sel, body in self.rules():
+            if sel == ":root" or is_wire_rule(sel):
+                continue
+            for name, val in declarations(body):
+                if not name.startswith(SIZED):
+                    continue
+                rest = re.sub(r"var\(--ss-[\w-]+\)", "", val)
+                for num, _unit in re.findall(r"(?<![\w.-])(\d*\.?\d+)(px|rem)\b", rest):
+                    self.assertIn(num, ALLOWED_PX, f"{sel} {{ {name}: {val} }}")
+
+    def test_components_have_selectors(self):
+        css = CSS.read_text(encoding="utf-8")
+        for name in front_matter()["components"]:
+            self.assertIsNotNone(re.search(r"\.ss-" + re.escape(name) + r"(?![\w-])", css), name)
+
+    def test_frame_uses_wire_colors(self):
+        body = dict(self.rules())[".ss-frame, .ss-before"]
+        self.assertIn("background: var(--ss-wire-bg)", body)
+        self.assertIn("color: var(--ss-wire-text)", body)
+
+    def test_dark_device_inverts_frames_only(self):
+        dark = [s for s, _ in self.rules() if "body.dark" in s]
+        self.assertEqual(dark, ["body.dark .ss-frame, body.dark .ss-before"])
+
+
 if __name__ == "__main__":
     unittest.main()
