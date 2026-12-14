@@ -1,0 +1,134 @@
+"""뷰어 디자인 테스트: DESIGN.md 토큰과 viewer.css :root 일치, 원값 금지, 컴포넌트 선택자, 대비.
+
+DESIGN.md는 렌더러 입력이 아니다. 두 파일을 각각 손으로 쓰고 이 테스트가 둘이 맞는지 본다.
+실행: python3 -m unittest discover -s tests/screen-spec -p 'test_viewer_design.py' -v
+"""
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
+
+from screen_spec import yamlio  # noqa: E402
+
+PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
+DESIGN = PLUGIN_DIR / "renderer/DESIGN.md"
+CSS = PLUGIN_DIR / "renderer/assets/viewer.css"
+
+
+def front_matter():
+    """DESIGN.md 첫 --- 사이의 YAML."""
+    text = DESIGN.read_text(encoding="utf-8")
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    return yamlio.load_text(m.group(1))
+
+
+def _norm(value):
+    return str(value).strip().lower()
+
+
+def expected_vars():
+    """DESIGN.md 앞머리를 이름 규칙으로 옮긴 CSS 변수 {이름: 값}."""
+    fm = front_matter()
+    out = {}
+    for k, v in fm["colors"].items():
+        out["--ss-" + k] = _norm(v)
+    for k, v in fm["spacing"].items():
+        out[("--ss-" + k) if k.startswith("device-") else ("--ss-space-" + k)] = _norm(v)
+    for k, v in fm["rounded"].items():
+        out["--ss-radius-" + k] = _norm(v)
+    for k, style in fm["typography"].items():
+        out["--ss-text-" + k] = _norm(style["fontSize"])
+        out["--ss-weight-" + k] = _norm(style["fontWeight"])
+        out["--ss-leading-" + k] = _norm(style["lineHeight"])
+    return out
+
+
+def css_rules(text):
+    """주석을 지운 CSS의 (선택자, 선언 본문) 목록. @media 안 규칙은 한 단계 펼친다."""
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    out, i = [], 0
+    while True:
+        start = text.find("{", i)
+        if start < 0:
+            return out
+        sel = text[i:start].strip()
+        if sel.startswith("@media"):
+            depth, j = 1, start + 1
+            while depth:
+                depth += {"{": 1, "}": -1}.get(text[j], 0)
+                j += 1
+            out += css_rules(text[start + 1:j - 1])
+            i = j
+        else:
+            end = text.index("}", start)
+            out.append((" ".join(sel.split()), text[start + 1:end].strip()))
+            i = end + 1
+
+
+def root_vars():
+    out = {}
+    for sel, body in css_rules(CSS.read_text(encoding="utf-8")):
+        if sel == ":root":
+            for name, val in re.findall(r"(--ss-[\w-]+)\s*:\s*([^;]+);", body):
+                out[name] = _norm(val)
+    return out
+
+
+def _luminance(hex6):
+    def ch(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    h = hex6.lstrip("#")
+    r, g, b = (int(h[n:n + 2], 16) for n in (0, 2, 4))
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast(a, b):
+    """WCAG 2.x 대비(6자리 hex)."""
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+class DesignTokenTest(unittest.TestCase):
+    def test_sections_in_order(self):
+        text = DESIGN.read_text(encoding="utf-8")
+        heads = re.findall(r"^## (.+)$", text, re.M)
+        self.assertEqual(heads, ["Overview", "Colors", "Typography", "Layout", "Shapes", "Components", "Do's and Don'ts"])
+        self.assertEqual(front_matter()["version"], "alpha")
+
+    def test_tokens_match_root(self):
+        self.assertEqual(root_vars(), expected_vars())
+
+    def test_spec_values(self):
+        v = expected_vars()
+        self.assertEqual(v["--ss-primary-bg"], "#0d99ff26")
+        self.assertEqual(v["--ss-space-xl"], "24px")
+        self.assertEqual(v["--ss-radius-full"], "999px")
+        self.assertEqual(v["--ss-text-body"], "13px")
+        self.assertEqual(v["--ss-device-tablet"], "768px")
+
+    def test_diff_colors_unchanged(self):
+        v = expected_vars()
+        self.assertEqual([v["--ss-" + k] for k in ("add", "mod", "mov", "del", "warn")],
+                         ["#2fbf71", "#f5a623", "#b07cff", "#ff5c5c", "#ff8a3d"])
+
+    def test_component_values_are_refs(self):
+        fm = front_matter()
+        for name, props in fm["components"].items():
+            for prop, val in props.items():
+                m = re.fullmatch(r"\{(colors|spacing|rounded|typography)\.([\w-]+)\}", str(val))
+                self.assertIsNotNone(m, f"{name}.{prop}")
+                self.assertIn(m.group(2), fm[m.group(1)], f"{name}.{prop}")
+
+    def test_contrast_aa(self):
+        c = front_matter()["colors"]
+        for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"),
+                       ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
+            self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
+
+
+if __name__ == "__main__":
+    unittest.main()
