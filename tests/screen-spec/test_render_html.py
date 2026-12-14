@@ -228,6 +228,21 @@ class ViewerAssetTest(unittest.TestCase):
             self.assertIn(needle, js)
         self.assertNotIn('stateIds(".ss-wire', js)
 
+    def test_js_fit_and_pan(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for needle in ("FIT_MIN = 50", "FIT_MAX = 100", "DRAG_SLOP = 4", "pointerdown", "setPointerCapture",
+                       'pointerType === "touch"', '"is-panning"', '"is-space"'):
+            self.assertIn(needle, js)
+        start = js.index("function fit()")
+        fit_body = js[start:js.index("\n  }\n", start)]
+        self.assertNotIn("clientHeight", fit_body)
+
+    def test_space_ignored_in_inputs(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('e.key === " "')
+        guard = js[js.rfind("function", 0, start):start]
+        self.assertIn("INPUT", guard)
+
     def test_hash_decode_is_guarded(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         calls = [m.start() for m in re.finditer(r"decodeURIComponent\(", js)]
