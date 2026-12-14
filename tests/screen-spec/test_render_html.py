@@ -108,6 +108,16 @@ class RenderScreenTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<div class="ss-frame" data-state="[^"]+" data-version="v0\.1\.0">', out)), 4)
         self.assertNotRegex(out, r'<section class="ss-wire" data-state="[^"]+" hidden>')
 
+    def test_cell_nesting(self):
+        for sid in ("default", "loading", "check-failed", "offline"):
+            self.assertRegex(self.out, r'<div class="ss-cell" data-state="%s"><p class="ss-frame-label">.*?</p>'
+                                       r'<div class="ss-frame" data-state="%s" data-version="v0\.1\.0">\n'
+                                       r'<section class="ss-wire" data-state="%s">' % (sid, sid, sid))
+
+    def test_label_without_kind(self):
+        self.assertEqual(html_viewer._cell("x", None, "v1", "", False).split("<div class=\"ss-frame\"")[0],
+                         '<div class="ss-cell" data-state="x"><p class="ss-frame-label"><b>x</b></p>')
+
     def test_frame_label(self):
         self.assertIn('<p class="ss-frame-label"><b>default</b> 기본</p>', self.out)
         self.assertIn('<p class="ss-frame-label"><b>check-failed</b> 에러(사용자가 해결 가능)</p>', self.out)
@@ -122,6 +132,8 @@ class RenderScreenTest(unittest.TestCase):
         cell = re.search(r'<div class="ss-cell is-missing" data-state="empty" hidden>.*?</div></div>', out, re.S).group(0)
         self.assertIn('<section class="ss-wire is-missing" data-state="empty">이 버전에 없는 상태</section>', cell)
         self.assertIn('<p class="ss-frame-label"><b>empty</b> 빈</p>', cell)
+        self.assertGreater(out.index('<div class="ss-cell is-missing" data-state="empty"'),
+                           out.index('<div class="ss-cell" data-state="offline"'))
 
     def test_slots_and_panels(self):
         out = self.out
@@ -238,10 +250,43 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertNotIn("clientHeight", fit_body)
 
     def test_space_ignored_in_inputs(self):
+        """입력 칸에서는 Space를 가로채지 않는다. 버튼은 가로챈다(포커스가 남은 버튼이 눌리지 않게)."""
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
-        start = js.index('e.key === " "')
+        start = js.index('if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }')
         guard = js[js.rfind("function", 0, start):start]
-        self.assertIn("INPUT", guard)
+        self.assertIn('if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }', guard)
+        self.assertNotIn("BUTTON", guard)
+
+    def test_space_keyup_does_not_press_button(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('addEventListener("keyup"')
+        handler = js[start:js.index("});", start)]
+        self.assertIn("preventDefault", handler)
+
+    def test_pan_ends_without_button(self):
+        """버튼을 뗀 이벤트를 놓쳐도(캔버스 밖, 스크롤바, 창 전환) 이동이 이어지지 않는다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        down = js[js.index('addEventListener("pointerdown"'):js.index('addEventListener("pointermove"')]
+        self.assertLess(down.index("pan = null;"), down.index("return;"))
+        self.assertIn("e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight", down)
+        self.assertIn('closest(".ss-frame, .ss-before")', down)
+        move = js[js.index('addEventListener("pointermove"'):js.index("var endPan")]
+        self.assertIn("(e.buttons & 1) === 0", move)
+
+    def test_fit_once_per_mode_after_state(self):
+        """맞춤은 모드마다 처음 들어갈 때 한 번, 현재 상태가 정해진 뒤에."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function applyHash()")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertLess(body.index("applyState("), body.index("fit();"))
+        self.assertIn("fitted[mode]", body)
+        tail = js[js.rindex("applyHash();"):]
+        self.assertNotIn("fit();", tail)
+
+    def test_only_layer_row_uses_scroll_into_view(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        self.assertEqual(js.count("scrollIntoView"), 1)
+        self.assertIn("row.scrollIntoView", js)
 
     def test_reveal_cell_scrolls_stage_only(self):
         """scrollIntoView는 overflow:hidden인 .ss-center까지 스크롤해 칩 줄을 가린다. 캔버스 가로 스크롤만 쓴다."""

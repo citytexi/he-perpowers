@@ -88,10 +88,12 @@
     var h = hashFor(m, id);
     if (location.hash.replace(/^#/, "") === h) { applyHash(); } else { location.hash = h; }
   }
+  var fitted = {};   // 모드마다 처음 들어갈 때 한 번만 맞춘다. 창 크기가 바뀌어도 배율을 바꾸지 않는다
   function applyHash() {
     var h = readHash();
     applyMode(h.mode);
     applyState(h.state);
+    if (!fitted[mode]) { fitted[mode] = true; fit(); }
   }
 
   /* 상태 전환 */
@@ -308,13 +310,16 @@
   var pan = null, swallowClick = false;
   if (stage) {
     stage.addEventListener("pointerdown", function (e) {
+      pan = null;   // 뗀 이벤트를 놓쳐 남은 이동은 버린다
       swallowClick = false;
       if (e.pointerType === "touch" || e.button !== 0) { return; }
-      if (!body.classList.contains("is-space") && e.target.closest(".ss-frame")) { return; }
+      if (e.target === stage && (e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight)) { return; }   // 스크롤바
+      if (!body.classList.contains("is-space") && e.target.closest(".ss-frame, .ss-before")) { return; }
       pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, moving: false };
     });
     stage.addEventListener("pointermove", function (e) {
       if (!pan || e.pointerId !== pan.id) { return; }
+      if ((e.buttons & 1) === 0) { endPan(e); return; }   // 버튼을 캔버스 밖에서 뗐거나 창을 바꿨다
       var dx = e.clientX - pan.x, dy = e.clientY - pan.y;
       if (!pan.moving) {
         if (Math.abs(dx) <= DRAG_SLOP && Math.abs(dy) <= DRAG_SLOP) { return; }
@@ -339,10 +344,15 @@
   }
   document.addEventListener("keydown", function (e) {
     var tag = e.target && e.target.tagName;
-    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || tag === "BUTTON") { return; }
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
     if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }
   });
-  document.addEventListener("keyup", function (e) { if (e.key === " ") { body.classList.remove("is-space"); } });
+  // 포커스가 남은 버튼이 Space를 뗄 때 눌리지 않게 막는다
+  document.addEventListener("keyup", function (e) {
+    if (e.key !== " " || !body.classList.contains("is-space")) { return; }
+    e.preventDefault();
+    body.classList.remove("is-space");
+  });
   window.addEventListener("blur", function () { body.classList.remove("is-space"); });
 
   /* 키보드 */
@@ -579,5 +589,4 @@
   setZoom(100);
   select(null);
   applyHash();
-  fit();   // 처음 열 때만. 창 크기가 바뀌어도 배율을 바꾸지 않는다
 })();
