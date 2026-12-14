@@ -22,6 +22,7 @@ colors:
   wire-text: "#333333"
   wire-line: "#888888"
   wire-error: "#bb3333"
+  wire-pin: "#3366cc"
 typography:
   caption:
     fontSize: 11px
@@ -130,7 +131,7 @@ components:
 - `primary`는 선택, 현재 상태, 링크에만 쓴다. `primary-bg`는 선택된 칩·레이어 바탕이다.
 - `warn`은 검사 경고, `ok`는 노출 칩과 통과.
 - `add` `mod` `mov` `del`은 비교 모드 변경 표시다. 값은 바꾸지 않는다.
-- `wire-*`는 와이어프레임 안에서만 쓴다. 와이어프레임은 어두운 바탕 위에서도 흰색이다.
+- `wire-*`는 와이어프레임 안에서만 쓴다. 와이어프레임은 어두운 바탕 위에서도 흰색이다. `wire-pin`은 ID 핀 바탕이다(흰 글자와 AA 대비).
 
 CSS 변수 이름은 `--ss-<키>`다. 예: `colors.primary` → `--ss-primary`.
 

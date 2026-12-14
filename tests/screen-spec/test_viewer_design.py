@@ -86,6 +86,13 @@ def _luminance(hex6):
     return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
 
 
+def blend(rgba8, under6):
+    """8자리 hex(#rrggbbaa)를 6자리 hex 바탕 위에 섞은 6자리 hex."""
+    f, u = rgba8.lstrip("#"), under6.lstrip("#")
+    alpha = int(f[6:8], 16) / 255
+    return "#" + "".join(f"{round(int(f[n:n + 2], 16) * alpha + int(u[n:n + 2], 16) * (1 - alpha)):02x}" for n in (0, 2, 4))
+
+
 def contrast(a, b):
     """WCAG 2.x 대비(6자리 hex)."""
     la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
@@ -123,6 +130,16 @@ class DesignTokenTest(unittest.TestCase):
                 self.assertIsNotNone(m, f"{name}.{prop}")
                 self.assertIn(m.group(2), fm[m.group(1)], f"{name}.{prop}")
 
+    def test_contrast_on_tinted_bg(self):
+        """선택 바탕(primary-bg)은 반투명이다. panel 위에 섞은 색에서 글자 대비를 본다."""
+        c = front_matter()["colors"]
+        tint = blend(c["primary-bg"], c["panel"])
+        self.assertGreaterEqual(contrast(c["text"], tint), 4.5)
+
+    def test_id_pin_contrast(self):
+        c = front_matter()["colors"]
+        self.assertGreaterEqual(contrast(c["wire-bg"], c["wire-pin"]), 4.5)
+
     def test_contrast_aa(self):
         c = front_matter()["colors"]
         for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"),
@@ -132,7 +149,7 @@ class DesignTokenTest(unittest.TestCase):
 
 WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")
 SIZED = ("font-size", "border-radius", "padding", "margin", "gap")
-ALLOWED_PX = {"0", "1", "2"}
+ALLOWED_PX = {"0"}   # 1px·2px는 선 두께(border, outline)에만 쓴다. 여백·간격은 간격 단계만
 
 
 def is_wire_rule(sel):
@@ -186,6 +203,14 @@ class ViewerCssTest(unittest.TestCase):
         outside = css[:css.index("@media (max-width: 1099px)")]
         self.assertNotIn("is-panels-open", outside)
         self.assertIn("#ss-panels { display: none; }", outside)
+
+    def test_active_chip_text_is_text_color(self):
+        body = dict(self.rules())[".ss-center .ss-tab.is-active"]
+        self.assertIn("color: var(--ss-text)", body)
+
+    def test_id_pin_uses_wire_pin(self):
+        body = dict(self.rules())["body.show-ids .ss-el::before"]
+        self.assertIn("background: var(--ss-wire-pin)", body)
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
