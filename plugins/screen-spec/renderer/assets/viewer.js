@@ -7,13 +7,14 @@
   var body = document.body;
   var DEVICE_CLASSES = { phone: "device-phone", small: "device-small", tablet: "device-tablet", font200: "font-200", dark: "dark" };
   var ZOOM_MIN = 25, ZOOM_MAX = 400, ZOOM_STEP = 10;
+  var FIT_MIN = 50, FIT_MAX = 100, DRAG_SLOP = 4;   // 맞춤 배율 범위, 드래그로 보는 최소 이동(px)
 
   function stateIds(selector) {
     return Array.prototype.map.call(document.querySelectorAll(selector), function (w) { return w.getAttribute("data-state"); });
   }
-  var states = stateIds(".ss-wire:not(.is-missing)");   // 지금 버전 상태
-  var compareStates = stateIds(".ss-wire");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
-  var wires = document.querySelectorAll(".ss-wire");
+  var states = stateIds(".ss-cell:not(.is-missing)");   // 지금 버전 상태
+  var compareStates = stateIds(".ss-cell");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
+  var cells = document.querySelectorAll(".ss-cell");    // 캔버스 칸: 상태마다 하나
   var beforeWires = document.querySelectorAll(".ss-wire-before");
   var beforeBox = document.querySelector(".ss-before");
   var legend = document.querySelector(".ss-legend");
@@ -41,6 +42,17 @@
   var DIFF_CLASSES = ["d-add", "d-mod", "d-mov", "d-del", "d-warn"];
 
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
+  function cellOf(id) {
+    return Array.prototype.filter.call(cells, function (c) { return c.getAttribute("data-state") === id; })[0] || null;
+  }
+  function revealCell(id) {
+    // 브라우저 기본 스크롤(요소 보이기)은 overflow:hidden인 .ss-center까지 움직여 칩 줄을 가린다. 캔버스를 가로로만, 칸이 밖에 있을 때만 옮긴다
+    var c = cellOf(id);
+    if (!c || !stage || c.hidden) { return; }
+    var r = c.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    if (r.left < s.left) { stage.scrollLeft += r.left - s.left - 12; }
+    else if (r.right > s.right) { stage.scrollLeft += Math.min(r.right - s.right + 12, r.left - s.left - 12); }
+  }
   function elNodes(id) {
     return Array.prototype.filter.call(document.querySelectorAll(".ss-el, .ss-layer[data-el]"), function (n) { return n.getAttribute("data-el") === id; });
   }
@@ -76,16 +88,23 @@
     var h = hashFor(m, id);
     if (location.hash.replace(/^#/, "") === h) { applyHash(); } else { location.hash = h; }
   }
+  var fitted = {};   // 모드마다 처음 들어갈 때 한 번만 맞춘다. 창 크기가 바뀌어도 배율을 바꾸지 않는다
   function applyHash() {
     var h = readHash();
     applyMode(h.mode);
     applyState(h.state);
+    if (!fitted[mode]) { fitted[mode] = true; fit(); }
   }
 
   /* 상태 전환 */
   function applyState(id) {
     current = id;
-    each(wires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
+    // 검사 모드: 지금 버전 칸을 모두 보인다. 비교 모드: 현재 상태 칸 하나만(#72 전까지 지금 모양 그대로)
+    each(cells, function (c) {
+      var on = c.getAttribute("data-state") === id;
+      c.classList.toggle("is-current", on);
+      c.hidden = mode === "compare" ? !on : c.classList.contains("is-missing");
+    });
     each(beforeWires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
     each(document.querySelectorAll(".ss-center .ss-tab[data-state]"), function (t) { t.classList.toggle("is-active", t.getAttribute("data-state") === id); });
     each(document.querySelectorAll(".ss-node[data-state]"), function (n) { n.classList.toggle("is-current", n.getAttribute("data-state") === id); });
@@ -101,8 +120,15 @@
     });
     renderProps();
     setZoom(zoom);
+    if (mode !== "compare") { revealCell(id); }
   }
   function gotoState(id) { go(mode, id); }
+  function pickCell(target) {
+    // 검사 모드에서 칸 안을 누르면 그 칸이 현재 상태가 된다
+    if (mode === "compare") { return; }
+    var c = target.closest(".ss-cell");
+    if (c && c.getAttribute("data-state") !== current) { gotoState(c.getAttribute("data-state")); }
+  }
 
   /* 모드 전환. 비교 모드는 직전 버전 프레임·삭제 레이어·범례를 보이고 변경 클래스를 붙인다 */
   function diffClasses(e) {
@@ -228,10 +254,11 @@
     var layer = t.closest(".ss-layer");
     if (layer) { select(layer.getAttribute("data-el")); return; }
     var el = t.closest(".ss-wire .ss-el[data-el], .ss-wire-before .ss-el[data-el]");
-    if (el) { select(el.getAttribute("data-el")); return; }
+    if (el) { select(el.getAttribute("data-el")); pickCell(t); return; }
     if (t.closest(".ss-frame, .ss-center")) {
       if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
       select(null);
+      pickCell(t);
     }
   });
 
@@ -256,10 +283,14 @@
     if (out) { out.textContent = zoom + "%"; }
   }
   function fit() {
+    // 폭만 맞춘다(프레임은 내용만큼 세로로 늘어나고 세로는 스크롤로 본다). 하한에 걸리면 현재 상태 칸(해시가 없으면 기본 상태)을 왼쪽에 둔다
     if (!frame || !stage) { return; }
-    var w = frame.offsetWidth, h = frame.offsetHeight;
-    if (!w || !h) { return; }
-    setZoom(Math.min((stage.clientWidth - 24) / w, (stage.clientHeight - 24) / h) * 100);
+    var w = frame.offsetWidth;
+    if (!w) { return; }
+    var z = (stage.clientWidth - 24) / w * 100;
+    setZoom(Math.max(FIT_MIN, Math.min(FIT_MAX, z)));
+    var c = z < FIT_MIN ? cellOf(current) : null;
+    if (c) { stage.scrollLeft += c.getBoundingClientRect().left - stage.getBoundingClientRect().left - 12; }
   }
   each(document.querySelectorAll("[data-zoom]"), function (b) {
     b.addEventListener("click", function () {
@@ -274,6 +305,55 @@
       setZoom(zoom - Math.sign(e.deltaY) * ZOOM_STEP);
     }, { passive: false });
   }
+
+  /* 이동: 빈 캔버스 드래그, Space+드래그. 마우스만 다룬다(터치는 브라우저 기본 동작) */
+  var pan = null, swallowClick = false;
+  if (stage) {
+    stage.addEventListener("pointerdown", function (e) {
+      pan = null;   // 뗀 이벤트를 놓쳐 남은 이동은 버린다
+      swallowClick = false;
+      if (e.pointerType === "touch" || e.button !== 0) { return; }
+      if (e.target === stage && (e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight)) { return; }   // 스크롤바
+      if (!body.classList.contains("is-space") && e.target.closest(".ss-frame, .ss-before")) { return; }
+      pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, moving: false };
+    });
+    stage.addEventListener("pointermove", function (e) {
+      if (!pan || e.pointerId !== pan.id) { return; }
+      if ((e.buttons & 1) === 0) { endPan(e); return; }   // 버튼을 캔버스 밖에서 뗐거나 창을 바꿨다
+      var dx = e.clientX - pan.x, dy = e.clientY - pan.y;
+      if (!pan.moving) {
+        if (Math.abs(dx) <= DRAG_SLOP && Math.abs(dy) <= DRAG_SLOP) { return; }
+        pan.moving = true;
+        stage.setPointerCapture(e.pointerId);
+        stage.classList.add("is-panning");
+      }
+      stage.scrollLeft = pan.left - dx;
+      stage.scrollTop = pan.top - dy;
+    });
+    var endPan = function (e) {
+      if (!pan || e.pointerId !== pan.id) { return; }
+      if (pan.moving) { swallowClick = true; stage.classList.remove("is-panning"); }
+      pan = null;
+    };
+    stage.addEventListener("pointerup", endPan);
+    stage.addEventListener("pointercancel", endPan);
+    // 드래그 끝의 클릭은 선택으로 보지 않는다
+    stage.addEventListener("click", function (e) {
+      if (swallowClick) { swallowClick = false; e.stopPropagation(); e.preventDefault(); }
+    }, true);
+  }
+  document.addEventListener("keydown", function (e) {
+    var tag = e.target && e.target.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
+    if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }
+  });
+  // 포커스가 남은 버튼이 Space를 뗄 때 눌리지 않게 막는다
+  document.addEventListener("keyup", function (e) {
+    if (e.key !== " " || !body.classList.contains("is-space")) { return; }
+    e.preventDefault();
+    body.classList.remove("is-space");
+  });
+  window.addEventListener("blur", function () { body.classList.remove("is-space"); });
 
   /* 키보드 */
   function visibleRows() {

@@ -28,6 +28,16 @@ body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
 .ss-btn.is-disabled, .ss-link-text.is-disabled { opacity: .5; }
 .ss-missing { color: #b33; font-style: italic; }
 .ss-frames { display: flex; gap: 24px; align-items: flex-start; width: max-content; transform-origin: top left; }
+/* 캔버스 칸: 상태마다 이름표 + 프레임 하나. 줄을 바꾸지 않는다 */
+.ss-cell { flex: none; }
+.ss-cell[hidden] { display: none; }
+.ss-frame-label { margin: 0 0 4px; font-size: 11px; color: #666; }
+.ss-frame-label b { color: #222; }
+.ss-cell.is-current .ss-frame-label b { color: #36c; }
+body:not(.is-compare) .ss-cell.is-current .ss-frame { outline: 2px solid #36c; outline-offset: 3px; }
+body.is-compare .ss-frame-label { display: none; }
+.ss-stage.is-panning, body.is-space .ss-stage { cursor: grab; }
+.ss-stage.is-panning { cursor: grabbing; user-select: none; }
 .ss-frame, .ss-before { width: 360px; margin: 0; border: 1px solid #999; min-height: 640px; background: #fff; transform-origin: top left; }
 .ss-frame iframe, .ss-before iframe { width: 100%; border: 1px dashed #999; }
 body.device-phone .ss-frame, body.device-phone .ss-before { width: 360px; }
