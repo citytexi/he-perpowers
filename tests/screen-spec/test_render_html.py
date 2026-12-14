@@ -226,6 +226,29 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn("&lt;/script&gt;&lt;script&gt;alert(1)", out)
 
 
+class ViewerControlsTest(unittest.TestCase):
+    """뷰어 컨트롤은 컴포넌트 클래스를 갖는다(브라우저 기본 버튼 모양을 쓰지 않는다)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.out = render_screen(second_input())
+
+    def test_no_bare_buttons(self):
+        head = self.out[:self.out.index('<div class="ss-stage">')]
+        tail = self.out[self.out.index('<div class="ss-zoom">'):]
+        for chunk in (head, tail):
+            for tag in re.findall(r"<button[^>]*>", chunk):
+                self.assertRegex(tag, r'class="ss-', tag)
+
+    def test_top_controls_have_component_classes(self):
+        self.assertIn('<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>', self.out)
+        self.assertIn('<select id="ss-device" class="ss-select" aria-label="기기 보기">', self.out)
+        self.assertIn('<button type="button" class="ss-tool" data-zoom="fit">맞춤</button>', self.out)
+
+    def test_panels_button(self):
+        self.assertIn('<button type="button" class="ss-tool" id="ss-panels" aria-expanded="false">패널</button>', self.out)
+
+
 class ViewerAssetTest(unittest.TestCase):
     def test_js_contract(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
@@ -233,6 +256,38 @@ class ViewerAssetTest(unittest.TestCase):
             self.assertIn(needle, js)
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "localStorage", "fetch("):
             self.assertNotIn(banned, js)
+
+    def test_js_panels_toggle(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('getElementById("ss-panels")')
+        block = js[start:js.index("\n  }\n", start)]
+        self.assertIn('"is-panels-open"', block)
+        self.assertIn('"aria-expanded"', block)
+        self.assertNotIn("setZoom", block)
+        self.assertNotIn("fit(", block)
+
+    def test_space_only_over_stage(self):
+        """마우스가 캔버스 밖(패널 위)이면 Space는 브라우저 기본 동작(스크롤)을 한다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }')
+        guard = js[js.rfind("function", 0, start):start]
+        self.assertIn("if (!overStage) { return; }", guard)
+        self.assertIn('addEventListener("pointerleave"', js)
+
+    def test_reveal_cell_excludes_scrollbar(self):
+        """칸 보임 판정은 세로 스크롤바 폭을 뺀 보이는 영역으로 한다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function revealCell(")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("stage.clientLeft + stage.clientWidth", body)
+        self.assertNotIn("s.right", body)
+
+    def test_label_click_keeps_selection(self):
+        """다른 칸 이름표를 누르면 현재 상태만 바뀌고 선택은 그대로다(#74)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('document.addEventListener("click"')
+        handler = js[start:js.index("\n  });\n", start)]
+        self.assertLess(handler.index('t.closest(".ss-frame-label")'), handler.index("select(null);\n      pickCell(t);"))
 
     def test_js_cells(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")

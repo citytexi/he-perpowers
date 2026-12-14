@@ -116,9 +116,10 @@ def _top(inp, label, d, modes=True):
         f'<span class="ss-app">{esc(inp.app)}</span>',
         f'<nav class="ss-modes" data-slot="mode">{"".join(tabs)}</nav>',
         f'<span class="ss-version">{esc(label)}</span>',
-        '<label><input type="checkbox" id="ss-pin"> ID 핀</label>',
-        '<label><input type="checkbox" id="ss-show-hidden"> 숨은 요소 보기</label>',
-        f'<select id="ss-device" aria-label="기기 보기">{devices}</select>',
+        '<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>',
+        '<label class="ss-toggle"><input type="checkbox" id="ss-show-hidden"> 숨은 요소 보기</label>',
+        f'<select id="ss-device" class="ss-select" aria-label="기기 보기">{devices}</select>',
+        '<button type="button" class="ss-tool" id="ss-panels" aria-expanded="false">패널</button>',
         f'<span class="ss-versions">renderer {esc(RENDERER_VERSION)} · schema {esc(inp.schema_version)}</span>',
         "</header>",
     ])
@@ -158,9 +159,9 @@ def _center(inp, d):
                  f'<section class="ss-wire is-missing" data-state="{esc(st["id"])}">{MISSING_STATE}</section>', True)
            for st in gone])
     before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
-    zoom = ('<div class="ss-zoom"><button type="button" data-zoom="out">−</button>'
-            '<button type="button" data-zoom="in">+</button>'
-            '<button type="button" data-zoom="fit">맞춤</button><button type="button" data-zoom="100">100%</button>'
+    zoom = ('<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
+            '<button type="button" class="ss-tool" data-zoom="in">+</button>'
+            '<button type="button" class="ss-tool" data-zoom="fit">맞춤</button><button type="button" class="ss-tool" data-zoom="100">100%</button>'
             '<output>100%</output></div>')
     bottom = "".join(f'<div class="ss-panel" data-panel="{esc(p.id)}">{html}</div>'
                      for p, html in _slot_panels("center-bottom", d, inp))

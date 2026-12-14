@@ -50,8 +50,9 @@
     var c = cellOf(id);
     if (!c || !stage || c.hidden) { return; }
     var r = c.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    var right = s.left + stage.clientLeft + stage.clientWidth;   // 세로 스크롤바 폭을 뺀 보이는 영역 끝
     if (r.left < s.left) { stage.scrollLeft += r.left - s.left - 12; }
-    else if (r.right > s.right) { stage.scrollLeft += Math.min(r.right - s.right + 12, r.left - s.left - 12); }
+    else if (r.right > right) { stage.scrollLeft += Math.min(r.right - right + 12, r.left - s.left - 12); }
   }
   function elNodes(id) {
     return Array.prototype.filter.call(document.querySelectorAll(".ss-el, .ss-layer[data-el]"), function (n) { return n.getAttribute("data-el") === id; });
@@ -257,6 +258,8 @@
     if (el) { select(el.getAttribute("data-el")); pickCell(t); return; }
     if (t.closest(".ss-frame, .ss-center")) {
       if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
+      // 이름표를 누르면 현재 상태만 바꾸고 선택은 그대로 둔다
+      if (t.closest(".ss-frame-label")) { pickCell(t); return; }
       select(null);
       pickCell(t);
     }
@@ -307,8 +310,11 @@
   }
 
   /* 이동: 빈 캔버스 드래그, Space+드래그. 마우스만 다룬다(터치는 브라우저 기본 동작) */
-  var pan = null, swallowClick = false;
+  var pan = null, swallowClick = false, overStage = false;
   if (stage) {
+    // Space는 마우스가 캔버스 위에 있을 때만 이동에 쓴다. 패널 위에서는 브라우저 기본 동작(스크롤)
+    stage.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") { overStage = true; } });
+    stage.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") { overStage = false; } });
     stage.addEventListener("pointerdown", function (e) {
       pan = null;   // 뗀 이벤트를 놓쳐 남은 이동은 버린다
       swallowClick = false;
@@ -345,6 +351,7 @@
   document.addEventListener("keydown", function (e) {
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
+    if (!overStage) { return; }
     if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }
   });
   // 포커스가 남은 버튼이 Space를 뗄 때 눌리지 않게 막는다
@@ -382,6 +389,14 @@
   });
 
   /* 상단 막대 */
+  // 좁은 창(1100px 미만)에서 접힌 좌우 패널을 캔버스 위에 겹쳐 연다. 배율은 건드리지 않는다
+  var panelsBtn = document.getElementById("ss-panels");
+  if (panelsBtn) {
+    panelsBtn.addEventListener("click", function () {
+      var open = body.classList.toggle("is-panels-open");
+      panelsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+  }
   var device = document.getElementById("ss-device");
   if (device) {
     device.addEventListener("change", function () {
