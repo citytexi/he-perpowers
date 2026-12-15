@@ -108,6 +108,8 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 /* 와이어프레임 요소. 요소 위 0~4px은 윤곽 자리(선택·비교·미지정), 그 위가 핀 자리다 */
 .ss-el { position: relative; display: block; min-width: 0; }
 .ss-el.is-hidden { display: none; }
+/* 미지정 점선은 선택·마우스·비교 윤곽에 진다: 특이도를 (0,2,0)으로 두고 그 규칙들보다 앞에 둔다 */
+.ss-el.is-unspecified:where(:not(.ss-container)) { outline: 1px dashed var(--ss-wire-line); outline-offset: 2px; }
 .ss-el.is-hover { outline: 1px solid var(--ss-primary); outline-offset: 2px; }
 .ss-el.is-selected { outline: 2px solid var(--ss-primary); outline-offset: 2px; }
 .ss-el .ss-body { margin: 0; }
@@ -177,12 +179,13 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 
 /* 숨은 요소 보기, 노출 미지정, ID 핀. 글자표와 핀은 같은 자리(요소 위 바깥 4px부터)이고, 핀을 켜면 하나로 합친다 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
-.ss-el.is-unspecified:not(.ss-container) { outline: 1px dashed var(--ss-wire-line); outline-offset: 2px; }
 .ss-el.ss-container.is-unspecified > .ss-box { border-color: var(--ss-wire-line); }
-.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); color: var(--ss-wire-text); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; white-space: nowrap; pointer-events: none; }
+.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); color: var(--ss-wire-text); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .ss-el.is-unspecified > .ss-badge { display: none; }
-body.show-ids .ss-el[data-el]::before { content: attr(data-el); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-pin); color: var(--ss-wire-bg); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; white-space: nowrap; pointer-events: none; }
+body.show-ids .ss-el[data-el]::before { content: attr(data-el); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-pin); color: var(--ss-wire-bg); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " · 노출 미지정"; background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
+/* 핀·글자표는 요소 폭에서 줄임표로 잘린다(가로 줄에서 이웃 핀과 겹치지 않게). 선택·마우스 때 전체를 위에 보인다 */
+.ss-el.is-unspecified.is-hover::before, .ss-el.is-unspecified.is-selected::before, body.show-ids .ss-el.is-hover[data-el]::before, body.show-ids .ss-el.is-selected[data-el]::before { max-width: none; z-index: 2; }
 
 /* 캔버스 바닥 줄(canvasbar): 캔버스 아래에 붙는다. 왼쪽 조작 안내, 오른쪽 확대 막대(zoom) */
 .ss-canvasbar { flex: none; display: flex; align-items: center; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }

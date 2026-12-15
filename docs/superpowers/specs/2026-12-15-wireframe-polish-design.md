@@ -136,7 +136,7 @@
 
 - ID 핀(`body.show-ids .ss-el[data-el]::before`): 요소 위 바깥 4px부터(`bottom: calc(100% + 4px)`, `left: 0`). 글자 `caption` 11px, 줄 높이 12px, 바탕 `wire-pin`, 글자 `wire-bg`, 모서리 `radius-sm`, `pointer-events: none`.
   - 요소 위 0–4px은 윤곽 띠다. 비교 윤곽(2px, offset 2)과 노출 미지정 윤곽(1px, offset 2)이 여기 들어간다. 핀은 4–16px을 차지하므로 윤곽을 덮지 않는다.
-  - 요소 간격, 컨테이너 여백, 목록 행 위아래 여백(`.ss-item`의 `padding: lg 0`)이 모두 `lg` 16이라 핀이 들어갈 자리가 늘 있다. 그래서 핀끼리 겹치지 않고, 핀이 컨테이너 점선 밖으로 나가거나 스크롤 컨테이너에서 잘리지 않는다. 목록 자신의 핀과 첫 행 자식의 핀도 겹치지 않는다.
+  - 요소 간격, 컨테이너 여백, 목록 행 위아래 여백(`.ss-item`의 `padding: lg 0`)이 모두 `lg` 16이라 핀이 들어갈 자리가 늘 있다. 그래서 핀끼리 겹치지 않고, 핀이 컨테이너 점선 밖으로 나가거나 스크롤 컨테이너에서 잘리지 않는다. 목록 자신의 핀과 첫 행 자식의 핀도 겹치지 않는다. 가로 줄과 겹쳐 놓기(stack)에서는 핀이 요소 폭에서 줄임표로 잘려 이웃 핀과 겹치지 않고, 선택·마우스 때 전체를 위에 보인다(최종 리뷰 반영).
   - 핀을 켜도 배치가 바뀌지 않는다. `data-el`이 없는 목록 복사본에는 핀이 없다. 깊이별 `top` 규칙 세 줄을 지운다.
 - 노출 미지정(`.ss-el.is-unspecified`): 점선 1px `wire-line` 윤곽(`outline-offset` 2px, 윤곽 띠 안). 컨테이너는 윤곽을 더하지 않고 자기 점선 테두리를 `wire-line`으로 진하게 한다(점선 두 겹 방지, 구현 뒤 검토에서 정함). 핀과 같은 자리에 "노출 미지정" 글자표를 둔다: `wire-block` 바탕, `wire-text` 글자, 테두리 없음. 지금의 `::after` 오른쪽 위 안쪽 글자를 `::before` 왼쪽 위 바깥으로 옮긴다. 핀을 켜면 한 글자표 "<ID> · 노출 미지정"으로 합친다(`body.show-ids .ss-el.is-unspecified[data-el]::before`의 `content`). 마크업의 `.ss-badge` "노출 미지정" span은 그대로 두고 지금처럼 CSS로 숨긴다.
 - 문구 없음(`.ss-missing`): 글자 `wire-error`, 점선 1px `wire-error` 테두리, 바탕 `wire-bg`, 기울임 없음, 크기 `0.857em`. 진한 버튼 면 위에서도 보인다.

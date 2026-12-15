@@ -283,6 +283,19 @@ def is_wire_rule(sel):
     return all(any(m in part for m in WIRE_MARKERS) for part in sel.split(","))
 
 
+def specificity(sel):
+    """선택자 하나의 특이도 (id, class·속성·가상 클래스, 요소). :where()는 0, :not()은 인자만 센다."""
+    s = re.sub(r":where\([^)]*\)", "", sel)
+    s = s.replace(":not(", "(")
+    ids = len(re.findall(r"#[\w-]+", s))
+    pseudo_el = len(re.findall(r"::[\w-]+", s))
+    s = re.sub(r"::[\w-]+", "", s)
+    classes = len(re.findall(r"\.[\w-]+|\[[^\]]*\]|:[\w-]+", s))
+    s = re.sub(r"\.[\w-]+|\[[^\]]*\]|:[\w-]+|#[\w-]+", "", s)
+    elems = len(re.findall(r"(?:^|[\s>+~(])([a-z][\w-]*)", s)) + pseudo_el
+    return (ids, classes, elems)
+
+
 def _split_top(text, sep):
     """따옴표와 괄호 깊이 0에서만 sep으로 나눈 조각 목록."""
     parts, depth, quote, last, skip = [], 0, "", 0, False
@@ -499,9 +512,29 @@ class ViewerCssTest(unittest.TestCase):
     def test_unspecified_container_uses_own_border(self):
         """미지정 컨테이너는 점선 윤곽을 더하지 않고 자기 점선 테두리를 진하게 한다(점선 두 겹 방지)."""
         rules = dict(self.rules())
-        self.assertIn("outline: 1px dashed var(--ss-wire-line)", rules[".ss-el.is-unspecified:not(.ss-container)"])
+        self.assertIn("outline: 1px dashed var(--ss-wire-line)", rules[".ss-el.is-unspecified:where(:not(.ss-container))"])
         self.assertIn("border-color: var(--ss-wire-line)", rules[".ss-el.ss-container.is-unspecified > .ss-box"])
         self.assertNotIn("outline", rules[".ss-el.is-unspecified::before"])
+
+    def test_unspecified_outline_loses_to_selection_and_diff(self):
+        """미지정 점선 윤곽은 선택·마우스·비교 윤곽보다 약하다: 특이도 (0,2,0)이고 그 규칙들보다 앞에 있다."""
+        rules = self.rules()
+        sels = [s for s, _ in rules]
+        idx = [i for i, (s, b) in enumerate(rules) if "is-unspecified" in s and "outline:" in b]
+        self.assertEqual(len(idx), 1)
+        self.assertEqual(specificity(sels[idx[0]]), (0, 2, 0))
+        for later in (".ss-el.is-hover", ".ss-el.is-selected", ".ss-el.d-add", ".ss-el.d-del", ".ss-el.d-warn"):
+            first = min(i for i, (s, b) in enumerate(rules) if s == later and "outline:" in b)
+            self.assertLess(idx[0], first, later)
+
+    def test_pin_width_capped_and_revealed(self):
+        """핀과 글자표는 요소 폭을 넘지 않고(가로 줄에서 서로 겹침 방지), 선택·마우스 때 전체를 보인다."""
+        rules = dict(self.rules())
+        for sel in (".ss-el.is-unspecified::before", "body.show-ids .ss-el[data-el]::before"):
+            for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
+                self.assertIn(decl, rules[sel], sel)
+        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s]
+        self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
 
     def test_icon_mark_scales_with_text(self):
         self.assertRegex(dict(self.rules())[".ss-el .ss-icon-mark"], r"width: [\d.]+em")
