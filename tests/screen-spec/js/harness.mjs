@@ -1,0 +1,108 @@
+// viewer.js를 jsdom에서 돌리는 도우미. 렌더 결과 HTML은 render_fixtures.py가 한 번만 만든다.
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { JSDOM, VirtualConsole } from "jsdom";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html"];
+const NARROW_QUERY = "(max-width: 1099px)";
+
+let cached = null;
+
+// 픽스처 이름 → 경로. 프로세스마다 render_fixtures.py를 한 번만 돌린다
+export function fixtures() {
+  if (!cached) {
+    cached = new Promise((resolve) => {
+      const dir = mkdtempSync(join(tmpdir(), "ss-js-fixtures-"));
+      process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+      execFileSync(process.env.PYTHON || "python3", [join(HERE, "render_fixtures.py"), dir], { stdio: ["ignore", "ignore", "inherit"] });
+      resolve(Object.fromEntries(NAMES.map((n) => [n, join(dir, n)])));
+    });
+  }
+  return cached;
+}
+
+// matchMedia 대역. NARROW_QUERY만 narrow를 따르고, 나머지 조건은 늘 false다
+function stubMatchMedia(w, state) {
+  const lists = [];
+  w.matchMedia = (query) => {
+    const listeners = new Set();
+    const mql = {
+      media: query,
+      get matches() { return query === NARROW_QUERY ? state.narrow : false; },
+      onchange: null,
+      addEventListener(type, fn) { if (type === "change") listeners.add(fn); },
+      removeEventListener(type, fn) { if (type === "change") listeners.delete(fn); },
+      addListener(fn) { listeners.add(fn); },
+      removeListener(fn) { listeners.delete(fn); },
+      dispatchEvent(ev) {
+        if (typeof mql.onchange === "function") mql.onchange.call(mql, ev);
+        for (const fn of [...listeners]) fn.call(mql, ev);
+        return true;
+      },
+    };
+    lists.push(mql);
+    return mql;
+  };
+  return lists;
+}
+
+// name 픽스처를 열고 viewer.js를 돌린다. hash는 "#" 없이 준다
+export async function open(name, { hash = "", narrow = false, hover = false } = {}) {
+  const paths = await fixtures();
+  if (!paths[name]) throw new Error("unknown fixture: " + name);
+  const html = readFileSync(paths[name], "utf-8");
+  const state = { narrow };
+  let lists = [];
+  // 스크립트 예외는 jsdom이 삼키므로 모아 두었다가 실패로 올린다
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on("jsdomError", (e) => errors.push(e));
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    virtualConsole,
+    url: "file:///fixture/" + name + (hash ? "#" + hash : ""),
+    beforeParse(w) {
+      lists = stubMatchMedia(w, state);
+      w.Element.prototype.scrollIntoView = () => {};
+    },
+  });
+  if (errors.length) throw errors[0];
+  const { window } = dom;
+  const { document } = window;
+  if (hover) {
+    const stage = document.querySelector(".ss-stage");
+    if (!stage) throw new Error("no .ss-stage in " + name);
+    const original = stage.matches.bind(stage);
+    stage.matches = (sel) => (sel === ":hover" ? true : original(sel));
+  }
+  return {
+    window,
+    document,
+    body: document.body,
+    // 창 폭이 NARROW_QUERY 경계를 넘은 것처럼 matches를 바꾸고, 바뀌었으면 change를 보낸다
+    setNarrow(on) {
+      if (state.narrow === Boolean(on)) return;
+      state.narrow = Boolean(on);
+      for (const mql of lists) {
+        if (mql.media !== NARROW_QUERY) continue;
+        const ev = new window.Event("change");
+        Object.defineProperties(ev, { matches: { value: state.narrow }, media: { value: mql.media } });
+        mql.dispatchEvent(ev);
+      }
+    },
+    click(el) {
+      el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+    },
+    // document에 keydown을 보내고 그 이벤트를 돌려준다(defaultPrevented 확인용). up이면 keyup도 보낸다
+    key(k, { up = false } = {}) {
+      const down = new window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      document.dispatchEvent(down);
+      if (up) document.dispatchEvent(new window.KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
+      return down;
+    },
+  };
+}
