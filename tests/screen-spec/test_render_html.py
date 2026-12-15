@@ -336,6 +336,29 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertIn("revealCell(id);", state)
         self.assertNotIn('if (mode !== "compare") { revealCell', state)
 
+    def test_pan_room_both_sides(self):
+        """프레임 줄 양옆에 캔버스 보이는 폭의 절반씩 끌 여유를 둔다. 내용이 좁아도 캔버스 두 배 폭을 끌 수 있다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function panRoom()")
+        self.assertIn("stage.clientWidth / 2", js[start:js.index("\n  }\n", start)])
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        for needle in ("panRoom()", "scaler.style.paddingLeft", "scaler.style.paddingRight"):
+            self.assertIn(needle, body)
+
+    def test_fit_centers_content(self):
+        """맞춤은 내용을 가운데에 둔다(여유 공간이 먼저 보이지 않게). 하한이면 현재 칸을 왼쪽에 둔다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function fit()")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("stage.scrollLeft = panRoom() + (scaler.clientWidth - 2 * panRoom() - stage.clientWidth) / 2;", body)
+        self.assertIn("cellOf(current)", body)
+
+    def test_resize_updates_room_not_zoom(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('window.addEventListener("resize"')
+        self.assertIn("setZoom(zoom)", js[start:js.index(";\n", start)])
+
     def test_js_fit_and_pan(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         for needle in ("FIT_MIN = 50", "FIT_MAX = 100", "DRAG_SLOP = 4", "pointerdown", "setPointerCapture",

@@ -221,6 +221,10 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn('content: "as-is · "', rules['body.is-compare .ss-row[data-row="before"] .ss-frame-label::before'])
         self.assertIn('content: "to-be · "', rules['body.is-compare .ss-row[data-row="after"] .ss-frame-label::before'])
 
+    def test_scaler_not_centered_by_margin(self):
+        """좌우 여유는 JS가 padding으로 넣는다. margin auto로 가운데에 두면 내용이 좁을 때 끌 곳이 없다."""
+        self.assertNotIn("auto", dict(self.rules())[".ss-scaler"])
+
     def test_no_redundant_hidden_rules(self):
         sels = [s for s, _ in self.rules() if "[hidden]" in s]
         self.assertEqual(sels, ["[hidden]"])

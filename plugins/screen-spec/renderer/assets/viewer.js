@@ -273,9 +273,14 @@
   window.addEventListener("hashchange", applyHash);
 
   /* 확대·축소 */
+  function panRoom() {
+    // 프레임 줄 양옆의 끌 여유: 캔버스 보이는 폭의 절반씩. 내용이 캔버스보다 좁아도 캔버스 두 배 폭을 끌 수 있다
+    return stage ? Math.round(stage.clientWidth / 2) : 0;
+  }
   function setZoom(value) {
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
     if (frame && scaler) {
+      scaler.style.paddingLeft = scaler.style.paddingRight = panRoom() + "px";
       frame.style.transform = "scale(" + zoom / 100 + ")";
       scaler.style.width = Math.round(frame.offsetWidth * zoom / 100) + "px";
       scaler.style.height = Math.round(frame.offsetHeight * zoom / 100) + "px";
@@ -292,7 +297,9 @@
     setZoom(Math.max(FIT_MIN, Math.min(FIT_MAX, z)));
     var c = z < FIT_MIN ? cellOf(current) : null;
     if (c) { stage.scrollLeft += c.getBoundingClientRect().left - stage.getBoundingClientRect().left - 12; }
+    else { stage.scrollLeft = panRoom() + (scaler.clientWidth - 2 * panRoom() - stage.clientWidth) / 2; }
   }
+  window.addEventListener("resize", function () { setZoom(zoom); });   // 창 폭이 바뀌면 끌 여유만 다시 잰다. 배율은 그대로
   each(document.querySelectorAll("[data-zoom]"), function (b) {
     b.addEventListener("click", function () {
       var k = b.getAttribute("data-zoom");

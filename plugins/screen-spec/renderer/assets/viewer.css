@@ -52,7 +52,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-right { border-left: 1px solid var(--ss-line); }
 .ss-main > .ss-center { display: flex; flex-direction: column; overflow: hidden; position: relative; background: var(--ss-bg); }
 .ss-stage { flex: 1; min-height: 0; overflow: auto; }
-.ss-scaler { margin: var(--ss-space-md) auto; }
+.ss-scaler { margin: var(--ss-space-md) 0; }   /* 좌우 끌 여유는 viewer.js가 padding으로 넣는다(캔버스 폭의 절반씩) */
 .ss-stage.is-panning, body.is-space .ss-stage { cursor: grab; }
 .ss-stage.is-panning { cursor: grabbing; user-select: none; }
 
