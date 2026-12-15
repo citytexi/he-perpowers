@@ -244,6 +244,11 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-chip.is-shown { border-color: var(--ss-ok); color: var(--ss-ok); }
 .ss-chip.is-hidden { color: var(--ss-text-dim); }
 .ss-chip.is-unspecified { border-style: dashed; }
+/* 버전 변형(목록 페이지): 현행, 그리지 못함 */
+a.ss-chip { text-decoration: none; }
+.ss-chip.is-current { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-text); }
+.ss-chip.is-current b { color: var(--ss-primary); font-weight: var(--ss-weight-label); }
+.ss-chip.is-dim { border-style: dashed; background: none; color: var(--ss-text-dim); cursor: default; }
 
 /* 이력 패널 */
 .ss-hist-row { border-top: 1px solid var(--ss-line); padding: var(--ss-space-sm) 0; margin: 0; }
@@ -255,10 +260,45 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-reason { border-left: 2px solid var(--ss-add); padding-left: var(--ss-space-xs); }
 .ss-reason.is-warn { border-left-color: var(--ss-warn); }
 
-/* 목록 페이지(모양은 #71) */
-body.ss-index { display: block; height: auto; padding: var(--ss-space-lg); }
-body.ss-index a { color: var(--ss-primary); }
-.ss-failed { color: var(--ss-text-dim); }
+/* 목록 페이지: 문서 흐름. 앱마다 제목과 표(ID · 화면 · 버전), 화면 하나가 한 줄(index-row) */
+body.ss-index { display: block; height: auto; padding: var(--ss-space-xl); }
+.ss-index-row { color: var(--ss-text); font-size: var(--ss-text-body); }
+.ss-index-title { margin: 0 0 var(--ss-space-lg); font-size: var(--ss-text-title); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-title); }
+.ss-app-group + .ss-app-group { margin-top: var(--ss-space-xl); }
+.ss-app-group h2 { margin: 0 0 var(--ss-space-sm); font-size: var(--ss-text-label); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-label); color: var(--ss-text); }
+.ss-index-table { position: relative; }
+.ss-index-table table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.ss-index-table col.is-id { width: 6em; }
+.ss-index-table col.is-name { width: 40%; }
+.ss-index-table th { padding: 0 var(--ss-space-sm) var(--ss-space-xs); border-bottom: 1px solid var(--ss-line); text-align: left; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
+.ss-index-row td { padding: var(--ss-space-sm); border-bottom: 1px solid var(--ss-line); vertical-align: middle; overflow-wrap: anywhere; }
+.ss-index-row .ss-index-id { font-size: var(--ss-text-label); font-weight: var(--ss-weight-label); color: var(--ss-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ss-index-versions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-space-xs); }
+.ss-index-versions .ss-chip { margin: 0; }
+.ss-index-none { font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
+.ss-index-empty { margin: 0; color: var(--ss-text-dim); }
+/* 열 경계 손잡이: index.js가 만든다. 평소 안 보이고, 올리면 회색 선, 끄는 중·포커스는 파랑 2px */
+.ss-index-grip { position: absolute; top: 0; bottom: 0; z-index: 1; width: var(--ss-space-sm); margin-left: calc(var(--ss-space-xs) * -1); cursor: col-resize; touch-action: none; outline: none; }
+.ss-index-grip::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--ss-space-xs); width: 1px; background: transparent; }
+.ss-index-grip:hover::after { background: var(--ss-text-dim); }
+.ss-index-grip.is-active::after, .ss-index-grip:focus-visible::after { width: 2px; background: var(--ss-primary); }
+body.is-resizing { cursor: col-resize; user-select: none; }
+
+/* 버전 메뉴(menu): 요약 단추를 누르면 링크 목록이 떠서 열린다. 목록은 최신이 맨 위 */
+.ss-menu { position: relative; display: inline-block; color: var(--ss-text); font-size: var(--ss-text-caption); }
+.ss-menu > summary { display: inline-flex; align-items: center; gap: var(--ss-space-xs); list-style: none; padding: 0 var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-sm); background: var(--ss-bg); line-height: var(--ss-leading-label); white-space: nowrap; cursor: pointer; }
+.ss-menu > summary::-webkit-details-marker { display: none; }
+.ss-menu > summary::after { content: "\25BE"; color: var(--ss-text-dim); }
+.ss-menu > summary:hover { background: var(--ss-raise); }
+.ss-menu > summary:focus-visible { outline: 2px solid var(--ss-primary); outline-offset: 1px; }
+.ss-menu[open] > summary { border-color: var(--ss-primary); }
+.ss-menu-list { position: absolute; top: calc(100% + var(--ss-space-xs)); left: 0; z-index: 2; min-width: 12em; max-height: 15em; overflow-y: auto; margin: 0; padding: var(--ss-space-xs); list-style: none; background: var(--ss-panel); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); }
+.ss-menu-list a, .ss-menu-list span { display: flex; justify-content: space-between; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-sm); border-radius: var(--ss-radius-sm); color: var(--ss-text); font-size: var(--ss-text-label); text-decoration: none; white-space: nowrap; }
+.ss-menu-list a:hover { background: var(--ss-raise); }
+.ss-menu-list a:focus-visible { outline: 2px solid var(--ss-primary); outline-offset: -2px; }
+.ss-menu-list em { font-size: var(--ss-text-caption); font-style: normal; color: var(--ss-text-dim); }
+.ss-menu-list .is-current em { color: var(--ss-primary); }
+.ss-menu-list .is-dim span { color: var(--ss-text-dim); }
 
 /* 비교 모드: 그 버전에 없는 상태의 빈칸, 변경 배지. 색은 목업 viewer-v6과 같다 */
 .ss-cell.is-missing .ss-frame { background: none; border-style: dashed; border-color: var(--ss-wire-line); }
