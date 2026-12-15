@@ -46,26 +46,63 @@ def expected_vars():
     return out
 
 
-def css_rules(text):
-    """주석을 지운 CSS의 (선택자, 선언 본문) 목록. @media 안 규칙은 한 단계 펼친다."""
+AT_RULES = {"@media": "expand", "@keyframes": "frames"}   # 이 밖의 @ 규칙은 파서가 모르므로 실패한다
+
+
+def _block_end(text, start):
+    """text[start] == "{"의 짝 "}" 위치. 따옴표 안 괄호는 세지 않는다. 짝이 없으면 ValueError."""
+    depth, quote, j = 0, "", start
+    while j < len(text):
+        c = text[j]
+        if quote:
+            if c == "\\":
+                j += 1
+            elif c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return j
+        j += 1
+    raise ValueError("짝이 안 맞는 중괄호")
+
+
+def css_rules(text, nested=False):
+    """주석을 지운 CSS의 (선택자, 선언 본문) 목록.
+
+    @media는 안쪽 규칙을 펼치고, @keyframes는 "@keyframes <이름> <블록 머리>"를 선택자로 펼친다.
+    그 밖의 @ 규칙, 블록 안의 @ 규칙, 짝 안 맞는 괄호는 ValueError.
+    """
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
     out, i = [], 0
     while True:
         start = text.find("{", i)
         if start < 0:
+            if text[i:].strip():
+                raise ValueError("블록 밖에 남은 글: " + text[i:].strip())
             return out
-        sel = text[i:start].strip()
-        if sel.startswith("@media"):
-            depth, j = 1, start + 1
-            while depth:
-                depth += {"{": 1, "}": -1}.get(text[j], 0)
-                j += 1
-            out += css_rules(text[start + 1:j - 1])
-            i = j
+        head = " ".join(text[i:start].split())
+        if ";" in head or "}" in head:
+            raise ValueError("블록 밖 문장: " + head)
+        end = _block_end(text, start)
+        inner = text[start + 1:end]
+        if head.startswith("@"):
+            word = head.split()[0]
+            kind = AT_RULES.get(word) if not nested else None
+            if kind == "expand":
+                out += css_rules(inner, nested=True)
+            elif kind == "frames":
+                name = head[len(word):].strip()
+                out += [("@keyframes %s %s" % (name, sel), body) for sel, body in css_rules(inner, nested=True)]
+            else:
+                raise ValueError(head)
         else:
-            end = text.index("}", start)
-            out.append((" ".join(sel.split()), text[start + 1:end].strip()))
-            i = end + 1
+            out.append((head, inner.strip()))
+        i = end + 1
 
 
 def root_vars():
@@ -112,6 +149,7 @@ class DesignTokenTest(unittest.TestCase):
     def test_spec_values(self):
         v = expected_vars()
         self.assertEqual(v["--ss-primary-bg"], "#0d99ff26")
+        self.assertEqual(v["--ss-text-dim"], "#a6a6a6")
         self.assertEqual(v["--ss-space-xl"], "24px")
         self.assertEqual(v["--ss-radius-full"], "999px")
         self.assertEqual(v["--ss-text-body"], "13px")
@@ -124,11 +162,20 @@ class DesignTokenTest(unittest.TestCase):
 
     def test_component_values_are_refs(self):
         fm = front_matter()
+        pad = re.compile(r"(0|\{spacing\.[\w-]+\})( (0|\{spacing\.[\w-]+\})){0,3}")
+        single = re.compile(r"\{(colors|spacing|rounded|typography)\.([\w-]+)\}")
         for name, props in fm["components"].items():
             for prop, val in props.items():
-                m = re.fullmatch(r"\{(colors|spacing|rounded|typography)\.([\w-]+)\}", str(val))
-                self.assertIsNotNone(m, f"{name}.{prop}")
-                self.assertIn(m.group(2), fm[m.group(1)], f"{name}.{prop}")
+                val = str(val)
+                if prop == "padding":
+                    self.assertIsNotNone(pad.fullmatch(val), f"{name}.{prop}")
+                    groups = [("spacing", r) for r in re.findall(r"\{spacing\.([\w-]+)\}", val)]
+                else:
+                    m = single.fullmatch(val)
+                    self.assertIsNotNone(m, f"{name}.{prop}")
+                    groups = [(m.group(1), m.group(2))]
+                for group, key in groups:
+                    self.assertIn(key, fm[group], f"{name}.{prop}")
 
     def test_contrast_on_tinted_bg(self):
         """선택 바탕(primary-bg)은 반투명이다. panel 위에 섞은 색에서 글자 대비를 본다."""
@@ -142,9 +189,67 @@ class DesignTokenTest(unittest.TestCase):
 
     def test_contrast_aa(self):
         c = front_matter()["colors"]
-        for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"),
+        for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"), ("text-dim", "raise"),
                        ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
+
+    def test_dim_on_selected(self):
+        c = front_matter()["colors"]
+        self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
+
+
+def component_rule(key):
+    """컴포넌트 키 `.ss-<키>`의 기본 규칙 선언 본문. 쉼표로 나눈 선택자 하나가 `.ss-<키>`나 `.ss-<부모> .ss-<키>`인 첫 규칙. 없으면 실패.
+
+    `>` 같은 결합자나 상태 클래스가 붙은 선택자(`.ss-el.is-x > .ss-badge`)는 기본 규칙이 아니라서 건너뛴다."""
+    pat = re.compile(r"(\.ss-[\w-]+ )?\.ss-" + re.escape(key))
+    for sel, body in css_rules(CSS.read_text(encoding="utf-8")):
+        if any(pat.fullmatch(part.strip()) for part in sel.split(",")):
+            return body
+    raise AssertionError("기본 규칙 없음: .ss-" + key)
+
+
+def padding_refs(css_value):
+    """CSS padding 값을 앞머리 참조로: var(--ss-space-xs) -> {spacing.xs}, 0 -> 0."""
+    return " ".join("0" if t == "0" else re.sub(r"var\(--ss-space-([\w-]+)\)", r"{spacing.\1}", t)
+                    for t in css_value.split())
+
+
+class ComponentValuesTest(unittest.TestCase):
+    def test_component_rule_lookup(self):
+        mode_sel = [sel for sel, body in css_rules(CSS.read_text(encoding="utf-8")) if body == component_rule("mode")]
+        self.assertIn(".ss-mode, .ss-right .ss-tab", mode_sel)
+        panel_sel = [sel for sel, body in css_rules(CSS.read_text(encoding="utf-8")) if body == component_rule("panel")]
+        self.assertIn(".ss-left .ss-panel", panel_sel)
+        with self.assertRaises(AssertionError):
+            component_rule("no-such-component")
+
+    def test_padding_refs(self):
+        self.assertEqual(padding_refs("var(--ss-space-xs)"), "{spacing.xs}")
+        self.assertEqual(padding_refs("0 var(--ss-space-sm)"), "0 {spacing.sm}")
+
+    def test_components_match_css(self):
+        fm = front_matter()
+        for name, props in fm["components"].items():
+            decl = dict(declarations(component_rule(name)))
+            for prop, val in props.items():
+                ref = re.fullmatch(r"\{\w+\.([\w-]+)\}", str(val))
+                key = ref.group(1) if ref else None
+                if prop == "backgroundColor":
+                    got = decl.get("background", decl.get("background-color"))
+                    want = "var(--ss-%s)" % key
+                elif prop == "textColor":
+                    got, want = decl.get("color"), "var(--ss-%s)" % key
+                elif prop == "typography":
+                    got, want = decl.get("font-size"), "var(--ss-text-%s)" % key
+                elif prop == "rounded":
+                    got, want = decl.get("border-radius"), "var(--ss-radius-%s)" % key
+                elif prop == "padding":
+                    got = padding_refs(decl["padding"]) if "padding" in decl else None
+                    want = str(val)
+                else:
+                    self.fail("모르는 속성 %s.%s" % (name, prop))
+                self.assertEqual(got, want, "%s.%s: CSS 값 %r" % (name, prop, got))
 
 
 WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")
@@ -157,8 +262,118 @@ def is_wire_rule(sel):
     return all(any(m in part for m in WIRE_MARKERS) for part in sel.split(","))
 
 
+def _split_top(text, sep):
+    """따옴표와 괄호 깊이 0에서만 sep으로 나눈 조각 목록."""
+    parts, depth, quote, last, skip = [], 0, "", 0, False
+    for j, c in enumerate(text):
+        if skip:
+            skip = False
+        elif quote:
+            if c == "\\":
+                skip = True
+            elif c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        elif c == sep and depth == 0:
+            parts.append(text[last:j])
+            last = j + 1
+    parts.append(text[last:])
+    return parts
+
+
 def declarations(body):
-    return [(name.strip().lower(), val.strip()) for name, val in re.findall(r"([\w-]+)\s*:\s*([^;]+)", body)]
+    """선언 본문을 (이름, 값) 목록으로. 따옴표·괄호 안의 ;와 :는 나누지 않는다."""
+    out = []
+    for piece in _split_top(body, ";"):
+        if not piece.strip():
+            continue
+        pair = _split_top(piece, ":")
+        out.append((pair[0].strip().lower(), piece[len(pair[0]) + 1:].strip()))
+    return out
+
+
+NAMED_COLORS = frozenset("""
+aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue
+mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred
+midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid
+palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple
+rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white
+whitesmoke yellow yellowgreen
+""".split())
+COLOR_PROPS = ("color", "background", "background-color", "border", "outline", "outline-color", "fill", "stroke",
+               "accent-color", "caret-color", "text-decoration", "text-decoration-color", "box-shadow")
+COLOR_PROP_PREFIXES = ("border-", "outline-", "column-rule")   # 이 접두어로 시작하는 속성도 색 속성이다
+
+
+def named_colors_in(sel, body):
+    """색 속성 선언 값에 낱말로 남은 CSS 이름 색(소문자) 목록. 따옴표 문자열과 var(--ss-…)는 뺀다."""
+    found = []
+    for name, val in declarations(body):
+        if name not in COLOR_PROPS and not name.startswith(COLOR_PROP_PREFIXES):
+            continue
+        rest = re.sub(r"\"[^\"]*\"|'[^']*'|var\(--ss-[\w-]+\)", "", val).lower()
+        found += [w for w in re.findall(r"[a-z]+", rest) if w in NAMED_COLORS]
+    return found
+
+
+class CanvasbarTest(unittest.TestCase):
+    def test_canvasbar_not_floating(self):
+        for key in ("zoom", "help"):
+            self.assertNotIn("position: absolute", component_rule(key), key)
+        bar = component_rule("canvasbar")
+        self.assertIn("display: flex", bar)
+        self.assertIn("border-top: 1px solid var(--ss-line)", bar)
+        for d in ("text-overflow: ellipsis", "white-space: nowrap", "overflow: hidden", "min-width: 0"):
+            self.assertIn(d, component_rule("help"), d)
+
+
+class CssParserTest(unittest.TestCase):
+    def test_media_expanded(self):
+        self.assertEqual(css_rules("@media (x) { .a { color: red; } } .b { c: d; }"),
+                         [(".a", "color: red;"), (".b", "c: d;")])
+
+    def test_keyframes_expanded(self):
+        self.assertEqual(css_rules("@keyframes spin { from { opacity: 0; } 50% { opacity: 1; } }"),
+                         [("@keyframes spin from", "opacity: 0;"), ("@keyframes spin 50%", "opacity: 1;")])
+
+    def test_unknown_at_rule_fails(self):
+        for text in ("@supports (x) { .a { b: c; } }", '@import "x.css"; .a { b: c; }',
+                     '@charset "utf-8"; .a {}', "@media (x) { @supports (y) { .a {} } }"):
+            with self.assertRaises(ValueError, msg=text):
+                css_rules(text)
+
+    def test_unbalanced_fails(self):
+        with self.assertRaises(ValueError):
+            css_rules("@media (x) { .a { b: c; }")
+
+    def test_declarations_respect_quotes_and_parens(self):
+        self.assertEqual(
+            declarations('content: "a:b;c"; background: url(data:x;y); color: var(--ss-text)'),
+            [("content", '"a:b;c"'), ("background", "url(data:x;y)"), ("color", "var(--ss-text)")])
+
+    def test_declarations_respect_escaped_quote(self):
+        self.assertEqual(declarations('content:"a\\";b"; color:red'),
+                         [("content", '"a\\";b"'), ("color", "red")])
+
+    def test_named_color_detected(self):
+        self.assertEqual(named_colors_in(".a", "color: white"), ["white"])
+        self.assertEqual(named_colors_in(".a", "border: 1px solid Black"), ["black"])
+        self.assertEqual(named_colors_in(".a", 'content: "white"'), [])
+        self.assertEqual(named_colors_in(".a", "color: currentColor; background: transparent"), [])
+        self.assertEqual(named_colors_in(".a", "color: var(--ss-text)"), [])
 
 
 class ViewerCssTest(unittest.TestCase):
@@ -175,6 +390,12 @@ class ViewerCssTest(unittest.TestCase):
                 continue
             rest = re.sub(r"var\(--ss-[\w-]+\)", "", body)
             self.assertNotRegex(rest, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", sel)
+
+    def test_no_named_colors(self):
+        for sel, body in self.rules():
+            if sel == ":root":
+                continue
+            self.assertEqual(named_colors_in(sel, body), [], sel)
 
     def test_no_raw_sizes_outside_wireframe(self):
         for sel, body in self.rules():

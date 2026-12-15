@@ -95,6 +95,14 @@
     applyMode(h.mode);
     applyState(h.state);
     if (!fitted[mode]) { fitted[mode] = true; fit(); }
+    // 해시가 이미 있을 때만, 검사 모드에서 알 수 없는 상태·남은 compare/ 접두를 현재 상태로 다듬는다. 해시 없는 첫 진입은 그대로 둔다
+    if (!cmpOnly && location.hash) {
+      var want = hashFor(mode, current), have;
+      try { have = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { have = null; }
+      if (have !== want && window.history && history.replaceState) {
+        try { history.replaceState(null, "", "#" + (mode === "compare" ? COMPARE_PREFIX : "") + encodeURIComponent(current || "")); } catch (e) { /* 주소를 못 바꾸는 환경에서는 그대로 둔다 */ }
+      }
+    }
   }
 
   /* 상태 전환 */
@@ -255,7 +263,7 @@
     var el = t.closest(".ss-wire .ss-el[data-el], .ss-wire-before .ss-el[data-el]");
     if (el) { select(el.getAttribute("data-el")); pickCell(t); return; }
     if (t.closest(".ss-frame, .ss-center")) {
-      if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
+      if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend, .ss-canvasbar")) { return; }
       // 이름표를 누르면 현재 상태만 바꾸고 선택은 그대로 둔다
       if (t.closest(".ss-frame-label")) { pickCell(t); return; }
       select(null);
@@ -326,11 +334,8 @@
   }
 
   /* 이동: 빈 캔버스 드래그, Space+드래그. 마우스만 다룬다(터치는 브라우저 기본 동작) */
-  var pan = null, swallowClick = false, overStage = false;
+  var pan = null, swallowClick = false;
   if (stage) {
-    // Space는 마우스가 캔버스 위에 있을 때만 이동에 쓴다. 패널 위에서는 브라우저 기본 동작(스크롤)
-    stage.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") { overStage = true; } });
-    stage.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") { overStage = false; } });
     stage.addEventListener("pointerdown", function (e) {
       pan = null;   // 뗀 이벤트를 놓쳐 남은 이동은 버린다
       swallowClick = false;
@@ -367,7 +372,8 @@
   document.addEventListener("keydown", function (e) {
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
-    if (!overStage) { return; }
+    // Space는 마우스가 캔버스 위에 있을 때만 이동에 쓴다. 패널 위에서는 브라우저 기본 동작(스크롤)
+    if (!stage || !stage.matches(":hover")) { return; }
     if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }
   });
   // 포커스가 남은 버튼이 Space를 뗄 때 눌리지 않게 막는다
@@ -387,6 +393,8 @@
     });
   }
   document.addEventListener("keydown", function (e) {
+    // 패널이 열려 있으면 포커스가 어디 있든 Esc는 패널만 닫는다(상단 막대 체크박스·select 포함)
+    if (e.key === "Escape" && panelsOpen()) { closePanels(true); return; }
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
     if (e.ctrlKey || e.metaKey) {
@@ -395,7 +403,7 @@
       else if (e.key === "0") { e.preventDefault(); setZoom(100); }
       return;
     }
-    if (e.key === "Escape") { select(null); }
+    if (e.key === "Escape") { if (panelsOpen()) { closePanels(true); } else { select(null); } }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       var rows = visibleRows();
       var at = rows.indexOf(document.querySelector(".ss-layer.is-selected"));
@@ -407,12 +415,38 @@
   /* 상단 막대 */
   // 좁은 창(1100px 미만)에서 접힌 좌우 패널을 캔버스 위에 겹쳐 연다. 배율은 건드리지 않는다
   var panelsBtn = document.getElementById("ss-panels");
+  function panelsOpen() { return body.classList.contains("is-panels-open"); }
+  function closePanels(focusButton) {
+    body.classList.remove("is-panels-open");
+    if (panelsBtn) {
+      panelsBtn.setAttribute("aria-expanded", "false");
+      if (focusButton) { panelsBtn.focus(); }
+    }
+  }
   if (panelsBtn) {
     panelsBtn.addEventListener("click", function () {
       var open = body.classList.toggle("is-panels-open");
       panelsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
   }
+  // 창이 넓어지면 겹쳐 연 패널을 닫는다. resize 리스너(setZoom)와 따로 둔다
+  var narrowMq = window.matchMedia ? window.matchMedia("(max-width: 1099px)") : null;
+  if (narrowMq) {
+    var onNarrowChange = function (e) { if (!e.matches) { closePanels(false); } };
+    if (narrowMq.addEventListener) { narrowMq.addEventListener("change", onNarrowChange); }
+    else if (narrowMq.addListener) { narrowMq.addListener(onNarrowChange); }
+  }
+  // 패널이 열린 동안 캔버스를 누르면 패널만 닫고 그 클릭은 삼킨다. 상단 막대와 패널 안은 그대로 통과
+  document.addEventListener("click", function (e) {
+    if (!panelsOpen()) { return; }
+    var t = e.target;
+    if (t.closest && t.closest(".ss-center")) {
+      closePanels(false);
+      swallowClick = false;   // 이 클릭이 .ss-stage 처리기에 닿지 않으므로 드래그가 남긴 삼킴 표시를 여기서 지운다
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
   var device = document.getElementById("ss-device");
   if (device) {
     device.addEventListener("change", function () {

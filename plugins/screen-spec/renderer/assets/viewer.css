@@ -3,7 +3,7 @@
 :root {
   color-scheme: dark;
   --ss-bg: #1e1e1e; --ss-panel: #2c2c2c; --ss-raise: #3a3a3a; --ss-line: #3a3a3a;
-  --ss-text: #e6e6e6; --ss-text-dim: #9a9a9a; --ss-primary: #0d99ff; --ss-primary-bg: #0d99ff26;
+  --ss-text: #e6e6e6; --ss-text-dim: #a6a6a6; --ss-primary: #0d99ff; --ss-primary-bg: #0d99ff26;
   --ss-warn: #ff8a3d; --ss-ok: #2fbf71;
   --ss-add: #2fbf71; --ss-mod: #f5a623; --ss-mov: #b07cff; --ss-del: #ff5c5c;
   --ss-wire-bg: #ffffff; --ss-wire-block: #e6e6e6; --ss-wire-text: #333333; --ss-wire-line: #888888; --ss-wire-error: #bb3333; --ss-wire-pin: #3366cc;
@@ -120,10 +120,11 @@ body.show-ids .ss-el .ss-el .ss-el::before { top: 22px; }
 body.show-ids .ss-el .ss-el .ss-el .ss-el::before { top: 33px; }
 body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: -1px; left: 0; z-index: 1; font-size: 9px; line-height: 1.2; background: var(--ss-wire-pin); color: var(--ss-wire-bg); padding: 0 3px; pointer-events: none; }
 
-/* 확대 막대(zoom): 캔버스 오른쪽 아래에 뜬다. 조작 안내는 왼쪽 아래 */
-.ss-zoom { position: absolute; right: var(--ss-space-md); bottom: var(--ss-space-md); z-index: 2; display: flex; gap: var(--ss-space-xs); align-items: center; padding: var(--ss-space-xs); background: var(--ss-panel); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); }
+/* 캔버스 바닥 줄(canvasbar): 캔버스 아래에 붙는다. 왼쪽 조작 안내, 오른쪽 확대 막대(zoom) */
+.ss-canvasbar { flex: none; display: flex; align-items: center; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
+.ss-zoom { flex: none; display: flex; gap: var(--ss-space-xs); align-items: center; padding: var(--ss-space-xs); background: var(--ss-panel); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); }
 .ss-zoom output { min-width: 4em; text-align: center; color: var(--ss-text-dim); font-size: var(--ss-text-label); }
-.ss-help { position: absolute; left: var(--ss-space-md); bottom: var(--ss-space-md); z-index: 2; margin: 0; padding: var(--ss-space-xs) var(--ss-space-sm); background: var(--ss-panel); border-radius: var(--ss-radius-sm); font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); pointer-events: none; }
+.ss-help { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); pointer-events: none; }
 
 /* 상태 전이도: Python이 넣은 SVG 색 속성을 CSS로 덮는다 */
 .ss-flow { display: block; width: 100%; height: auto; max-width: 100%; }
