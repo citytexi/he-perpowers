@@ -86,6 +86,24 @@ test("canvas click closes panels and does nothing else", async () => {
   assert.ok(!body.classList.contains("is-panels-open"));
   assert.deepEqual(current(document), ["default"]);
   assert.equal(window.location.hash, hash);
+
+  // 와이어프레임 요소를 눌러도 패널만 닫히고 선택은 그대로다(#84)
+  click(document.getElementById("ss-panels"));
+  const el = document.querySelector('.ss-row[data-row="after"] .ss-wire .ss-el[data-el]');
+  assert.ok(el);
+  const sel = selectedEl(document);
+  click(el);
+  assert.ok(!body.classList.contains("is-panels-open"));
+  assert.equal(selectedEl(document), sel);
+  assert.ok(!el.classList.contains("is-selected"));
+
+  // 확대 버튼을 눌러도 패널만 닫히고 배율은 그대로다(#84)
+  click(document.getElementById("ss-panels"));
+  const out = document.querySelector(".ss-canvasbar .ss-zoom output");
+  const zoom = out.textContent;
+  click(document.querySelector('.ss-canvasbar [data-zoom="in"]'));
+  assert.ok(!body.classList.contains("is-panels-open"));
+  assert.equal(out.textContent, zoom);
 });
 
 test("top bar click keeps panels", async () => {

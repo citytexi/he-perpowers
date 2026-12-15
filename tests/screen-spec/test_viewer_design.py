@@ -193,6 +193,27 @@ class DesignTokenTest(unittest.TestCase):
                        ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
 
+    def test_wire_tokens(self):
+        v = expected_vars()
+        self.assertEqual(v["--ss-wire-border"], "#c4c4c4")
+        self.assertEqual(v["--ss-wire-text-dim"], "#767676")
+        self.assertEqual(v["--ss-wire-accent"], "#0b7285")
+        self.assertEqual(v["--ss-space-wire-tap"], "44px")
+        self.assertEqual(v["--ss-space-wire-row"], "56px")
+        self.assertEqual(v["--ss-radius-wire-frame"], "16px")
+        self.assertEqual(v["--ss-text-wire-body"], "14px")
+        self.assertEqual(v["--ss-wire-pin"], "#3366cc")   # 기존 값 그대로
+
+    def test_wire_contrast(self):
+        c = front_matter()["colors"]
+        for fg in ("wire-text-dim", "wire-accent", "wire-error"):
+            self.assertGreaterEqual(contrast(c[fg], c["wire-bg"]), 4.5, fg)
+        self.assertGreaterEqual(contrast(c["wire-line"], c["wire-bg"]), 3.0)   # 입력 칸 테두리(비텍스트)
+
+    def test_design_has_wireframe_section(self):
+        text = DESIGN.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^### 와이어프레임$")
+
     def test_dim_on_selected(self):
         c = front_matter()["colors"]
         self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
@@ -252,7 +273,7 @@ class ComponentValuesTest(unittest.TestCase):
                 self.assertEqual(got, want, "%s.%s: CSS 값 %r" % (name, prop, got))
 
 
-WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")
+WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item")
 SIZED = ("font-size", "border-radius", "padding", "margin", "gap")
 ALLOWED_PX = {"0"}   # 1px·2px는 선 두께(border, outline)에만 쓴다. 여백·간격은 간격 단계만
 
@@ -260,6 +281,19 @@ ALLOWED_PX = {"0"}   # 1px·2px는 선 두께(border, outline)에만 쓴다. 여
 def is_wire_rule(sel):
     """쉼표로 나눈 선택자 하나하나가 와이어프레임 표시를 담으면 와이어프레임 규칙이다."""
     return all(any(m in part for m in WIRE_MARKERS) for part in sel.split(","))
+
+
+def specificity(sel):
+    """선택자 하나의 특이도 (id, class·속성·가상 클래스, 요소). :where()는 0, :not()은 인자만 센다."""
+    s = re.sub(r":where\([^)]*\)", "", sel)
+    s = s.replace(":not(", "(")
+    ids = len(re.findall(r"#[\w-]+", s))
+    pseudo_el = len(re.findall(r"::[\w-]+", s))
+    s = re.sub(r"::[\w-]+", "", s)
+    classes = len(re.findall(r"\.[\w-]+|\[[^\]]*\]|:[\w-]+", s))
+    s = re.sub(r"\.[\w-]+|\[[^\]]*\]|:[\w-]+|#[\w-]+", "", s)
+    elems = len(re.findall(r"(?:^|[\s>+~(])([a-z][\w-]*)", s)) + pseudo_el
+    return (ids, classes, elems)
 
 
 def _split_top(text, sep):
@@ -381,7 +415,7 @@ class ViewerCssTest(unittest.TestCase):
         return css_rules(CSS.read_text(encoding="utf-8"))
 
     def test_wire_markers_fixed(self):
-        self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text"))
+        self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item"))
 
     def test_no_raw_colors(self):
         """:root 밖에서는 와이어프레임 규칙까지 색을 토큰으로만 쓴다."""
@@ -461,8 +495,95 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-text)", body)
 
     def test_id_pin_uses_wire_pin(self):
-        body = dict(self.rules())["body.show-ids .ss-el::before"]
+        body = dict(self.rules())["body.show-ids .ss-el[data-el]::before"]
         self.assertIn("background: var(--ss-wire-pin)", body)
+        self.assertIn("bottom: calc(100% + 4px)", body)
+        self.assertIn("pointer-events: none", body)
+
+    def test_no_depth_pin_hacks(self):
+        self.assertFalse([s for s, _ in self.rules() if ".ss-el .ss-el::before" in s])
+
+    def test_unspecified_tag_merges_with_pin(self):
+        rules = dict(self.rules())
+        self.assertIn('content: "노출 미지정"', rules[".ss-el.is-unspecified::before"])
+        self.assertIn('content: attr(data-el) " · 노출 미지정"', rules["body.show-ids .ss-el.is-unspecified[data-el]::before"])
+        self.assertFalse([s for s, _ in self.rules() if "is-unspecified::after" in s])
+
+    def test_unspecified_container_uses_own_border(self):
+        """미지정 컨테이너는 점선 윤곽을 더하지 않고 자기 점선 테두리를 진하게 한다(점선 두 겹 방지)."""
+        rules = dict(self.rules())
+        self.assertIn("outline: 1px dashed var(--ss-wire-line)", rules[".ss-el.is-unspecified:where(:not(.ss-container))"])
+        self.assertIn("border-color: var(--ss-wire-line)", rules[".ss-el.ss-container.is-unspecified > .ss-box"])
+        self.assertNotIn("outline", rules[".ss-el.is-unspecified::before"])
+
+    def test_unspecified_outline_loses_to_selection_and_diff(self):
+        """미지정 점선 윤곽은 선택·마우스·비교 윤곽보다 약하다: 특이도 (0,2,0)이고 그 규칙들보다 앞에 있다."""
+        rules = self.rules()
+        sels = [s for s, _ in rules]
+        idx = [i for i, (s, b) in enumerate(rules) if "is-unspecified" in s and "outline:" in b]
+        self.assertEqual(len(idx), 1)
+        self.assertEqual(specificity(sels[idx[0]]), (0, 2, 0))
+        for later in (".ss-el.is-hover", ".ss-el.is-selected", ".ss-el.d-add", ".ss-el.d-del", ".ss-el.d-warn"):
+            first = min(i for i, (s, b) in enumerate(rules) if s == later and "outline:" in b)
+            self.assertLess(idx[0], first, later)
+
+    def test_pin_width_capped_and_revealed(self):
+        """핀과 글자표는 요소 폭을 넘지 않고(가로 줄에서 서로 겹침 방지), 선택·마우스 때 전체를 보인다."""
+        rules = dict(self.rules())
+        for sel in (".ss-el.is-unspecified::before", "body.show-ids .ss-el[data-el]::before"):
+            for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
+                self.assertIn(decl, rules[sel], sel)
+        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s]
+        self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
+
+    def test_icon_mark_scales_with_text(self):
+        self.assertRegex(dict(self.rules())[".ss-el .ss-icon-mark"], r"width: [\d.]+em")
+
+    def test_pin_room_below_status_bar(self):
+        """상태 표시줄(xl) 아래에 핀 자리(lg)가 있다."""
+        body = dict(self.rules())[".ss-wire, .ss-wire-before"]
+        self.assertIn("padding: calc(var(--ss-space-xl) + var(--ss-space-lg))", body)
+
+    def test_status_bar_skips_missing(self):
+        sels = [s for s, _ in self.rules()]
+        for part in ("::before", "::after"):
+            self.assertIn(f".ss-wire:not(.is-missing){part}, .ss-wire-before:not(.is-missing){part}", sels)
+        self.assertNotIn(".ss-frame::before", " ".join(sels))
+
+    def test_frame_shape(self):
+        body = dict(self.rules())[".ss-frame"]
+        self.assertIn("border-radius: var(--ss-radius-wire-frame)", body)
+        self.assertIn("overflow: hidden", body)
+
+    def test_no_gradient_shadow_keyframes(self):
+        css = CSS.read_text(encoding="utf-8")
+        for word in ("gradient(", "box-shadow", "@keyframes"):
+            self.assertNotIn(word, css)
+
+    def test_align_rules_exist(self):
+        css = CSS.read_text(encoding="utf-8")
+        for cls in ("align-start", "align-center", "align-end", "direction-stack", "direction-horizontal"):
+            self.assertIn(".ss-box." + cls, css)
+
+    def test_wire_small_text_em(self):
+        rules = dict(self.rules())
+        for sel in (".ss-el .ss-label", ".ss-el .ss-kind", ".ss-el .ss-caption"):
+            self.assertRegex(rules[sel], r"font-size: [\d.]+em", sel)
+
+    def test_link_uses_accent(self):
+        self.assertIn("color: var(--ss-wire-accent)", dict(self.rules())[".ss-link-text"])
+
+    def test_missing_copy_style(self):
+        body = dict(self.rules())[".ss-el .ss-missing"]
+        self.assertIn("var(--ss-wire-error)", body)
+        self.assertIn("dashed", body)
+        self.assertIn("background: var(--ss-wire-bg)", body)
+        self.assertNotIn("italic", body)
+
+    def test_list_item_rule(self):
+        body = dict(self.rules())[".ss-item"]
+        self.assertIn("min-height: var(--ss-space-wire-row)", body)
+        self.assertIn("var(--ss-wire-border)", body)
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]

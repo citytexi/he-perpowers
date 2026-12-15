@@ -7,13 +7,16 @@
   --ss-warn: #ff8a3d; --ss-ok: #2fbf71;
   --ss-add: #2fbf71; --ss-mod: #f5a623; --ss-mov: #b07cff; --ss-del: #ff5c5c;
   --ss-wire-bg: #ffffff; --ss-wire-block: #e6e6e6; --ss-wire-text: #333333; --ss-wire-line: #888888; --ss-wire-error: #bb3333; --ss-wire-pin: #3366cc;
+  --ss-wire-border: #c4c4c4; --ss-wire-text-dim: #767676; --ss-wire-accent: #0b7285;
   --ss-text-caption: 11px; --ss-weight-caption: 400; --ss-leading-caption: 1.4;
   --ss-text-label: 12px; --ss-weight-label: 500; --ss-leading-label: 1.4;
   --ss-text-body: 13px; --ss-weight-body: 400; --ss-leading-body: 1.5;
   --ss-text-title: 15px; --ss-weight-title: 600; --ss-leading-title: 1.3;
+  --ss-text-wire-body: 14px; --ss-weight-wire-body: 400; --ss-leading-wire-body: 1.5;
   --ss-space-xs: 4px; --ss-space-sm: 8px; --ss-space-md: 12px; --ss-space-lg: 16px; --ss-space-xl: 24px;
   --ss-device-phone: 360px; --ss-device-small: 320px; --ss-device-tablet: 768px; --ss-device-height: 640px;
-  --ss-radius-sm: 4px; --ss-radius-md: 6px; --ss-radius-full: 999px;
+  --ss-space-wire-tap: 44px; --ss-space-wire-row: 56px;
+  --ss-radius-sm: 4px; --ss-radius-md: 6px; --ss-radius-full: 999px; --ss-radius-wire-frame: 16px;
 }
 /* 뷰어 바탕. 글꼴은 시스템 글꼴만 쓴다(DESIGN.md Typography) */
 [hidden] { display: none !important; }
@@ -88,37 +91,101 @@ body.is-compare .ss-row[data-row="before"] .ss-frame-label::before { content: "a
 body.is-compare .ss-row[data-row="after"] .ss-frame-label::before { content: "to-be · "; }
 .ss-cell.is-current .ss-frame { outline: 2px solid var(--ss-primary); outline-offset: 3px; }
 
-/* 기기 프레임: 와이어프레임은 어두운 바탕 위에서도 흰색 */
-.ss-frame { width: var(--ss-device-phone); margin: 0; border: 1px solid var(--ss-line); min-height: var(--ss-device-height); background: var(--ss-wire-bg); color: var(--ss-wire-text); color-scheme: light; font-size: var(--ss-text-body); font-weight: normal; line-height: normal; font-variant-numeric: normal; transform-origin: top left; }
+/* 기기 프레임: 와이어프레임은 어두운 바탕 위에서도 흰색. 둥근 모서리, 위 상태 표시줄 띠, 아래 홈 인디케이터 */
+.ss-frame { position: relative; overflow: hidden; width: var(--ss-device-phone); margin: 0; border: 1px solid var(--ss-line); border-radius: var(--ss-radius-wire-frame); min-height: var(--ss-device-height); background: var(--ss-wire-bg); color: var(--ss-wire-text); color-scheme: light; font-size: var(--ss-text-wire-body); font-weight: var(--ss-weight-wire-body); line-height: var(--ss-leading-wire-body); font-variant-numeric: normal; transform-origin: top left; }
 .ss-frame iframe { width: 100%; border: 1px dashed var(--ss-wire-line); }
 body.device-phone .ss-frame { width: var(--ss-device-phone); }
 body.device-small .ss-frame { width: var(--ss-device-small); }
 body.device-tablet .ss-frame { width: var(--ss-device-tablet); }
-body.font-200 .ss-frame { font-size: 200%; }
+body.font-200 .ss-frame { font-size: calc(var(--ss-text-wire-body) * 2); }
 /* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다 */
 body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
+/* 와이어 영역(배치 상자). 요소 간격과 컨테이너 여백이 늘 lg라 ID 핀(요소 위 4~16px)이 들어갈 자리가 있다 */
+.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-lg); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
+.ss-wire:not(.is-missing)::before, .ss-wire-before:not(.is-missing)::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--ss-space-xl); border-bottom: 1px solid var(--ss-wire-block); }
+.ss-wire:not(.is-missing)::after, .ss-wire-before:not(.is-missing)::after { content: ""; position: absolute; bottom: var(--ss-space-sm); left: 50%; width: 120px; height: 4px; margin-left: -60px; border-radius: var(--ss-radius-full); background: var(--ss-wire-border); }
 
-/* 와이어프레임 요소. 크기 값은 지금 그대로 두고 색만 토큰으로 쓴다 */
-.ss-el { position: relative; display: block; }
+/* 와이어프레임 요소. 요소 위 0~4px은 윤곽 자리(선택·비교·미지정), 그 위가 핀 자리다 */
+.ss-el { position: relative; display: block; min-width: 0; }
 .ss-el.is-hidden { display: none; }
-.ss-el.is-unspecified { outline: 1px dashed var(--ss-wire-line); }
-.ss-el.is-unspecified::after { content: "노출 미지정"; position: absolute; top: 0; right: 0; font-size: 9px; color: var(--ss-wire-line); background: var(--ss-wire-bg); padding: 0 2px; pointer-events: none; }
-.ss-el.is-unspecified > .ss-badge { display: none; }
-.ss-el.is-hover { outline: 1px solid var(--ss-primary); }
-.ss-el.is-selected { outline: 2px solid var(--ss-primary); }
-.ss-box { display: flex; flex-direction: column; gap: 4px; }
-.ss-box.direction-horizontal { flex-direction: row; }
-.ss-box.is-scroll { overflow: auto; }
-.ss-placeholder, .ss-field, .ss-btn { display: inline-block; background: var(--ss-wire-block); padding: 4px 8px; }
-.ss-btn.is-disabled, .ss-link-text.is-disabled { opacity: .5; }
-.ss-el .ss-missing { color: var(--ss-wire-error); font-style: italic; }
+/* 미지정 점선은 선택·마우스·비교 윤곽에 진다: 특이도를 (0,2,0)으로 두고 그 규칙들보다 앞에 둔다 */
+.ss-el.is-unspecified:where(:not(.ss-container)) { outline: 1px dashed var(--ss-wire-line); outline-offset: 2px; }
+.ss-el.is-hover { outline: 1px solid var(--ss-primary); outline-offset: 2px; }
+.ss-el.is-selected { outline: 2px solid var(--ss-primary); outline-offset: 2px; }
+.ss-el .ss-body { margin: 0; }
+.ss-el .ss-missing { display: inline-block; padding: 0 var(--ss-space-xs); border: 1px dashed var(--ss-wire-error); border-radius: var(--ss-radius-sm); background: var(--ss-wire-bg); color: var(--ss-wire-error); font-size: 0.857em; font-style: normal; font-weight: var(--ss-weight-wire-body); }
 
-/* 숨은 요소 보기, ID 핀 */
+/* 배치: align은 가로 정렬. 세로 배치에서 입력·버튼·이미지·목록·컨테이너·예외는 폭을 채운다 */
+.ss-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ss-space-lg); padding: var(--ss-space-lg); border: 1px dashed var(--ss-wire-border); border-radius: var(--ss-radius-md); }
+.ss-box.align-start { align-items: flex-start; text-align: start; }
+.ss-box.align-center { align-items: center; text-align: center; }
+.ss-box.align-end { align-items: flex-end; text-align: end; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-input { align-self: stretch; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-button { align-self: stretch; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-image { align-self: stretch; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-list { align-self: stretch; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-container { align-self: stretch; }
+.ss-box:not(.direction-horizontal) > .ss-el.ss-custom { align-self: stretch; }
+/* 가로 배치: 글자·입력·이미지·목록·컨테이너는 남는 폭을 고르게 나누고, 버튼·링크·아이콘·로딩은 내용 폭. align은 묶음의 가로 위치 */
+.ss-box.direction-horizontal { flex-direction: row; align-items: center; text-align: start; }
+.ss-box.direction-horizontal.align-start { justify-content: flex-start; align-items: center; text-align: start; }
+.ss-box.direction-horizontal.align-center { justify-content: center; align-items: center; text-align: start; }
+.ss-box.direction-horizontal.align-end { justify-content: flex-end; align-items: center; text-align: start; }
+.ss-box.direction-horizontal > .ss-el.ss-text { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-input { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-image { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-list { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-container { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-button { flex: none; }
+.ss-box.direction-horizontal > .ss-el.ss-link { flex: none; }
+.ss-box.direction-horizontal > .ss-el.ss-icon { flex: none; }
+.ss-box.direction-horizontal > .ss-el.ss-loading { flex: none; }
+/* 겹침: 자식을 한 칸에 겹친다. align은 가로 위치 */
+.ss-box.direction-stack { display: grid; justify-items: start; }
+.ss-box.direction-stack > .ss-el { grid-area: 1 / 1; }
+.ss-box.direction-stack.align-center { justify-items: center; }
+.ss-box.direction-stack.align-end { justify-items: end; }
+.ss-box.is-scroll { overflow: auto; border-right: 3px solid var(--ss-wire-border); }
+
+/* 요소 종류별 모양. 버튼은 모델에 강조 정보가 없어 한 모양이다 */
+.ss-btn { display: flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: var(--ss-space-wire-tap); padding: 0 var(--ss-space-lg); border: 1px solid var(--ss-wire-text); border-radius: var(--ss-radius-md); background: var(--ss-wire-text); color: var(--ss-wire-bg); font-weight: var(--ss-weight-title); text-align: center; }
+.ss-btn.is-disabled { border-style: dashed; border-color: var(--ss-wire-line); background: var(--ss-wire-bg); color: var(--ss-wire-text-dim); }
+.ss-link-text { color: var(--ss-wire-accent); text-decoration: underline; text-underline-offset: 2px; }
+.ss-link-text.is-disabled { color: var(--ss-wire-text-dim); }
+.ss-el .ss-input-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ss-space-sm); margin-bottom: var(--ss-space-xs); text-align: start; }
+.ss-el .ss-label { font-size: 0.857em; }
+.ss-el .ss-kind { font-size: 0.786em; color: var(--ss-wire-text-dim); }
+.ss-field { display: flex; align-items: center; box-sizing: border-box; min-height: var(--ss-space-wire-tap); padding: 0 var(--ss-space-md); border: 1px solid var(--ss-wire-line); border-radius: var(--ss-radius-md); background: var(--ss-wire-bg); color: var(--ss-wire-text-dim); text-align: start; }
+.ss-field.is-multiline { align-items: flex-start; min-height: calc(var(--ss-space-wire-tap) * 2); padding-top: var(--ss-space-md); }
+.ss-el .ss-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: var(--ss-radius-md); background: var(--ss-wire-block); color: var(--ss-wire-text); }
+.ss-el .ss-caption { display: block; margin-top: var(--ss-space-xs); font-size: 0.786em; text-align: center; }
+.ss-el.ss-icon { color: var(--ss-wire-text-dim); text-align: center; }
+.ss-el .ss-icon-mark { display: block; width: 1.715em; height: 1.715em; margin: 0 auto; color: var(--ss-wire-text); }
+.ss-el .ss-icon-mark svg, .ss-el .ss-picture svg { display: block; }
+.ss-el .ss-icon-mark svg { width: 100%; height: 100%; }
+.ss-el.ss-icon .ss-caption { margin-top: 2px; }
+.ss-el.ss-loading { text-align: center; }
+.ss-el.ss-loading .ss-kind { display: block; margin-top: var(--ss-space-xs); }
+.ss-el .ss-indicator.is-spinner { display: block; box-sizing: border-box; width: 28px; height: 28px; margin: 0 auto; border: 3px solid var(--ss-wire-block); border-top-color: var(--ss-wire-text); border-radius: var(--ss-radius-full); }
+.ss-el .ss-indicator.is-skeleton { display: flex; flex-direction: column; gap: 6px; min-width: 120px; }
+.ss-el .ss-indicator.is-skeleton i { display: block; height: 10px; border-radius: 3px; background: var(--ss-wire-block); }
+.ss-el .ss-indicator.is-skeleton i:last-child { width: 60%; }
+.ss-el .ss-indicator.is-progress { position: relative; display: block; overflow: hidden; min-width: 120px; height: 6px; border-radius: var(--ss-radius-full); background: var(--ss-wire-block); }
+.ss-el .ss-indicator.is-progress i { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; background: var(--ss-wire-text); }
+.ss-placeholder { display: inline-block; padding: var(--ss-space-xs) var(--ss-space-sm); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); }
+/* 목록: 첫 행은 실제 항목, 2·3행은 반복 표시(aria-hidden)라 흐리다 */
+.ss-item { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; min-height: var(--ss-space-wire-row); padding: var(--ss-space-lg) 0; border-bottom: 1px solid var(--ss-wire-border); }
+.ss-item[aria-hidden="true"] { opacity: .45; }
+
+/* 숨은 요소 보기, 노출 미지정, ID 핀. 글자표와 핀은 같은 자리(요소 위 바깥 4px부터)이고, 핀을 켜면 하나로 합친다 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
-body.show-ids .ss-el .ss-el::before { top: 11px; }
-body.show-ids .ss-el .ss-el .ss-el::before { top: 22px; }
-body.show-ids .ss-el .ss-el .ss-el .ss-el::before { top: 33px; }
-body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: -1px; left: 0; z-index: 1; font-size: 9px; line-height: 1.2; background: var(--ss-wire-pin); color: var(--ss-wire-bg); padding: 0 3px; pointer-events: none; }
+.ss-el.ss-container.is-unspecified > .ss-box { border-color: var(--ss-wire-line); }
+.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); color: var(--ss-wire-text); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ss-el.is-unspecified > .ss-badge { display: none; }
+body.show-ids .ss-el[data-el]::before { content: attr(data-el); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-pin); color: var(--ss-wire-bg); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " · 노출 미지정"; background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
+/* 핀·글자표는 요소 폭에서 줄임표로 잘린다(가로 줄에서 이웃 핀과 겹치지 않게). 선택·마우스 때 전체를 위에 보인다 */
+.ss-el.is-unspecified.is-hover::before, .ss-el.is-unspecified.is-selected::before, body.show-ids .ss-el.is-hover[data-el]::before, body.show-ids .ss-el.is-selected[data-el]::before { max-width: none; z-index: 2; }
 
 /* 캔버스 바닥 줄(canvasbar): 캔버스 아래에 붙는다. 왼쪽 조작 안내, 오른쪽 확대 막대(zoom) */
 .ss-canvasbar { flex: none; display: flex; align-items: center; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
@@ -195,7 +262,7 @@ body.ss-index a { color: var(--ss-primary); }
 
 /* 비교 모드: 그 버전에 없는 상태의 빈칸, 변경 배지. 색은 목업 viewer-v6과 같다 */
 .ss-cell.is-missing .ss-frame { background: none; border-style: dashed; border-color: var(--ss-wire-line); }
-.ss-wire.is-missing, .ss-wire-before.is-missing { display: flex; align-items: center; justify-content: center; min-height: 600px; color: var(--ss-wire-line); font-style: italic; }
+.ss-wire.is-missing, .ss-wire-before.is-missing { display: flex; align-items: center; justify-content: center; min-height: 600px; color: var(--ss-wire-line); }
 .ss-legend { flex: none; margin: 0 0 0 auto; padding: 0; white-space: nowrap; font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
 .ss-dk { display: inline-block; min-width: 1em; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); color: var(--ss-bg); font-weight: var(--ss-weight-title); text-align: center; }
 .ss-dk.d-add, .ss-layer.d-add::after { background: var(--ss-add); }
