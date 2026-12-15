@@ -196,10 +196,14 @@ def is_wire_rule(sel):
 
 def _split_top(text, sep):
     """따옴표와 괄호 깊이 0에서만 sep으로 나눈 조각 목록."""
-    parts, depth, quote, last = [], 0, "", 0
+    parts, depth, quote, last, skip = [], 0, "", 0, False
     for j, c in enumerate(text):
-        if quote:
-            if c == quote:
+        if skip:
+            skip = False
+        elif quote:
+            if c == "\\":
+                skip = True
+            elif c == quote:
                 quote = ""
         elif c in "\"'":
             quote = c
@@ -280,6 +284,10 @@ class CssParserTest(unittest.TestCase):
         self.assertEqual(
             declarations('content: "a:b;c"; background: url(data:x;y); color: var(--ss-text)'),
             [("content", '"a:b;c"'), ("background", "url(data:x;y)"), ("color", "var(--ss-text)")])
+
+    def test_declarations_respect_escaped_quote(self):
+        self.assertEqual(declarations('content:"a\\";b"; color:red'),
+                         [("content", '"a\\";b"'), ("color", "red")])
 
     def test_named_color_detected(self):
         self.assertEqual(named_colors_in(".a", "color: white"), ["white"])
