@@ -103,7 +103,7 @@ class RenderScreenTest(unittest.TestCase):
 
     def test_one_cell_per_state(self):
         out = self.out
-        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out[out.index('data-row="after"'):])
+        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out[out.index('<div class="ss-row" data-row="after"'):])
         self.assertEqual(cells, ["default", "loading", "check-failed", "offline"])
         self.assertEqual(len(re.findall(r'<div class="ss-frame" data-state="[^"]+" data-version="v0\.1\.0">', out)), 4)
         self.assertNotRegex(out, r'<section class="ss-wire" data-state="[^"]+" hidden>')
