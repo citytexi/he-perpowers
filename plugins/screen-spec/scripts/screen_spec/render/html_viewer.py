@@ -225,7 +225,7 @@ def compare_center(inp, d):
     if cmp is None or inp.parent is None:
         return ""
     old, before = inp.parent, cmp["before"]
-    old_kind = {st["id"]: st.get("kind") for st in old.states}
+    # 종류 라벨은 _columns의 것(지금 버전에 있으면 지금 버전 것)을 두 행이 같이 쓴다
     cells = [_cell(sid, kind, before["version"],
                    f'<section class="ss-wire-before" data-state="{esc(sid)}">'
                    f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' if was else

@@ -64,7 +64,7 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
     virtualConsole,
-    url: "file:///fixture/" + name + (hash ? "#" + hash : ""),
+    url: "http://fixture.test/" + name + (hash ? "#" + hash : ""),
     beforeParse(w) {
       lists = stubMatchMedia(w, state);
       w.Element.prototype.scrollIntoView = () => {};

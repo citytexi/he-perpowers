@@ -95,6 +95,14 @@
     applyMode(h.mode);
     applyState(h.state);
     if (!fitted[mode]) { fitted[mode] = true; fit(); }
+    // 해시가 이미 있을 때만, 검사 모드에서 알 수 없는 상태·남은 compare/ 접두를 현재 상태로 다듬는다. 해시 없는 첫 진입은 그대로 둔다
+    if (!cmpOnly && location.hash) {
+      var want = hashFor(mode, current), have;
+      try { have = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { have = null; }
+      if (have !== want && window.history && history.replaceState) {
+        try { history.replaceState(null, "", "#" + encodeURIComponent(want)); } catch (e) { /* 주소를 못 바꾸는 환경에서는 그대로 둔다 */ }
+      }
+    }
   }
 
   /* 상태 전환 */
@@ -326,11 +334,8 @@
   }
 
   /* 이동: 빈 캔버스 드래그, Space+드래그. 마우스만 다룬다(터치는 브라우저 기본 동작) */
-  var pan = null, swallowClick = false, overStage = false;
+  var pan = null, swallowClick = false;
   if (stage) {
-    // Space는 마우스가 캔버스 위에 있을 때만 이동에 쓴다. 패널 위에서는 브라우저 기본 동작(스크롤)
-    stage.addEventListener("pointerenter", function (e) { if (e.pointerType !== "touch") { overStage = true; } });
-    stage.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") { overStage = false; } });
     stage.addEventListener("pointerdown", function (e) {
       pan = null;   // 뗀 이벤트를 놓쳐 남은 이동은 버린다
       swallowClick = false;
@@ -367,7 +372,8 @@
   document.addEventListener("keydown", function (e) {
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
-    if (!overStage) { return; }
+    // Space는 마우스가 캔버스 위에 있을 때만 이동에 쓴다. 패널 위에서는 브라우저 기본 동작(스크롤)
+    if (!stage || !stage.matches(":hover")) { return; }
     if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }
   });
   // 포커스가 남은 버튼이 Space를 뗄 때 눌리지 않게 막는다

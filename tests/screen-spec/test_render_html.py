@@ -273,8 +273,14 @@ class ViewerAssetTest(unittest.TestCase):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
         start = js.index('if (e.key === " ") { e.preventDefault(); body.classList.add("is-space"); }')
         guard = js[js.rfind("function", 0, start):start]
-        self.assertIn("if (!overStage) { return; }", guard)
-        self.assertIn('addEventListener("pointerleave"', js)
+        self.assertIn('if (!stage || !stage.matches(":hover")) { return; }', guard)
+        self.assertNotIn("overStage", js)
+        self.assertNotIn("pointerenter", js)
+
+    def test_compare_center_no_unused_kind(self):
+        """쓰지 않는 old_kind를 두지 않는다(#76)."""
+        src = (PLUGIN_DIR / "scripts/screen_spec/render/html_viewer.py").read_text(encoding="utf-8")
+        self.assertNotIn("old_kind", src)
 
     def test_reveal_cell_excludes_scrollbar(self):
         """칸 보임 판정은 세로 스크롤바 폭을 뺀 보이는 영역으로 한다(#74)."""
