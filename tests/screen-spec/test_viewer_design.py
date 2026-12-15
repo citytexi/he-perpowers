@@ -273,7 +273,7 @@ class ComponentValuesTest(unittest.TestCase):
                 self.assertEqual(got, want, "%s.%s: CSS 값 %r" % (name, prop, got))
 
 
-WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")
+WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item")
 SIZED = ("font-size", "border-radius", "padding", "margin", "gap")
 ALLOWED_PX = {"0"}   # 1px·2px는 선 두께(border, outline)에만 쓴다. 여백·간격은 간격 단계만
 
@@ -402,7 +402,7 @@ class ViewerCssTest(unittest.TestCase):
         return css_rules(CSS.read_text(encoding="utf-8"))
 
     def test_wire_markers_fixed(self):
-        self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text"))
+        self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item"))
 
     def test_no_raw_colors(self):
         """:root 밖에서는 와이어프레임 규칙까지 색을 토큰으로만 쓴다."""
@@ -482,8 +482,60 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-text)", body)
 
     def test_id_pin_uses_wire_pin(self):
-        body = dict(self.rules())["body.show-ids .ss-el::before"]
+        body = dict(self.rules())["body.show-ids .ss-el[data-el]::before"]
         self.assertIn("background: var(--ss-wire-pin)", body)
+        self.assertIn("bottom: calc(100% + 4px)", body)
+        self.assertIn("pointer-events: none", body)
+
+    def test_no_depth_pin_hacks(self):
+        self.assertFalse([s for s, _ in self.rules() if ".ss-el .ss-el::before" in s])
+
+    def test_unspecified_tag_merges_with_pin(self):
+        rules = dict(self.rules())
+        self.assertIn('content: "노출 미지정"', rules[".ss-el.is-unspecified::before"])
+        self.assertIn('content: attr(data-el) " · 노출 미지정"', rules["body.show-ids .ss-el.is-unspecified[data-el]::before"])
+        self.assertFalse([s for s, _ in self.rules() if "is-unspecified::after" in s])
+
+    def test_status_bar_skips_missing(self):
+        sels = [s for s, _ in self.rules()]
+        for part in ("::before", "::after"):
+            self.assertIn(f".ss-wire:not(.is-missing){part}, .ss-wire-before:not(.is-missing){part}", sels)
+        self.assertNotIn(".ss-frame::before", " ".join(sels))
+
+    def test_frame_shape(self):
+        body = dict(self.rules())[".ss-frame"]
+        self.assertIn("border-radius: var(--ss-radius-wire-frame)", body)
+        self.assertIn("overflow: hidden", body)
+
+    def test_no_gradient_shadow_keyframes(self):
+        css = CSS.read_text(encoding="utf-8")
+        for word in ("gradient(", "box-shadow", "@keyframes"):
+            self.assertNotIn(word, css)
+
+    def test_align_rules_exist(self):
+        css = CSS.read_text(encoding="utf-8")
+        for cls in ("align-start", "align-center", "align-end", "direction-stack", "direction-horizontal"):
+            self.assertIn(".ss-box." + cls, css)
+
+    def test_wire_small_text_em(self):
+        rules = dict(self.rules())
+        for sel in (".ss-el .ss-label", ".ss-el .ss-kind", ".ss-el .ss-caption"):
+            self.assertRegex(rules[sel], r"font-size: [\d.]+em", sel)
+
+    def test_link_uses_accent(self):
+        self.assertIn("color: var(--ss-wire-accent)", dict(self.rules())[".ss-link-text"])
+
+    def test_missing_copy_style(self):
+        body = dict(self.rules())[".ss-el .ss-missing"]
+        self.assertIn("var(--ss-wire-error)", body)
+        self.assertIn("dashed", body)
+        self.assertIn("background: var(--ss-wire-bg)", body)
+        self.assertNotIn("italic", body)
+
+    def test_list_item_rule(self):
+        body = dict(self.rules())[".ss-item"]
+        self.assertIn("min-height: var(--ss-space-wire-row)", body)
+        self.assertIn("var(--ss-wire-border)", body)
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
