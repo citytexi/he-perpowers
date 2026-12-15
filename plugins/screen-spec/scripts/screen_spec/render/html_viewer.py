@@ -144,21 +144,19 @@ def _left(inp, d):
 
 def _center(inp, d):
     cmp = _compare_value(d)
-    now = {st["id"] for st in inp.states}
-    gone = [st for st in (inp.parent.states if cmp and inp.parent is not None else []) if st["id"] not in now]   # 직전 버전에만 있는 상태
-    tabs = "".join(f'<button type="button" class="ss-tab" data-state="{esc(st["id"])}">{esc(st["id"])}'
-                   f' <small>{esc(st.get("kind") or "")}</small></button>' for st in inp.states)
-    tabs += "".join(f'<button type="button" class="ss-tab is-removed-state" data-state="{esc(st["id"])}" hidden>{esc(st["id"])}'
-                    f' <small>{esc(st.get("kind") or "")}</small></button>' for st in gone)
+    cols = _columns(inp, cmp)
+    tabs = "".join(f'<button type="button" class="ss-tab{"" if now else " is-removed-state"}" data-state="{esc(sid)}"'
+                   f'{"" if now else " hidden"}>{esc(sid)} <small>{esc(kind or "")}</small></button>'
+                   for sid, kind, now, _ in cols)
     version = _version_label(inp.version)
-    cells = "\n".join(
-        [_cell(st["id"], st.get("kind"), version,
-               f'<section class="ss-wire" data-state="{esc(st["id"])}">'
-               f'{elements.wireframe(inp.norm, st["id"], d["visibility"][st["id"]])}</section>', False) for st in inp.states]
-        + [_cell(st["id"], st.get("kind"), version,
-                 f'<section class="ss-wire is-missing" data-state="{esc(st["id"])}">{MISSING_STATE}</section>', True)
-           for st in gone])
+    cells = [_cell(sid, kind, version,
+                   f'<section class="ss-wire" data-state="{esc(sid)}">'
+                   f'{elements.wireframe(inp.norm, sid, d["visibility"][sid])}</section>' if now else
+                   f'<section class="ss-wire is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not now, not now)
+             for sid, kind, now, _ in cols]
+    after = _row("after", version, "to-be", True, cells)
     before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
+    legend = LEGEND if cmp else ""
     zoom = ('<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
             '<button type="button" class="ss-tool" data-zoom="in">+</button>'
             '<button type="button" class="ss-tool" data-zoom="fit">맞춤</button><button type="button" class="ss-tool" data-zoom="100">100%</button>'
@@ -167,9 +165,8 @@ def _center(inp, d):
                      for p, html in _slot_panels("center-bottom", d, inp))
     return "\n".join([
         '<main class="ss-center">',
-        f'<div class="ss-tabs" role="tablist">{tabs}</div>',
-        *([LEGEND] if cmp else []),
-        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frames">\n{before}{cells}\n</div></div></div>',
+        f'<div class="ss-chipbar"><div class="ss-tabs" role="tablist">{tabs}</div>{legend}</div>',
+        f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frames">\n{before}{after}\n</div></div></div>',
         zoom,
         '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
         f'<div data-slot="center-bottom">{bottom}</div>',
@@ -180,13 +177,32 @@ def _center(inp, d):
 MISSING_STATE = "이 버전에 없는 상태"
 
 
-def _cell(state_id, kind, version_label, inner, missing):
-    """캔버스 칸 하나: 이름표(상태 ID와 kind 라벨) + 기기 프레임. missing이면 직전 버전에만 있는 상태로, 숨겨 둔다."""
+def _columns(inp, cmp):
+    """캔버스 열: (상태 ID, kind, 지금 버전에 있음, 직전 버전에 있음). 지금 버전 상태 순서, 그 뒤 직전 버전에만 있는 상태.
+
+    비교할 수 없으면 지금 버전 상태만. 두 행(as-is, to-be)이 이 목록을 그대로 쓴다.
+    """
+    old = inp.parent.states if cmp and inp.parent is not None else []
+    old_ids = {st["id"] for st in old}
+    now_ids = {st["id"] for st in inp.states}
+    return ([(st["id"], st.get("kind"), True, st["id"] in old_ids) for st in inp.states]
+            + [(st["id"], st.get("kind"), False, True) for st in old if st["id"] not in now_ids])
+
+
+def _row(row, version_label, head, head_hidden, cells, hidden=False):
+    """캔버스 행 하나: 행 머리("as-is · 버전")와 칸들. 행은 버전, 칸은 상태다."""
+    return "\n".join([f'<div class="ss-row" data-row="{row}" data-version="{esc(version_label)}"{" hidden" if hidden else ""}>',
+                      f'<p class="ss-row-head"{" hidden" if head_hidden else ""}>{head} · {esc(version_label)}</p>',
+                      *cells, "</div>"])
+
+
+def _cell(state_id, kind, version_label, inner, missing, hidden):
+    """캔버스 칸 하나: 이름표(상태 ID와 kind 라벨) + 기기 프레임. missing이면 그 버전에 없는 상태의 빈칸이다."""
     label = STATE_LABELS.get(kind, kind) if kind else None
     sid = esc(state_id)
     head = f'<p class="ss-frame-label"><b>{sid}</b>{" " + esc(label) if label else ""}</p>'
-    cls, hidden = ("ss-cell is-missing", " hidden") if missing else ("ss-cell", "")
-    return (f'<div class="{cls}" data-state="{sid}"{hidden}>{head}'
+    cls = "ss-cell is-missing" if missing else "ss-cell"
+    return (f'<div class="{cls}" data-state="{sid}"{" hidden" if hidden else ""}>{head}'
             f'<div class="ss-frame" data-state="{sid}" data-version="{esc(version_label)}">\n{inner}\n</div></div>')
 # 비교 모드 범례. 글자는 설계 7절 배지와 같다(JS가 같은 글자를 레이어 배지로 쓴다).
 LEGEND = ('<p class="ss-legend" hidden><span class="ss-dk d-add">+</span> 추가 · <span class="ss-dk d-mod">~</span> 속성 · '
@@ -201,20 +217,21 @@ def _compare_value(d):
 
 
 def compare_center(inp, d):
-    """직전 버전 프레임(.ss-before). 직전 버전 상태마다 와이어프레임 한 장, 지금 버전에만 있는 상태는 '이 버전에 없는 상태'.
+    """직전 버전 행(as-is). 열은 _columns와 같고, 직전 버전에 없는 상태는 '이 버전에 없는 상태' 빈칸이다.
 
-    비교할 수 없으면 빈 문자열. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다.
+    비교할 수 없으면 빈 문자열. 비교 전용 페이지(diff 명령)도 이 함수를 쓴다. 행은 처음에 숨겨 두고 비교 모드에서 보인다.
     """
     cmp = _compare_value(d)
     if cmp is None or inp.parent is None:
         return ""
     old, before = inp.parent, cmp["before"]
-    old_ids = [st["id"] for st in old.states]
-    rows = [f'<section class="ss-wire-before" data-state="{esc(sid)}" hidden>'
-            f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' for sid in old_ids]
-    rows += [f'<section class="ss-wire-before is-missing" data-state="{esc(st["id"])}" hidden>{MISSING_STATE}</section>'
-             for st in inp.states if st["id"] not in old_ids]
-    return "\n".join([f'<div class="ss-before" data-version="{esc(before["version"])}" hidden>', *rows, "</div>"])
+    old_kind = {st["id"]: st.get("kind") for st in old.states}
+    cells = [_cell(sid, kind, before["version"],
+                   f'<section class="ss-wire-before" data-state="{esc(sid)}">'
+                   f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' if was else
+                   f'<section class="ss-wire-before is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not was, False)
+             for sid, kind, _, was in _columns(inp, cmp)]
+    return _row("before", before["version"], "as-is", False, cells, hidden=True)
 
 
 def _removed_after(d):

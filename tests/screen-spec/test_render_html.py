@@ -103,10 +103,12 @@ class RenderScreenTest(unittest.TestCase):
 
     def test_one_cell_per_state(self):
         out = self.out
-        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out)
+        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out[out.index('data-row="after"'):])
         self.assertEqual(cells, ["default", "loading", "check-failed", "offline"])
         self.assertEqual(len(re.findall(r'<div class="ss-frame" data-state="[^"]+" data-version="v0\.1\.0">', out)), 4)
         self.assertNotRegex(out, r'<section class="ss-wire" data-state="[^"]+" hidden>')
+        self.assertIn('<div class="ss-row" data-row="after" data-version="v0.1.0">\n<p class="ss-row-head" hidden>to-be · v0.1.0</p>\n'
+                      '<div class="ss-cell" data-state="default">', out)
 
     def test_cell_nesting(self):
         for sid in ("default", "loading", "check-failed", "offline"):
@@ -115,7 +117,7 @@ class RenderScreenTest(unittest.TestCase):
                                        r'<section class="ss-wire" data-state="%s">' % (sid, sid, sid))
 
     def test_label_without_kind(self):
-        self.assertEqual(html_viewer._cell("x", None, "v1", "", False).split("<div class=\"ss-frame\"")[0],
+        self.assertEqual(html_viewer._cell("x", None, "v1", "", False, False).split("<div class=\"ss-frame\"")[0],
                          '<div class="ss-cell" data-state="x"><p class="ss-frame-label"><b>x</b></p>')
 
     def test_frame_label(self):

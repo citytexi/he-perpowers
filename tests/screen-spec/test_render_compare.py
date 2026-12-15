@@ -61,9 +61,16 @@ def markup_of(html):
 
 
 def before_block(html):
-    """페이지에서 .ss-before 블록(여는 줄부터 닫는 </div> 줄까지)."""
-    start = html.index('<div class="ss-before"')
-    end = html.index("\n</div>", start) + len("\n</div>")
+    """페이지에서 before 행(여는 줄부터 닫는 </div> 줄까지)."""
+    start = html.index('<div class="ss-row" data-row="before"')
+    end = html.index("\n</div>\n", start) + len("\n</div>")  # 행을 닫는 줄. 프레임은 </div></div>로 닫힌다
+    return html[start:end]
+
+
+def row_block(html, row):
+    """페이지에서 data-row가 row인 행."""
+    start = html.index(f'<div class="ss-row" data-row="{row}"')
+    end = html.index("\n</div>\n", start) + len("\n</div>")  # 행을 닫는 줄. 프레임은 </div></div>로 닫힌다
     return html[start:end]
 
 
@@ -138,14 +145,45 @@ class CompareTest(SnapshotCase):
         self.assertEqual(before["layers"], own["layers"])
         self.assertEqual(before["visibility"], own["visibility"])
 
-    def test_before_frame_snapshot(self):
+    def test_before_row_snapshot(self):
         second = collect(with_v010()).inputs[1]
         html = html_of(second)
         block = before_block(html)
         self.assertEqual(block, html_viewer.compare_center(second, data.panel_data(second)))
-        self.assertIn('<div class="ss-before" data-version="v0.0.1" hidden>', block)
+        self.assertTrue(block.startswith('<div class="ss-row" data-row="before" data-version="v0.0.1" hidden>\n'
+                                         '<p class="ss-row-head">as-is · v0.0.1</p>\n'), block[:200])
         self.assertEqual(block.count('<section class="ss-wire-before" data-state="'), 4)
-        self.assertSnapshot("compare/before-frame.html", block + "\n")
+        self.assertIn('<div class="ss-cell" data-state="default"><p class="ss-frame-label"><b>default</b> 기본</p>'
+                      '<div class="ss-frame" data-state="default" data-version="v0.0.1">', block)
+        self.assertSnapshot("compare/before-row.html", block + "\n")
+
+    def test_row_heads(self):
+        html = html_of(collect(with_v010()).inputs[1])
+        self.assertIn('<p class="ss-row-head">as-is · v0.0.1</p>', html)
+        self.assertIn('<p class="ss-row-head" hidden>to-be · v0.1.0</p>', html)
+
+    def test_columns_align_both_ways(self):
+        """한쪽 버전에만 있는 상태가 양쪽에 있어도 두 행의 열 순서가 같다. 없는 쪽은 빈칸."""
+        added = bump("v0.1.1", "| v0.1.1 | 2026-11-28 | 빈 상태 추가 | `+empty` |",
+                     model_sub=[("states:\n", "states:\n  - id: empty\n    kind: empty\n")], base=with_v010())
+        swapped = bump("v0.1.2", "| v0.1.2 | 2026-11-29 | 빈 상태를 재시도로 | `-empty` `+retrying` |",
+                       model_sub=[("  - id: empty\n    kind: empty\n", "  - id: retrying\n    kind: loading\n")], base=added)
+        html = markup_of(html_of(collect(swapped).inputs[3]))
+        cols = r'<div class="ss-cell[^"]*" data-state="([^"]+)"'
+        before, after = row_block(html, "before"), row_block(html, "after")
+        expected = ["retrying", "default", "loading", "check-failed", "offline", "empty"]
+        self.assertEqual(re.findall(cols, before), expected)
+        self.assertEqual(re.findall(cols, after), expected)
+        self.assertIn('<div class="ss-cell is-missing" data-state="retrying">', before)
+        self.assertIn('<div class="ss-cell is-missing" data-state="empty" hidden>', after)
+
+    def test_legend_in_chipbar(self):
+        html = markup_of(html_of(collect(with_v010()).inputs[1]))
+        start = html.index('<div class="ss-chipbar"><div class="ss-tabs" role="tablist">')
+        tabs_end = html.index("</div>", start)
+        legend = html.index('<p class="ss-legend"', start)
+        self.assertLess(tabs_end, legend)
+        self.assertTrue(html[html.index("</p>", legend):].startswith("</p></div>"))
 
     def test_removed_layers_snapshot(self):
         """삭제된 요소 줄은 옛 위치(직전 버전에서 바로 앞이던 feedback-area 뒤)에 옛 부모·깊이로 들어간다."""
@@ -184,7 +222,8 @@ class CompareTest(SnapshotCase):
 
     def test_first_version_has_no_before(self):
         html = markup_of(html_of(collect(with_v010()).inputs[0]))
-        self.assertNotIn('class="ss-before"', html)
+        self.assertNotIn('data-row="before"', html)
+        self.assertIn('<div class="ss-row" data-row="after" data-version="v0.0.1">', html)
         self.assertNotIn("ss-wire-before", html)
         self.assertNotIn("is-removed", html)
 
@@ -194,7 +233,8 @@ class CompareTest(SnapshotCase):
                      model_sub=[("states:\n", "states:\n  - id: empty\n    kind: empty\n")], base=with_v010())
         third = collect(edits).inputs[2]
         block = before_block(html_of(third))
-        self.assertIn('<section class="ss-wire-before is-missing" data-state="empty" hidden>이 버전에 없는 상태</section>', block)
+        self.assertIn('<div class="ss-cell is-missing" data-state="empty">', block)
+        self.assertIn('<section class="ss-wire-before is-missing" data-state="empty">이 버전에 없는 상태</section>', block)
 
     def test_no_external_resources(self):
         self.assertEqual(external_refs(html_of(collect(with_v010()).inputs[1])), [])

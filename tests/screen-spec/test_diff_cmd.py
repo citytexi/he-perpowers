@@ -174,7 +174,7 @@ class DiffCmdCase(unittest.TestCase):
         text = (self.root / H).read_text("utf-8")
         self.assertIn('<meta name="screen-spec-diff" content="', text)
         self.assertNotIn('name="screen-spec-renderer"', text)
-        self.assertIn('class="ss-before"', text)
+        self.assertIn('data-row="before"', text)
         self.assertIn('<body class="device-phone is-compare" data-mode="compare">', text)
         self.assertNotIn('data-mode="inspect"', text)
         self.assertNotIn('class="ss-mode ', text)
