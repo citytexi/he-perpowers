@@ -1,6 +1,7 @@
 """html-viewer 백엔드 테스트: 문서 뼈대, 결정성, 외부 참조 0개, 이스케이프, 목록.
 
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_render_html.py' -v
+목록 스냅샷 갱신: SCREEN_SPEC_UPDATE_SNAPSHOTS=1 python3 -m unittest discover -s tests/screen-spec -p 'test_render_html.py'
 """
 import json
 import re
@@ -17,6 +18,7 @@ from screen_spec import render  # noqa: E402
 from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
 from test_render_data import M2_MODEL, collect  # noqa: E402
+from test_render_elements import SnapshotCase  # noqa: E402
 
 PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EVIL_TEXT = "</script><script>alert(1)</script> x y"
@@ -610,6 +612,16 @@ class RenderIndexTest(unittest.TestCase):
 
     def test_index_deterministic(self):
         self.assertEqual(html_viewer.render_index(ENTRIES), html_viewer.render_index(list(ENTRIES)))
+
+
+# 스냅샷 입력: ENTRIES에 현행이 둘인 화면 한 줄을 더한다
+SNAPSHOT_ENTRIES = ENTRIES + [E("admin", "B-002", "설정", "v0.0.1", "admin/b2-1.html", True),
+                              E("admin", "B-002", "설정", "v0.0.2", "admin/b2-2.html", True)]
+
+
+class IndexSnapshotTest(SnapshotCase):
+    def test_index_snapshot(self):
+        self.assertSnapshot("index/index.html", html_viewer.render_index(SNAPSHOT_ENTRIES))
 
 
 if __name__ == "__main__":
