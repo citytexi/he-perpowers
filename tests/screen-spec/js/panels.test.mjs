@@ -1,7 +1,7 @@
 // 좁은 창 패널: 창 넓힘, Esc, 캔버스 클릭으로 닫기.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { open } from "./harness.mjs";
+import { open, nextHash } from "./harness.mjs";
 
 // 좁은 창으로 열고 패널 버튼으로 패널을 연 상태
 async function openPanels(opts = {}) {
@@ -47,6 +47,20 @@ test("esc closes panels first", async () => {
   assert.ok(document.querySelector(".ss-layer.is-screen.is-selected"));
 });
 
+test("esc closes panels from top bar checkbox focus", async () => {
+  const { document, body, click, key, btn } = await openPanels();
+  const row = layer(document);
+  click(row);
+  const id = selectedEl(document);
+  const pin = document.getElementById("ss-pin");
+  click(pin);
+  assert.ok(body.classList.contains("is-panels-open"));
+  key("Escape", { target: pin });
+  assert.ok(!body.classList.contains("is-panels-open"));
+  assert.equal(btn.getAttribute("aria-expanded"), "false");
+  assert.equal(selectedEl(document), id);
+});
+
 test("esc without panels selects screen", async () => {
   const { document, click, key } = await open("inspect.html", { narrow: true });
   click(layer(document));
@@ -75,12 +89,13 @@ test("canvas click closes panels and does nothing else", async () => {
 });
 
 test("top bar click keeps panels", async () => {
-  const { document, body, click } = await openPanels();
+  const { document, body, click, window } = await openPanels();
   click(document.getElementById("ss-pin"));
   assert.ok(body.classList.contains("show-ids"));
   assert.ok(body.classList.contains("is-panels-open"));
+  const waiting = nextHash(window);   // 해시 바뀜은 jsdom에서 비동기로 온다
   click(document.querySelector('[data-mode="compare"]'));
-  await new Promise((r) => setTimeout(r, 30));   // 해시 바뀜은 jsdom에서 비동기로 온다
+  await waiting;
   assert.ok(body.classList.contains("is-compare"));
   assert.ok(body.classList.contains("is-panels-open"));
 });

@@ -1,9 +1,8 @@
 // 해시 정규화: 검사 모드에서만, 해시가 이미 있을 때만 다듬는다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { open } from "./harness.mjs";
+import { open, nextHash } from "./harness.mjs";
 
-const nextHash = (w) => new Promise((r) => w.addEventListener("hashchange", r, { once: true }));
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 test("back to inspect normalizes hash", async () => {

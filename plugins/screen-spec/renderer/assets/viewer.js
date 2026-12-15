@@ -393,6 +393,8 @@
     });
   }
   document.addEventListener("keydown", function (e) {
+    // 패널이 열려 있으면 포커스가 어디 있든 Esc는 패널만 닫는다(상단 막대 체크박스·select 포함)
+    if (e.key === "Escape" && panelsOpen()) { closePanels(true); return; }
     var tag = e.target && e.target.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") { return; }
     if (e.ctrlKey || e.metaKey) {
@@ -440,6 +442,7 @@
     var t = e.target;
     if (t.closest && t.closest(".ss-center")) {
       closePanels(false);
+      swallowClick = false;   // 이 클릭이 .ss-stage 처리기에 닿지 않으므로 드래그가 남긴 삼킴 표시를 여기서 지운다
       e.stopPropagation();
       e.preventDefault();
     }

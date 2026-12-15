@@ -12,6 +12,9 @@ const NARROW_QUERY = "(max-width: 1099px)";
 
 let cached = null;
 
+// 다음 hashchange를 기다린다. 클릭 전에 불러 두고 클릭 뒤에 await 한다
+export const nextHash = (w) => new Promise((r) => w.addEventListener("hashchange", r, { once: true }));
+
 // 픽스처 이름 → 경로. 프로세스마다 render_fixtures.py를 한 번만 돌린다
 export function fixtures() {
   if (!cached) {
@@ -107,11 +110,12 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
       el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
       check();
     },
-    // document에 keydown을 보내고 그 이벤트를 돌려준다(defaultPrevented 확인용). up이면 keyup도 보낸다
-    key(k, { up = false } = {}) {
+    // target(기본 document)에 keydown을 보내고 그 이벤트를 돌려준다(defaultPrevented 확인용). up이면 keyup도 보낸다
+    key(k, { up = false, target } = {}) {
+      const to = target || document;
       const down = new window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
-      document.dispatchEvent(down);
-      if (up) document.dispatchEvent(new window.KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
+      to.dispatchEvent(down);
+      if (up) to.dispatchEvent(new window.KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
       check();
       return down;
     },

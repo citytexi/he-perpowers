@@ -6,7 +6,6 @@ missing.html  직전 버전에만 empty 상태가 있는 버전(test_missing_cel
 diff.html     비교 전용 페이지(screen-spec diff CLI가 쓴 .diff.html)
 """
 import os
-import shutil
 import subprocess
 import sys
 import tempfile

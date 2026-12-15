@@ -120,7 +120,7 @@ body.show-ids .ss-el .ss-el .ss-el::before { top: 22px; }
 body.show-ids .ss-el .ss-el .ss-el .ss-el::before { top: 33px; }
 body.show-ids .ss-el::before { content: attr(data-el); position: absolute; top: -1px; left: 0; z-index: 1; font-size: 9px; line-height: 1.2; background: var(--ss-wire-pin); color: var(--ss-wire-bg); padding: 0 3px; pointer-events: none; }
 
-/* 확대 막대(zoom): 캔버스 오른쪽 아래에 뜬다. 조작 안내는 왼쪽 아래 */
+/* 캔버스 바닥 줄(canvasbar): 캔버스 아래에 붙는다. 왼쪽 조작 안내, 오른쪽 확대 막대(zoom) */
 .ss-canvasbar { flex: none; display: flex; align-items: center; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
 .ss-zoom { flex: none; display: flex; gap: var(--ss-space-xs); align-items: center; padding: var(--ss-space-xs); background: var(--ss-panel); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); }
 .ss-zoom output { min-width: 4em; text-align: center; color: var(--ss-text-dim); font-size: var(--ss-text-label); }
