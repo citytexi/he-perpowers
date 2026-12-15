@@ -120,6 +120,12 @@ components:
     backgroundColor: "{colors.panel}"
     rounded: "{rounded.md}"
     padding: "{spacing.xs}"
+  index-row:
+    textColor: "{colors.text}"
+    typography: "{typography.body}"
+  menu:
+    textColor: "{colors.text}"
+    typography: "{typography.caption}"
 ---
 
 # screen-spec 뷰어 디자인
@@ -162,6 +168,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 - 캔버스는 비율을 바꾸지 않는다. 확대·축소, 스크롤, 드래그로 본다. 프레임 줄 둘레에 캔버스 보이는 폭·높이의 절반씩 끌 여유가 있다(검사·비교 공통). 맞춤은 내용을 가로 가운데, 세로 맨 위에 둔다.
 - 캔버스는 행이 버전, 열이 상태다. 검사 모드는 지금 버전 행 하나, 비교 모드는 위 as-is·아래 to-be 두 행이고 두 행의 열 순서는 같다. 한쪽 버전에 없는 상태의 칸은 점선 빈칸이다.
 - 캔버스 아래에 바닥 줄이 한 줄 있다. 왼쪽에 안내 문장, 오른쪽에 확대 막대. 캔버스 위에 뜨지 않아 칸을 가리지 않는다.
+- 화면 목록(`index.html`)은 캔버스가 아니라 문서 흐름이다. 바깥 여백 `xl`, 앱마다 제목과 표(열 머리 ID · 화면 · 버전), 앱 사이 `xl`. 표는 창 폭을 채우고 열 폭은 고정 배치다: 기본 ID `6em`, 화면 `40%`, 버전 나머지. 열 경계를 끌거나(←/→ 16px) 두 번 눌러 처음 폭으로 돌린다. 최소 폭은 ID `4em`, 화면 `6em`, 버전 `8em`. 한 표에서 바꾸면 모든 앱 표가 같이 바뀌고, 폭은 저장하지 않는다.
 
 ## Shapes
 
@@ -184,7 +191,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `tool` | `.ss-tool` | 아이콘·글자 버튼. 바탕 없음(확대 막대 버튼, 패널 버튼). 접기 버튼 `.ss-fold`는 테두리 없는 변형 |
 | `toggle` | `.ss-toggle` | 체크 상자와 글자. 체크 색은 `primary` |
 | `select` | `.ss-select` | 선택 상자. 화살표는 브라우저 것을 쓴다 |
-| `chip` | `.ss-chip` | 노출(`is-shown`, `ok`), 숨김(`is-hidden`, 흐림), 미지정(`is-unspecified`, 점선), 버전 변형. 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
+| `chip` | `.ss-chip` | 노출(`is-shown`, `ok`), 숨김(`is-hidden`, 흐림), 미지정(`is-unspecified`, 점선), 버전 변형: 현행(`is-current`, `primary` 테두리·`primary-bg` 바탕, "현행" 글자 `primary`), 그리지 못함(`is-dim`, 점선, 바탕 없음, `text-dim`, 링크 없음). 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
 | `badge` | `.ss-badge`, `.ss-dk` | 경고 개수 배지(`warn`). 비교 표시 배지 `.ss-dk`는 `add` `mod` `mov` `del` `warn` 바탕에 `bg` 글자 |
 | `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 글자는 머리 `h2`가 정한다: `caption`, `text-dim` |
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
@@ -193,8 +200,8 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
 | `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |
 | `zoom` | `.ss-zoom` | 확대 막대. 캔버스 바닥 줄 오른쪽에 둔다. 배율 `output`은 `label`, `text-dim` |
-
-목록 페이지의 목록 줄은 #71에서 더한다.
+| `index-row` | `.ss-index-row` | 화면 목록 표의 화면 줄. 칸 여백 `sm`, 아래 `line` 1px, 줄 올림 없음(누를 수 있는 것은 칩과 메뉴뿐). ID 칸 `.ss-index-id`(`label`, `text-dim`), 화면 이름은 칸 안에서 줄바꿈, 버전 칸 `.ss-index-versions`(현행 칩, 현행 없으면 `.ss-index-none` "현행 없음", 버전이 둘 이상이면 메뉴). 같은 컴포넌트에 속하는 것: 제목 `.ss-index-title`(`title`), 앱 제목 `.ss-app-group h2`(`label`), 표 감싸개 `.ss-index-table`, 열 머리 `th`(`caption`, `text-dim`), 빈 목록 `.ss-index-empty`, 열 경계 손잡이 `.ss-index-grip`(평소 투명, 올림 `text-dim` 1px, 끄는 중·포커스 `primary` 2px) |
+| `menu` | `.ss-menu` | 버전 메뉴(`details`). 요약 단추 "전체 N"(`line` 테두리, `bg` 바탕, 모서리 `sm`, 끝에 `▾`), 올림 `raise`, 열림은 `primary` 테두리. 링크 목록 `.ss-menu-list`는 요약 아래 떠서 열린다(`panel` 바탕, `line` 테두리, 모서리 `md`, 최대 높이 `15em` 스크롤). 최신이 맨 위, 항목 `label`, 꼬리표 `caption` `text-dim`. 현행(`is-current`)은 꼬리표 `primary`, 그리지 못함(`is-dim`)은 링크 없는 `text-dim`, 현행인데 그리지 못한 항목은 둘 다 붙고 꼬리표가 "현행 · 그리지 못함". 한 번에 하나만 열리고 바깥 클릭·Esc로 닫힌다 |
 
 ### 와이어프레임
 

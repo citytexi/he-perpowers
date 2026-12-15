@@ -5,6 +5,7 @@ first.html    첫 버전(직전 버전이 없어 비교 불가)
 missing.html  직전 버전에만 empty 상태가 있는 버전(test_missing_cell_starts_hidden과 같은 입력)
 diff.html     비교 전용 페이지(screen-spec diff CLI가 쓴 .diff.html)
 list.html     inspect.html 모델에 목록 요소 하나를 더한 버전(비교 가능)
+index.html    화면 목록(test_render_html.ENTRIES: 앱 둘, 현행, 그리지 못함, 버전 셋)
 """
 import os
 import subprocess
@@ -18,9 +19,9 @@ sys.path.insert(0, str(TESTS))
 import lintcase  # noqa: E402
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
 from lintcase import CLI, FIXTURE02, M2, STEM02, bump, make_repo, with_v010  # noqa: E402
-from screen_spec.render.html_viewer import render_screen  # noqa: E402
+from screen_spec.render.html_viewer import render_index, render_screen  # noqa: E402
 from test_render_data import collect  # noqa: E402
-from test_render_html import second_input  # noqa: E402
+from test_render_html import ENTRIES, second_input  # noqa: E402
 
 DIFF_HTML = "build/screens/sample/A-001_스플래시/A-001-비교-v0.0.1-v0.1.0.diff.html"
 
@@ -71,6 +72,7 @@ def main(out):
         "missing.html": render_screen(missing_input()),
         "diff.html": diff_html(),
         "list.html": render_screen(list_input()),
+        "index.html": render_index(ENTRIES),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")

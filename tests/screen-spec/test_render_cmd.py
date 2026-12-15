@@ -1,5 +1,6 @@
 """screen-spec render 명령: 쓰기·유지·삭제·--check·--screen·링크 거부·결정성."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -182,7 +183,10 @@ class RenderCmdCase(unittest.TestCase):
         self.assertTrue(out and all(l.startswith("유지\t") for l in out), out)
         self.assertIn(M1, (root / V1).read_text(encoding="utf-8"))
         index = (root / INDEX).read_text(encoding="utf-8")
-        self.assertEqual((index.count(">v0.0.1</a>"), index.count(">v0.1.0</a>")), (1, 1))
+        # NFC·NFD 두 표기가 한 화면 줄로 모이고, 메뉴에 두 버전이 한 번씩 있다
+        self.assertEqual(index.count('<tr class="ss-index-row">'), 1)
+        menu = re.search(r'<ul class="ss-menu-list">(.*?)</ul>', index, re.S).group(1)
+        self.assertEqual(re.findall(r"<li[^>]*><a [^>]*>(v[\d.]+)", menu), ["v0.1.0", "v0.0.1"])
 
     def in_process(self, owner, name, value):
         """owner(모듈 또는 사전)의 name을 value로 잠시 바꾸고 render_cmd.run을 프로세스 안에서 부른다."""

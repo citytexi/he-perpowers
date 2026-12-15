@@ -1,6 +1,7 @@
 """html-viewer 백엔드 테스트: 문서 뼈대, 결정성, 외부 참조 0개, 이스케이프, 목록.
 
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_render_html.py' -v
+목록 스냅샷 갱신: SCREEN_SPEC_UPDATE_SNAPSHOTS=1 python3 -m unittest discover -s tests/screen-spec -p 'test_render_html.py'
 """
 import json
 import re
@@ -17,6 +18,7 @@ from screen_spec import render  # noqa: E402
 from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
 from test_render_data import M2_MODEL, collect  # noqa: E402
+from test_render_elements import SnapshotCase  # noqa: E402
 
 PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
 EVIL_TEXT = "</script><script>alert(1)</script> x y"
@@ -507,26 +509,129 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertIn("<output>100%</output>", out)
 
 
+E = IndexEntry
+# 목록 테스트·JS 픽스처(js/render_fixtures.py)가 같이 쓰는 입력: 그리지 못한 버전, 현행, 버전 셋, 앱 둘
+ENTRIES = [E("sample", "A-001", "스플래시", "v0.0.1", None, False),
+           E("sample", "A-001", "스플래시", "v0.1.0", "sample/A-001_스플래시/A-001-스플래시-기획-v0.1.0.html", True),
+           E("sample", "A-002", "로그인", "v0.1.0", "sample/a2-010.html", False),
+           E("sample", "A-002", "로그인", "v0.2.0", "sample/a2-020.html", True),
+           E("sample", "A-002", "로그인", "v0.2.1", "sample/a2-021.html", False),
+           E("admin", "B-001", "대시보드", "v1.0.0", "admin/b1.html", False)]
+
+
+def index_row(out, screen_id):
+    """목록 출력에서 screen_id 화면 줄(<tr class="ss-index-row">…</tr>) 하나."""
+    rows = [r for r in re.findall(r'<tr class="ss-index-row">.*?</tr>', out, re.S)
+            if f'<td class="ss-index-id">{screen_id}</td>' in r]
+    assert len(rows) == 1, (screen_id, rows)
+    return rows[0]
+
+
+def menu_versions(row):
+    """화면 줄 메뉴 목록의 버전 글자 순서."""
+    menu = re.search(r'<ul class="ss-menu-list">(.*?)</ul>', row, re.S).group(1)
+    return re.findall(r"<li[^>]*>(?:<a [^>]*>|<span>)(v[\d.]+)", menu)
+
+
 class RenderIndexTest(unittest.TestCase):
-    def test_index(self):
-        href = "sample/A-001_스플래시/A-001-스플래시-기획-v0.1.0.html"
-        out = html_viewer.render_index([IndexEntry("sample", "A-001", "스플래시", "v0.1.0", href, True),
-                                        IndexEntry("sample", "A-001", "스플래시", "v0.0.1", None, False)])
-        self.assertIn('href="sample/A-001_%EC%8A%A4%ED%94%8C%EB%9E%98%EC%8B%9C/A-001-%EC%8A%A4', out)
-        self.assertIn("그리지 못함", out)
-        self.assertIn("현행", out)
-        self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
-        self.assertNotIn("screen-spec-schema", out)
-        self.assertNotIn("<script", out)
+    def test_index_head_and_script(self):
+        out = html_viewer.render_index(ENTRIES)
         self.assertTrue(out.startswith(HEAD_START))
         self.assertEqual(out.count("Content-Security-Policy"), 1)
+        self.assertIn(f'<meta name="screen-spec-renderer" content="{RENDERER_VERSION}">', out)
+        self.assertNotIn("screen-spec-schema", out)
         self.assertTrue(out.endswith("</html>\n"))
+        self.assertEqual(out.count("<script"), 1)
+        self.assertNotIn("ss-data", out)
+        self.assertEqual(external_refs(out), [])
 
-    def test_index_groups(self):
-        out = html_viewer.render_index([IndexEntry("a", "A-001", "x", "v0.0.1", "a/x.html", False),
-                                        IndexEntry("b", "B-001", "y", "v0.0.1", "b/y.html", False)])
-        self.assertEqual((out.count("<section"), out.count("</section>"), out.count("<ul>"), out.count("</ul>")), (2, 2, 2, 2))
-        self.assertEqual(html_viewer.render_index([]).count("<h1>"), 1)
+    def test_index_tables_per_app(self):
+        out = html_viewer.render_index(ENTRIES)
+        self.assertEqual((out.count("<section"), out.count("<table>"), out.count("<thead>")), (2, 2, 2))
+        self.assertEqual(out.count('<tr><th scope="col">ID</th><th scope="col">화면</th><th scope="col">버전</th></tr>'), 2)
+        self.assertEqual(out.count('<tr class="ss-index-row">'), 3)
+        self.assertLess(out.index("<h2>sample</h2>"), out.index("<h2>admin</h2>"))
+
+    def test_index_current_chip(self):
+        row = index_row(html_viewer.render_index(ENTRIES), "A-002")
+        self.assertIn('<a class="ss-chip is-current" href="sample/a2-020.html">v0.2.0 <b>현행</b></a>', row)
+
+    def test_index_menu_order_and_count(self):
+        row = index_row(html_viewer.render_index(ENTRIES), "A-002")
+        self.assertIn("<summary>전체 3</summary>", row)
+        self.assertEqual(menu_versions(row), ["v0.2.1", "v0.2.0", "v0.1.0"])
+        self.assertIn('<li class="is-current"><a href="sample/a2-020.html">v0.2.0 <em>현행</em></a></li>', row)
+
+    def test_index_failed_version(self):
+        row = index_row(html_viewer.render_index(ENTRIES), "A-001")
+        self.assertIn('<li class="is-dim"><span>v0.0.1 <em>그리지 못함</em></span></li>', row)
+        self.assertNotIn(">v0.0.1</a>", row)
+
+    def test_index_single_version_no_menu(self):
+        row = index_row(html_viewer.render_index(ENTRIES), "B-001")
+        self.assertNotIn("ss-menu", row)
+        self.assertIn('<a class="ss-chip" href="admin/b1.html">v1.0.0</a>', row)
+
+    def test_index_no_current(self):
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", "a/1.html", False),
+                                                  E("a", "A-001", "x", "v0.0.2", "a/2.html", False)]), "A-001")
+        self.assertIn('<span class="ss-index-none">현행 없음</span>', row)
+        self.assertIn('<details class="ss-menu"><summary>전체 2</summary>', row)
+
+    def test_index_single_failed_no_current(self):
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", None, False)]), "A-001")
+        self.assertIn('<span class="ss-chip is-dim">v0.0.1 그리지 못함</span>', row)
+
+    def test_index_failed_current(self):
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", None, True)]), "A-001")
+        self.assertIn('<span class="ss-chip is-current is-dim">v0.0.1 <b>현행</b> 그리지 못함</span>', row)
+
+    def test_index_failed_current_in_menu(self):
+        """현행인데 그리지 못한 버전도 메뉴에 현행 표시를 둔다(목록이 데이터를 고쳐 읽지 않는다)."""
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", "a/1.html", False),
+                                                  E("a", "A-001", "x", "v0.0.2", None, True)]), "A-001")
+        self.assertIn('<li class="is-current is-dim"><span>v0.0.2 <em>현행 · 그리지 못함</em></span></li>', row)
+
+    def test_index_two_currents(self):
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", "a/1.html", True),
+                                                  E("a", "A-001", "x", "v0.0.2", "a/2.html", True)]), "A-001")
+        self.assertIn('<a class="ss-chip is-current" href="a/2.html">v0.0.2 <b>현행</b></a>', row)
+        self.assertEqual(row.count('<li class="is-current">'), 2)
+
+    def test_index_href_unchanged(self):
+        out = html_viewer.render_index(ENTRIES)
+        self.assertIn('href="sample/A-001_%EC%8A%A4%ED%94%8C%EB%9E%98%EC%8B%9C/A-001-%EC%8A%A4', out)
+
+    def test_index_escapes(self):
+        out = html_viewer.render_index([E("a<b", "A-001", 'x&"y', "v<1>", "a/1.html", True),
+                                        E("a<b", "A-001", 'x&"y', "v<2>", None, False)])
+        for raw in ("<b", 'x&"', "v<1>", "v<2>"):
+            self.assertNotIn(raw, out.replace("<b>", "").replace("<body", ""))
+        self.assertIn("a&lt;b", out)
+        self.assertIn("x&amp;", out)
+
+    def test_index_empty(self):
+        out = html_viewer.render_index([])
+        self.assertEqual(out.count("<h1"), 1)
+        self.assertIn('<p class="ss-index-empty">그린 화면이 없다.</p>', out)
+        self.assertNotIn("<table", out)
+
+    def test_index_deterministic(self):
+        self.assertEqual(html_viewer.render_index(ENTRIES), html_viewer.render_index(list(ENTRIES)))
+
+
+# 스냅샷 입력: ENTRIES에 현행이 둘인 화면, 현행인데 그리지 못한 화면, 현행 없는 화면을 더한다
+SNAPSHOT_ENTRIES = ENTRIES + [E("admin", "B-002", "설정", "v0.0.1", "admin/b2-1.html", True),
+                              E("admin", "B-002", "설정", "v0.0.2", "admin/b2-2.html", True),
+                              E("admin", "B-003", "알림", "v0.0.1", "admin/b3-1.html", False),
+                              E("admin", "B-003", "알림", "v0.0.2", None, True),
+                              E("admin", "B-004", "도움말", "v0.0.1", "admin/b4-1.html", False),
+                              E("admin", "B-004", "도움말", "v0.0.2", "admin/b4-2.html", False)]
+
+
+class IndexSnapshotTest(SnapshotCase):
+    def test_index_snapshot(self):
+        self.assertSnapshot("index/index.html", html_viewer.render_index(SNAPSHOT_ENTRIES))
 
 
 if __name__ == "__main__":

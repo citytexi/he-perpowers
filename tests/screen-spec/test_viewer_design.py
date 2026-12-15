@@ -214,6 +214,19 @@ class DesignTokenTest(unittest.TestCase):
         text = DESIGN.read_text(encoding="utf-8")
         self.assertRegex(text, r"(?m)^### 와이어프레임$")
 
+    def test_design_lists_index_components(self):
+        text = DESIGN.read_text(encoding="utf-8")
+        self.assertIn("| `index-row` |", text)
+        self.assertIn("| `menu` |", text)
+        self.assertNotIn("#71에서 더한다", text)
+
+    def test_current_chip_mark_contrast(self):
+        """목록 현행 칩: bg 위 primary-bg 바탕에서 "현행"(primary)과 버전(text)이 AA."""
+        c = front_matter()["colors"]
+        tint = blend(c["primary-bg"], c["bg"])
+        self.assertGreaterEqual(contrast(c["primary"], tint), 4.5)
+        self.assertGreaterEqual(contrast(c["text"], tint), 4.5)
+
     def test_dim_on_selected(self):
         c = front_matter()["colors"]
         self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
@@ -584,6 +597,65 @@ class ViewerCssTest(unittest.TestCase):
         body = dict(self.rules())[".ss-item"]
         self.assertIn("min-height: var(--ss-space-wire-row)", body)
         self.assertIn("var(--ss-wire-border)", body)
+
+    def test_index_components_in_design(self):
+        comps = front_matter()["components"]
+        self.assertEqual(comps["index-row"], {"textColor": "{colors.text}", "typography": "{typography.body}"})
+        self.assertEqual(comps["menu"], {"textColor": "{colors.text}", "typography": "{typography.caption}"})
+
+    def test_index_table_fixed(self):
+        rules = dict(self.rules())
+        for decl in ("table-layout: fixed", "width: 100%"):
+            self.assertIn(decl, rules[".ss-index-table table"])
+        self.assertIn("width: 6em", rules[".ss-index-table col.is-id"])
+        self.assertIn("width: 40%", rules[".ss-index-table col.is-name"])
+
+    def test_index_table_wrap_not_clipping(self):
+        """마지막 줄 메뉴 목록이 잘리지 않게 표 감싸개는 overflow를 두지 않는다."""
+        body = dict(self.rules())[".ss-index-table"]
+        self.assertIn("position: relative", body)
+        self.assertNotIn("overflow", body)
+
+    def test_index_long_names_wrap(self):
+        body = [b for s, b in self.rules() if ".ss-index-row td" in s and "overflow-wrap" in b]
+        self.assertTrue(body and "overflow-wrap: anywhere" in body[0])
+
+    def test_index_grip_invisible_until_hover(self):
+        rules = dict(self.rules())
+        self.assertIn("background: transparent", rules[".ss-index-grip::after"])
+        self.assertIn("var(--ss-text-dim)", rules[".ss-index-grip:hover::after"])
+        self.assertIn("var(--ss-primary)", rules[".ss-index-grip.is-active::after, .ss-index-grip:focus-visible::after"])
+
+    def test_menu_list_floats_and_scrolls(self):
+        body = dict(self.rules())[".ss-menu-list"]
+        for decl in ("position: absolute", "max-height: 15em", "overflow-y: auto"):
+            self.assertIn(decl, body)
+
+    def test_no_row_hover(self):
+        self.assertFalse([s for s, _ in self.rules() if "ss-index-row:hover" in s])
+
+    def test_chip_version_variants(self):
+        rules = dict(self.rules())
+        self.assertIn("border-color: var(--ss-primary)", rules[".ss-chip.is-current"])
+        self.assertIn("background: var(--ss-primary-bg)", rules[".ss-chip.is-current"])
+        self.assertIn("border-style: dashed", rules[".ss-chip.is-dim"])
+        self.assertIn("var(--ss-text-dim)", rules[".ss-chip.is-dim"])
+
+    def test_index_targets_min_24px(self):
+        """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
+        body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
+        self.assertTrue(body and "min-height: var(--ss-space-xl)" in body[0])
+
+    def test_current_chip_hover(self):
+        """현행 칩(가장 자주 누르는 링크)도 올림 모양이 있다. .ss-chip:hover 바탕은 is-current 바탕에 진다."""
+        rules = dict(self.rules())
+        self.assertIn("a.ss-chip.is-current:hover", rules)
+        self.assertIn("var(--ss-", rules["a.ss-chip.is-current:hover"])
+
+    def test_old_index_classes_gone(self):
+        css = CSS.read_text(encoding="utf-8")
+        for old in (".ss-failed", "body.ss-index a", ".ss-current"):
+            self.assertNotIn(old, css)
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
