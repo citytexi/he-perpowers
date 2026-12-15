@@ -89,7 +89,7 @@
 - `.ss-frame`: 모서리 `--ss-radius-wire-frame`, `overflow: hidden`(모서리 밖으로 내용이 나오지 않게), `position: relative`. 바탕·글자색은 지금 그대로. 글자는 `--ss-text-wire-body`·`--ss-leading-wire-body`.
 - 상태 표시줄 띠: `.ss-wire:not(.is-missing)::before`와 `.ss-wire-before:not(.is-missing)::before`. 프레임 위 높이 `xl`, 아래 1px `wire-block` 선. 띠 안에 막대 그림은 넣지 않는다(그러데이션 금지, 가상 요소 부족).
 - 홈 인디케이터: 같은 선택자의 `::after`. 아래 가운데, 폭 120px, 높이 4px, `wire-border`, `radius-full`.
-- 와이어 영역(`.ss-wire`, `.ss-wire-before`)이 배치 상자다: 세로 flex, 간격 `lg`, 안쪽 여백 위 `xl + md`, 좌우 `lg`, 아래 `xl`. 최상위 요소는 폭을 채운다.
+- 와이어 영역(`.ss-wire`, `.ss-wire-before`)이 배치 상자다: 세로 flex, 간격 `lg`, 안쪽 여백 위 `xl + lg`(상태 표시줄 아래 핀 자리, 구현 뒤 검토에서 `xl + md`에서 바꿈), 좌우 `lg`, 아래 `xl`. 최상위 요소는 폭을 채운다.
 - 빈칸(`.ss-cell.is-missing .ss-frame`)은 지금처럼 바탕 없음, 점선 `wire-line`이다. 상태 표시줄과 홈 인디케이터는 `:not(.is-missing)` 때문에 그리지 않는다. 빈칸 글자 "이 버전에 없는 상태"의 `font-style: italic`을 뺀다(한글 가짜 기울임).
 - 기기 폭(phone 360, small 320, tablet 768)은 지금 그대로다. 프레임 이름표(`.ss-frame-label`)도 지금 그대로다.
 
@@ -115,7 +115,7 @@
 | link | 글자 `wire-accent`, 밑줄. 비활성: 글자 `wire-text-dim`, 밑줄 유지 | 없음 |
 | input | 라벨 줄(`.ss-input-head`: 왼쪽 라벨, 오른쪽 입력 종류 글자), 그 아래 칸(`.ss-field`): 최소 높이 `wire-tap`, 바탕 `wire-bg`, 테두리 1px `wire-line`, 모서리 `radius-md`, placeholder `wire-text-dim`. `multiline`이면 칸 최소 높이 `wire-tap`의 2배, 글자 위 정렬 | 라벨과 종류 글자를 칸 밖 머리 줄로. `input_kind == "multiline"`이면 칸에 `is-multiline` |
 | image | 16:9 `wire-block` 면 가운데 그림 아이콘(인라인 SVG, `aria-hidden="true"`, `currentColor`). 에셋 이름과 애니메이션 종류는 면 아래 캡션(`wire-text`) | SVG 넣기, 캡션을 면 밖으로. `role="img"`·`aria-label`은 지금처럼 면에 |
-| icon | 24px 원 안 X 표시(인라인 SVG, `aria-hidden`) + 아래 이름(`wire-text-dim`). 체크박스와 구분된다 | SVG와 이름 |
+| icon | 글자 크기를 따르는 원 안 X 표시(`1.715em`, 인라인 SVG, `aria-hidden`) + 아래 이름(`wire-text-dim`). 체크박스와 구분된다 | SVG와 이름 |
 | loading | 정지 그림 + 아래 종류 글자. spinner: 28px 원, `wire-block` 테두리에 위쪽만 `wire-text`. skeleton: `wire-block` 막대 세 줄(마지막 60%). progress: `wire-block` 트랙에 자식 요소로 40% 칠함. 모르는 값이나 값 없음: 지금처럼 이름 글자만 | indicator를 고정 사전으로 클래스에 매핑(`is-spinner`·`is-skeleton`·`is-progress`). 모델 문자열을 클래스에 그대로 넣지 않는다 |
 | list | 행(`.ss-item`) 최소 높이 `wire-row`, 위아래 여백 `lg`, 아래 1px `wire-border` 선. 첫 행은 실제 자식, 2·3행은 복사본(`aria-hidden`, `data-el` 없음)이라 `opacity: .45` | 행 클래스 `.ss-row` → `.ss-item` |
 | container | 아래 5절 | 없음 |
@@ -138,7 +138,7 @@
   - 요소 위 0–4px은 윤곽 띠다. 비교 윤곽(2px, offset 2)과 노출 미지정 윤곽(1px, offset 2)이 여기 들어간다. 핀은 4–16px을 차지하므로 윤곽을 덮지 않는다.
   - 요소 간격, 컨테이너 여백, 목록 행 위아래 여백(`.ss-item`의 `padding: lg 0`)이 모두 `lg` 16이라 핀이 들어갈 자리가 늘 있다. 그래서 핀끼리 겹치지 않고, 핀이 컨테이너 점선 밖으로 나가거나 스크롤 컨테이너에서 잘리지 않는다. 목록 자신의 핀과 첫 행 자식의 핀도 겹치지 않는다.
   - 핀을 켜도 배치가 바뀌지 않는다. `data-el`이 없는 목록 복사본에는 핀이 없다. 깊이별 `top` 규칙 세 줄을 지운다.
-- 노출 미지정(`.ss-el.is-unspecified`): 점선 1px `wire-line` 윤곽(`outline-offset` 2px, 윤곽 띠 안). 핀과 같은 자리에 "노출 미지정" 글자표를 둔다: 흰 바탕, 점선 테두리, `wire-text-dim`. 지금의 `::after` 오른쪽 위 안쪽 글자를 `::before` 왼쪽 위 바깥으로 옮긴다. 핀을 켜면 한 글자표 "<ID> · 노출 미지정"으로 합친다(`body.show-ids .ss-el.is-unspecified[data-el]::before`의 `content`). 마크업의 `.ss-badge` "노출 미지정" span은 그대로 두고 지금처럼 CSS로 숨긴다.
+- 노출 미지정(`.ss-el.is-unspecified`): 점선 1px `wire-line` 윤곽(`outline-offset` 2px, 윤곽 띠 안). 컨테이너는 윤곽을 더하지 않고 자기 점선 테두리를 `wire-line`으로 진하게 한다(점선 두 겹 방지, 구현 뒤 검토에서 정함). 핀과 같은 자리에 "노출 미지정" 글자표를 둔다: `wire-block` 바탕, `wire-text` 글자, 테두리 없음. 지금의 `::after` 오른쪽 위 안쪽 글자를 `::before` 왼쪽 위 바깥으로 옮긴다. 핀을 켜면 한 글자표 "<ID> · 노출 미지정"으로 합친다(`body.show-ids .ss-el.is-unspecified[data-el]::before`의 `content`). 마크업의 `.ss-badge` "노출 미지정" span은 그대로 두고 지금처럼 CSS로 숨긴다.
 - 문구 없음(`.ss-missing`): 글자 `wire-error`, 점선 1px `wire-error` 테두리, 바탕 `wire-bg`, 기울임 없음, 크기 `0.857em`. 진한 버튼 면 위에서도 보인다.
 - 문구 없음을 띄우는 곳(사용성 리뷰의 오경보 지적): 글자 `text`, 버튼·링크 `label`, 입력 `label`(키가 있을 때, 지금과 같다)에 띄운다. 입력 `placeholder`는 선택 항목이라 값이 없으면 빈 칸으로 그리고 경고하지 않는다. 문구 매핑에서 그 상태 키가 없을 때는 지금처럼 경고한다.
 - 비교 윤곽(`.ss-el.d-*`, 2px, offset 2)과 선택 윤곽은 지금 그대로다. 핀과 글자표는 윤곽 띠(0–4px) 위에 있어 윤곽을 덮지 않는다.

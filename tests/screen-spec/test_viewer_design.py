@@ -496,6 +496,21 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn('content: attr(data-el) " · 노출 미지정"', rules["body.show-ids .ss-el.is-unspecified[data-el]::before"])
         self.assertFalse([s for s, _ in self.rules() if "is-unspecified::after" in s])
 
+    def test_unspecified_container_uses_own_border(self):
+        """미지정 컨테이너는 점선 윤곽을 더하지 않고 자기 점선 테두리를 진하게 한다(점선 두 겹 방지)."""
+        rules = dict(self.rules())
+        self.assertIn("outline: 1px dashed var(--ss-wire-line)", rules[".ss-el.is-unspecified:not(.ss-container)"])
+        self.assertIn("border-color: var(--ss-wire-line)", rules[".ss-el.ss-container.is-unspecified > .ss-box"])
+        self.assertNotIn("outline", rules[".ss-el.is-unspecified::before"])
+
+    def test_icon_mark_scales_with_text(self):
+        self.assertRegex(dict(self.rules())[".ss-el .ss-icon-mark"], r"width: [\d.]+em")
+
+    def test_pin_room_below_status_bar(self):
+        """상태 표시줄(xl) 아래에 핀 자리(lg)가 있다."""
+        body = dict(self.rules())[".ss-wire, .ss-wire-before"]
+        self.assertIn("padding: calc(var(--ss-space-xl) + var(--ss-space-lg))", body)
+
     def test_status_bar_skips_missing(self):
         sels = [s for s, _ in self.rules()]
         for part in ("::before", "::after"):

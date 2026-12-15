@@ -101,7 +101,7 @@ body.font-200 .ss-frame { font-size: calc(var(--ss-text-wire-body) * 2); }
 /* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다 */
 body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 /* 와이어 영역(배치 상자). 요소 간격과 컨테이너 여백이 늘 lg라 ID 핀(요소 위 4~16px)이 들어갈 자리가 있다 */
-.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-lg); padding: calc(var(--ss-space-xl) + var(--ss-space-md)) var(--ss-space-lg) var(--ss-space-xl); }
+.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-lg); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
 .ss-wire:not(.is-missing)::before, .ss-wire-before:not(.is-missing)::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--ss-space-xl); border-bottom: 1px solid var(--ss-wire-block); }
 .ss-wire:not(.is-missing)::after, .ss-wire-before:not(.is-missing)::after { content: ""; position: absolute; bottom: var(--ss-space-sm); left: 50%; width: 120px; height: 4px; margin-left: -60px; border-radius: var(--ss-radius-full); background: var(--ss-wire-border); }
 
@@ -158,8 +158,9 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 .ss-el .ss-picture { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 9; border-radius: var(--ss-radius-md); background: var(--ss-wire-block); color: var(--ss-wire-text); }
 .ss-el .ss-caption { display: block; margin-top: var(--ss-space-xs); font-size: 0.786em; text-align: center; }
 .ss-el.ss-icon { color: var(--ss-wire-text-dim); text-align: center; }
-.ss-el .ss-icon-mark { display: block; width: 24px; height: 24px; margin: 0 auto; color: var(--ss-wire-text); }
+.ss-el .ss-icon-mark { display: block; width: 1.715em; height: 1.715em; margin: 0 auto; color: var(--ss-wire-text); }
 .ss-el .ss-icon-mark svg, .ss-el .ss-picture svg { display: block; }
+.ss-el .ss-icon-mark svg { width: 100%; height: 100%; }
 .ss-el.ss-icon .ss-caption { margin-top: 2px; }
 .ss-el.ss-loading { text-align: center; }
 .ss-el.ss-loading .ss-kind { display: block; margin-top: var(--ss-space-xs); }
@@ -176,8 +177,9 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 
 /* 숨은 요소 보기, 노출 미지정, ID 핀. 글자표와 핀은 같은 자리(요소 위 바깥 4px부터)이고, 핀을 켜면 하나로 합친다 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
-.ss-el.is-unspecified { outline: 1px dashed var(--ss-wire-line); outline-offset: 2px; }
-.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); outline: 1px dashed var(--ss-wire-line); border-radius: var(--ss-radius-sm); background: var(--ss-wire-bg); color: var(--ss-wire-text-dim); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; white-space: nowrap; pointer-events: none; }
+.ss-el.is-unspecified:not(.ss-container) { outline: 1px dashed var(--ss-wire-line); outline-offset: 2px; }
+.ss-el.ss-container.is-unspecified > .ss-box { border-color: var(--ss-wire-line); }
+.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); color: var(--ss-wire-text); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; white-space: nowrap; pointer-events: none; }
 .ss-el.is-unspecified > .ss-badge { display: none; }
 body.show-ids .ss-el[data-el]::before { content: attr(data-el); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-pin); color: var(--ss-wire-bg); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; white-space: nowrap; pointer-events: none; }
 body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " · 노출 미지정"; background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
