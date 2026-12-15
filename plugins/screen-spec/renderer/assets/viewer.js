@@ -12,13 +12,12 @@
   function stateIds(selector) {
     return Array.prototype.map.call(document.querySelectorAll(selector), function (w) { return w.getAttribute("data-state"); });
   }
-  var states = stateIds(".ss-cell:not(.is-missing)");   // 지금 버전 상태
-  var compareStates = stateIds(".ss-cell");             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
-  var cells = document.querySelectorAll(".ss-cell");    // 캔버스 칸: 상태마다 하나
-  var beforeWires = document.querySelectorAll(".ss-wire-before");
-  var beforeBox = document.querySelector(".ss-before");
+  var states = stateIds('.ss-row[data-row="after"] .ss-cell:not(.is-missing)');   // 지금 버전 상태
+  var compareStates = stateIds('.ss-row[data-row="after"] .ss-cell');             // 비교 모드: 직전 버전에만 있는 상태도 탭이 있다
+  var cells = document.querySelectorAll(".ss-cell");    // 캔버스 칸: 행(버전)마다 상태 하나씩. 두 행의 같은 열은 가로 위치가 같다
+  var rows = document.querySelectorAll(".ss-row");      // 캔버스 행: after(지금 버전), 비교할 수 있으면 before(직전 버전)
   var legend = document.querySelector(".ss-legend");
-  var frame = document.querySelector(".ss-frames") || document.querySelector(".ss-frame");   // 확대 대상(비교 모드는 두 프레임)
+  var frame = document.querySelector(".ss-frames") || document.querySelector(".ss-frame");   // 확대 대상: 모든 행
   var scaler = document.querySelector(".ss-scaler");
   var stage = document.querySelector(".ss-stage");
   var center = document.querySelector(".ss-center");
@@ -43,7 +42,8 @@
 
   function each(list, fn) { Array.prototype.forEach.call(list, fn); }
   function cellOf(id) {
-    return Array.prototype.filter.call(cells, function (c) { return c.getAttribute("data-state") === id; })[0] || null;
+    // 보이는 행의 칸 중 첫 칸. 두 행의 같은 열은 가로 위치가 같아 어느 행이든 스크롤·맞춤에 쓸 수 있다
+    return Array.prototype.filter.call(cells, function (c) { return c.getAttribute("data-state") === id && !c.closest(".ss-row").hidden; })[0] || null;
   }
   function revealCell(id) {
     // 브라우저 기본 스크롤(요소 보이기)은 overflow:hidden인 .ss-center까지 움직여 칩 줄을 가린다. 캔버스를 가로로만, 칸이 밖에 있을 때만 옮긴다
@@ -100,13 +100,11 @@
   /* 상태 전환 */
   function applyState(id) {
     current = id;
-    // 검사 모드: 지금 버전 칸을 모두 보인다. 비교 모드: 현재 상태 칸 하나만(#72 전까지 지금 모양 그대로)
+    // 비교 모드: 두 행의 모든 칸(빈칸 포함). 검사 모드: 지금 버전 칸만(as-is 행은 applyMode가 감춘다)
     each(cells, function (c) {
-      var on = c.getAttribute("data-state") === id;
-      c.classList.toggle("is-current", on);
-      c.hidden = mode === "compare" ? !on : c.classList.contains("is-missing");
+      c.classList.toggle("is-current", c.getAttribute("data-state") === id);
+      c.hidden = mode !== "compare" && c.classList.contains("is-missing");
     });
-    each(beforeWires, function (w) { w.hidden = w.getAttribute("data-state") !== id; });
     each(document.querySelectorAll(".ss-center .ss-tab[data-state]"), function (t) { t.classList.toggle("is-active", t.getAttribute("data-state") === id); });
     each(document.querySelectorAll(".ss-node[data-state]"), function (n) { n.classList.toggle("is-current", n.getAttribute("data-state") === id); });
     var vis = (data.visibility || {})[id] || {};
@@ -121,17 +119,16 @@
     });
     renderProps();
     setZoom(zoom);
-    if (mode !== "compare") { revealCell(id); }
+    revealCell(id);
   }
   function gotoState(id) { go(mode, id); }
   function pickCell(target) {
-    // 검사 모드에서 칸 안을 누르면 그 칸이 현재 상태가 된다
-    if (mode === "compare") { return; }
+    // 칸 안을 누르면 그 칸의 열(상태)이 현재 상태가 된다. 비교 모드에서는 as-is 행 칸도 같다
     var c = target.closest(".ss-cell");
     if (c && c.getAttribute("data-state") !== current) { gotoState(c.getAttribute("data-state")); }
   }
 
-  /* 모드 전환. 비교 모드는 직전 버전 프레임·삭제 레이어·범례를 보이고 변경 클래스를 붙인다 */
+  /* 모드 전환. 비교 모드는 직전 버전 행·행 머리·삭제 레이어·범례를 보이고 변경 클래스를 붙인다 */
   function diffClasses(e) {
     if (e.unexplained === true) { return ["d-warn"]; }
     if (e.change === "added") { return ["d-add"]; }
@@ -150,7 +147,8 @@
     var on = mode === "compare";
     body.classList.toggle("is-compare", on);
     each(document.querySelectorAll(".ss-mode[data-mode]"), function (b) { b.classList.toggle("is-active", b.getAttribute("data-mode") === mode); });
-    if (beforeBox) { beforeBox.hidden = !on; }
+    each(rows, function (r) { if (r.getAttribute("data-row") === "before") { r.hidden = !on; } });
+    each(document.querySelectorAll(".ss-row-head"), function (h) { h.hidden = !on; });
     if (legend) { legend.hidden = !on; }
     applyFold();
     each(document.querySelectorAll(".ss-tab.is-removed-state"), function (t) { t.hidden = !on; });
@@ -275,12 +273,27 @@
   window.addEventListener("hashchange", applyHash);
 
   /* 확대·축소 */
+  function panRoom() {
+    // 프레임 줄 양옆의 끌 여유: 캔버스 보이는 폭의 절반씩. 내용이 캔버스보다 좁아도 캔버스 두 배 폭을 끌 수 있다
+    return stage ? Math.round(stage.clientWidth / 2) : 0;
+  }
+  function panRoomY() {
+    // 위아래 끌 여유: 캔버스 보이는 높이의 절반씩
+    return stage ? Math.round(stage.clientHeight / 2) : 0;
+  }
   function setZoom(value) {
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
-    if (frame && scaler) {
+    if (frame && scaler && stage) {
+      // 끌 여유가 바뀐 만큼(창 크기 변경) 스크롤도 옮겨 내용이 화면에서 움직이지 않게 한다
+      var rx = panRoom(), ry = panRoomY();
+      var dx = rx - (parseInt(scaler.style.paddingLeft, 10) || 0), dy = ry - (parseInt(scaler.style.paddingTop, 10) || 0);
+      scaler.style.paddingLeft = scaler.style.paddingRight = rx + "px";
+      scaler.style.paddingTop = scaler.style.paddingBottom = ry + "px";
       frame.style.transform = "scale(" + zoom / 100 + ")";
       scaler.style.width = Math.round(frame.offsetWidth * zoom / 100) + "px";
       scaler.style.height = Math.round(frame.offsetHeight * zoom / 100) + "px";
+      stage.scrollLeft += dx;
+      stage.scrollTop += dy;
     }
     var out = document.querySelector(".ss-zoom output");
     if (out) { out.textContent = zoom + "%"; }
@@ -294,7 +307,10 @@
     setZoom(Math.max(FIT_MIN, Math.min(FIT_MAX, z)));
     var c = z < FIT_MIN ? cellOf(current) : null;
     if (c) { stage.scrollLeft += c.getBoundingClientRect().left - stage.getBoundingClientRect().left - 12; }
+    else { stage.scrollLeft = panRoom() + (scaler.clientWidth - 2 * panRoom() - stage.clientWidth) / 2; }
+    stage.scrollTop = panRoomY();
   }
+  window.addEventListener("resize", function () { setZoom(zoom); });   // 창 크기가 바뀌면 끌 여유만 다시 잰다. 배율은 그대로
   each(document.querySelectorAll("[data-zoom]"), function (b) {
     b.addEventListener("click", function () {
       var k = b.getAttribute("data-zoom");
@@ -320,7 +336,7 @@
       swallowClick = false;
       if (e.pointerType === "touch" || e.button !== 0) { return; }
       if (e.target === stage && (e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight)) { return; }   // 스크롤바
-      if (!body.classList.contains("is-space") && e.target.closest(".ss-frame, .ss-before")) { return; }
+      if (!body.classList.contains("is-space") && e.target.closest(".ss-frame")) { return; }
       pan = { id: e.pointerId, x: e.clientX, y: e.clientY, left: stage.scrollLeft, top: stage.scrollTop, moving: false };
     });
     stage.addEventListener("pointermove", function (e) {

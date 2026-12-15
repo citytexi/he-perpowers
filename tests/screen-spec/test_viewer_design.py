@@ -193,7 +193,7 @@ class ViewerCssTest(unittest.TestCase):
             self.assertIsNotNone(re.search(r"\.ss-" + re.escape(name) + r"(?![\w-])", css), name)
 
     def test_frame_uses_wire_colors(self):
-        body = dict(self.rules())[".ss-frame, .ss-before"]
+        body = dict(self.rules())[".ss-frame"]
         self.assertIn("background: var(--ss-wire-bg)", body)
         self.assertIn("color: var(--ss-wire-text)", body)
 
@@ -203,6 +203,37 @@ class ViewerCssTest(unittest.TestCase):
         outside = css[:css.index("@media (max-width: 1099px)")]
         self.assertNotIn("is-panels-open", outside)
         self.assertIn("#ss-panels { display: none; }", outside)
+
+    def test_rows_stack_cells_inline(self):
+        """행(버전)은 세로로 쌓고 칸(상태)은 행 안에서 가로 한 줄. 행 머리는 칸 줄 위에 떠서 행 폭을 늘리지 않는다."""
+        rules = dict(self.rules())
+        self.assertIn("flex-direction: column", rules[".ss-frames"])
+        row = rules[".ss-row"]
+        self.assertIn("display: flex", row)
+        self.assertIn("position: relative", row)
+        self.assertNotIn("wrap", row)
+        self.assertIn("position: absolute", rules[".ss-row-head"])
+        self.assertIn("flex: none", rules[".ss-cell"])
+
+    def test_compare_labels_name_row(self):
+        """맞춤 하한에서 첫 열이 화면 밖으로 밀려도 행을 알 수 있게, 비교 모드 이름표 앞에 행 이름을 붙인다."""
+        rules = dict(self.rules())
+        self.assertIn('content: "as-is · "', rules['body.is-compare .ss-row[data-row="before"] .ss-frame-label::before'])
+        self.assertIn('content: "to-be · "', rules['body.is-compare .ss-row[data-row="after"] .ss-frame-label::before'])
+
+    def test_scaler_not_centered_by_margin(self):
+        """좌우 여유는 JS가 padding으로 넣는다. margin auto로 가운데에 두면 내용이 좁을 때 끌 곳이 없다."""
+        self.assertNotIn("auto", dict(self.rules())[".ss-scaler"])
+
+    def test_no_redundant_hidden_rules(self):
+        sels = [s for s, _ in self.rules() if "[hidden]" in s]
+        self.assertEqual(sels, ["[hidden]"])
+
+    def test_missing_frame_dashed(self):
+        body = dict(self.rules())[".ss-cell.is-missing .ss-frame"]
+        self.assertIn("border-style: dashed", body)
+        self.assertIn("var(--ss-wire-line)", body)
+        self.assertIn("background: none", body)   # 흰 바탕이면 빈 화면처럼 읽힌다
 
     def test_active_chip_text_is_text_color(self):
         body = dict(self.rules())[".ss-center .ss-tab.is-active"]
@@ -214,7 +245,7 @@ class ViewerCssTest(unittest.TestCase):
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
-        self.assertEqual(dark, ["body.dark .ss-frame, body.dark .ss-before"])
+        self.assertEqual(dark, ["body.dark .ss-frame"])
 
 
 if __name__ == "__main__":

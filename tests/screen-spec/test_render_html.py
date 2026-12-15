@@ -103,10 +103,12 @@ class RenderScreenTest(unittest.TestCase):
 
     def test_one_cell_per_state(self):
         out = self.out
-        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out)
+        cells = re.findall(r'<div class="ss-cell" data-state="([^"]+)">', out[out.index('<div class="ss-row" data-row="after"'):])
         self.assertEqual(cells, ["default", "loading", "check-failed", "offline"])
         self.assertEqual(len(re.findall(r'<div class="ss-frame" data-state="[^"]+" data-version="v0\.1\.0">', out)), 4)
         self.assertNotRegex(out, r'<section class="ss-wire" data-state="[^"]+" hidden>')
+        self.assertIn('<div class="ss-row" data-row="after" data-version="v0.1.0">\n<p class="ss-row-head" hidden>to-be · v0.1.0</p>\n'
+                      '<div class="ss-cell" data-state="default">', out)
 
     def test_cell_nesting(self):
         for sid in ("default", "loading", "check-failed", "offline"):
@@ -115,7 +117,7 @@ class RenderScreenTest(unittest.TestCase):
                                        r'<section class="ss-wire" data-state="%s">' % (sid, sid, sid))
 
     def test_label_without_kind(self):
-        self.assertEqual(html_viewer._cell("x", None, "v1", "", False).split("<div class=\"ss-frame\"")[0],
+        self.assertEqual(html_viewer._cell("x", None, "v1", "", False, False).split("<div class=\"ss-frame\"")[0],
                          '<div class="ss-cell" data-state="x"><p class="ss-frame-label"><b>x</b></p>')
 
     def test_frame_label(self):
@@ -291,9 +293,97 @@ class ViewerAssetTest(unittest.TestCase):
 
     def test_js_cells(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
-        for needle in ('".ss-cell:not(.is-missing)"', "function cellOf(", "function revealCell(", '"is-current"'):
+        for needle in ("'.ss-row[data-row=\"after\"] .ss-cell:not(.is-missing)'", "function cellOf(", "function revealCell(", '"is-current"'):
             self.assertIn(needle, js)
         self.assertNotIn('stateIds(".ss-wire', js)
+
+    def test_js_states_from_after_row(self):
+        """상태 목록은 to-be 행 칸에서만 읽는다. as-is 행 칸이 섞이면 상태 ID가 두 번 들어간다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        self.assertIn("stateIds('.ss-row[data-row=\"after\"] .ss-cell:not(.is-missing)')", js)
+        self.assertIn("stateIds('.ss-row[data-row=\"after\"] .ss-cell')", js)
+
+    def test_js_compare_shows_all_cells(self):
+        """비교 모드는 두 행의 모든 칸을 보이고, 검사 모드는 as-is 행·행 머리·to-be 빈칸을 감춘다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function applyState(")
+        state = js[start:js.index("\n  }\n", start)]
+        self.assertIn('c.hidden = mode !== "compare" && c.classList.contains("is-missing");', state)
+        self.assertNotIn("? !on", state)
+        start = js.index("function applyMode(")
+        mode_body = js[start:js.index("\n  }\n", start)]
+        self.assertIn('r.getAttribute("data-row") === "before"', mode_body)
+        self.assertIn(".ss-row-head", mode_body)
+
+    def test_cell_of_skips_hidden_row(self):
+        """검사 모드에서 as-is 행은 감춰져 있다. 그 칸으로 스크롤·맞춤을 계산하면 위치가 0이라 어긋난다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function cellOf(")
+        self.assertIn('c.closest(".ss-row").hidden', js[start:js.index("\n  }\n", start)])
+
+    def test_js_no_before_box(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for gone in ('".ss-before"', "beforeBox", "beforeWires"):
+            self.assertNotIn(gone, js)
+
+    def test_pick_cell_in_compare(self):
+        """비교 모드에서도 칸을 누르면 그 열이 현재 상태가 되고, 칩으로 열을 옮기면 그 열로 스크롤한다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function pickCell(")
+        self.assertNotIn('mode === "compare"', js[start:js.index("\n  }\n", start)])
+        start = js.index("function applyState(")
+        state = js[start:js.index("\n  }\n", start)]
+        self.assertIn("revealCell(id);", state)
+        self.assertNotIn('if (mode !== "compare") { revealCell', state)
+
+    def test_pan_room_both_sides(self):
+        """프레임 줄 양옆에 캔버스 보이는 폭의 절반씩 끌 여유를 둔다. 내용이 좁아도 캔버스 두 배 폭을 끌 수 있다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function panRoom()")
+        self.assertIn("stage.clientWidth / 2", js[start:js.index("\n  }\n", start)])
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        for needle in ("panRoom()", "scaler.style.paddingLeft", "scaler.style.paddingRight"):
+            self.assertIn(needle, body)
+
+    def test_pan_room_top_bottom(self):
+        """세로도 위아래에 캔버스 보이는 높이의 절반씩 끌 여유를 둔다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function panRoomY()")
+        self.assertIn("stage.clientHeight / 2", js[start:js.index("\n  }\n", start)])
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        for needle in ("panRoomY()", "scaler.style.paddingTop", "scaler.style.paddingBottom"):
+            self.assertIn(needle, body)
+
+    def test_room_change_keeps_content_in_place(self):
+        """창 크기가 바뀌어 끌 여유가 달라지면 그만큼 스크롤도 옮겨 내용이 화면에서 움직이지 않는다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("var dx = rx - (parseInt(scaler.style.paddingLeft, 10) || 0), dy = ry - (parseInt(scaler.style.paddingTop, 10) || 0);", body)
+        # 여유를 넓힌 뒤에 옮긴다(먼저 옮기면 스크롤 범위에 걸려 잘린다)
+        self.assertLess(body.index("scaler.style.paddingTop = "), body.index("stage.scrollLeft += dx;"))
+        self.assertIn("stage.scrollTop += dy;", body)
+
+    def test_fit_shows_content_top(self):
+        """맞춤은 세로로 내용 맨 위를 캔버스 위에 둔다(위 여유가 먼저 보이지 않게)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function fit()")
+        self.assertIn("stage.scrollTop = panRoomY();", js[start:js.index("\n  }\n", start)])
+
+    def test_fit_centers_content(self):
+        """맞춤은 내용을 가운데에 둔다(여유 공간이 먼저 보이지 않게). 하한이면 현재 칸을 왼쪽에 둔다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function fit()")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("stage.scrollLeft = panRoom() + (scaler.clientWidth - 2 * panRoom() - stage.clientWidth) / 2;", body)
+        self.assertIn("cellOf(current)", body)
+
+    def test_resize_updates_room_not_zoom(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index('window.addEventListener("resize"')
+        self.assertIn("setZoom(zoom)", js[start:js.index(";\n", start)])
 
     def test_js_fit_and_pan(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
@@ -324,7 +414,7 @@ class ViewerAssetTest(unittest.TestCase):
         down = js[js.index('addEventListener("pointerdown"'):js.index('addEventListener("pointermove"')]
         self.assertLess(down.index("pan = null;"), down.index("return;"))
         self.assertIn("e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight", down)
-        self.assertIn('closest(".ss-frame, .ss-before")', down)
+        self.assertIn('closest(".ss-frame")', down)
         move = js[js.index('addEventListener("pointermove"'):js.index("var endPan")]
         self.assertIn("(e.buttons & 1) === 0", move)
 
@@ -360,10 +450,12 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertIn("cellOf(current)", body)
         self.assertNotIn("default_state", body)
 
-    def test_current_cell_outline_only_in_inspect(self):
+    def test_current_cell_outline_both_modes(self):
+        """현재 열은 두 모드 모두 칸 테두리와 이름표 강조색으로 보인다(비교 모드에서는 두 행 칸 모두)."""
         css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
-        self.assertIn("body:not(.is-compare) .ss-cell.is-current .ss-frame {", css)
-        self.assertNotRegex(css, r"(^|\n)\.ss-cell\.is-current \.ss-frame \{")
+        self.assertRegex(css, r"(^|\n)\.ss-cell\.is-current \.ss-frame \{")
+        self.assertNotIn("body:not(.is-compare)", css)
+        self.assertNotIn("body.is-compare .ss-frame-label", css)
 
     def test_hash_decode_is_guarded(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
