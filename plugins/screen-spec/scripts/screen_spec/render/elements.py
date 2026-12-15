@@ -124,7 +124,7 @@ def _image(el, draw):
     alt = f' role="img" aria-label="{esc(props["alt"])}"' if isinstance(props.get("alt"), str) else ""
     asset = esc(props["asset"]) if isinstance(props.get("asset"), str) else ""
     caption = f'<span class="ss-caption">{asset}{kind}</span>' if asset or kind else ""
-    return f'<span class="ss-image"{alt}>{IMAGE_SVG}</span>{caption}'
+    return f'<span class="ss-picture"{alt}>{IMAGE_SVG}</span>{caption}'
 
 
 @drawer("list")

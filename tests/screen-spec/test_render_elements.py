@@ -3,6 +3,7 @@
 스냅샷 갱신: SCREEN_SPEC_UPDATE_SNAPSHOTS=1 python3 -m unittest discover -s tests/screen-spec -p 'test_render_elements.py'
 """
 import os
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -134,6 +135,15 @@ class ElementsTest(SnapshotCase):
             self.assertIn('<svg aria-hidden="true" focusable="false"', out, t)
         self.assertIn('<span class="ss-caption">logo.json <small class="ss-kind">lottie</small></span>', elements.wireframe(*minimal("image")))
         self.assertIn('<span class="ss-caption">chevron-right</span>', elements.wireframe(*minimal("icon")))
+
+    def test_inner_classes_not_kind_classes(self):
+        """종류 안쪽 마크업은 종류 클래스(ss-<종류>)를 쓰지 않는다. 쓰면 `.ss-el .ss-<x>` 규칙이 중첩된 요소의 바깥 상자에 걸린다."""
+        kinds = {"ss-" + k for k in elements.DRAWERS}
+        for t in sorted(elements.DRAWERS):
+            out = elements.wireframe(*minimal(t))
+            inner = re.sub(r'<div class="ss-el [^"]*"', "", out)
+            used = {c for attr in re.findall(r'class="([^"]*)"', inner) for c in attr.split()}
+            self.assertEqual(used & kinds, set(), t)
 
     def test_escape_everything(self):
         out = elements.wireframe(*minimal("image"))
