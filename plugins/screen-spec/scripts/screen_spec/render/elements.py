@@ -1,4 +1,4 @@
-"""요소 종류별 와이어프레임 그리기 함수(저충실도 회색 상자).
+"""요소 종류별 와이어프레임 그리기 함수(저충실도 와이어프레임).
 
 종류를 더하려면 `@drawer("<종류>")` 함수를 하나 더한다. 모델의 모든 문자열은 esc를 거쳐 넣는다.
 """
@@ -12,6 +12,12 @@ DRAWERS = {}
 MISSING = '<span class="ss-missing">문구 없음</span>'
 LIST_ROWS = 3
 _DATA_EL = re.compile(r' data-el="[^"]*"')
+# 로딩 표시 방식 -> 그림 클래스와 안쪽 마크업. 모델 문자열을 클래스에 그대로 넣지 않는다. 여기 없는 값은 이름 글자로 그린다
+LOADING_KINDS = {"spinner": ("is-spinner", ""), "skeleton": ("is-skeleton", "<i></i><i></i><i></i>"), "progress": ("is-progress", "<i></i>")}
+_SVG = '<svg aria-hidden="true" focusable="false" width="{w}" height="{h}" viewBox="0 0 {w} {h}" fill="none" stroke="currentColor" stroke-width="1.5">'
+IMAGE_SVG = (_SVG.format(w=28, h=22) + '<rect x="1" y="1" width="26" height="20" rx="3"/><circle cx="9" cy="8" r="2.5"/>'
+             '<path d="M1 18l8-7 6 5 4-3 8 6"/></svg>')
+ICON_SVG = _SVG.format(w=24, h=24) + '<circle cx="12" cy="12" r="10.5"/><path d="M8 8l8 8M16 8l-8 8"/></svg>'
 
 
 def esc(s):
@@ -101,9 +107,13 @@ def _link(el, draw):
 def _input(el, draw):
     props = _props(el)
     kind = props.get("input_kind")
-    kind = f' <small class="ss-kind">{esc(kind)}</small>' if isinstance(kind, str) else ""
+    small = f'<small class="ss-kind">{esc(kind)}</small>' if isinstance(kind, str) else ""
     label = f'<span class="ss-label">{_phrase(props["label"], draw.state)}</span>' if "label" in props else ""
-    return f'{label}<span class="ss-field">{_phrase(props.get("placeholder"), draw.state)}{kind}</span>'
+    head = f'<span class="ss-input-head">{label}{small}</span>' if label or small else ""
+    # placeholder는 선택 항목이다. 없으면 빈 칸으로 그리고 "문구 없음"을 띄우지 않는다
+    hint = _phrase(props["placeholder"], draw.state) if "placeholder" in props else ""
+    multi = " is-multiline" if kind == "multiline" else ""
+    return f'{head}<span class="ss-field{multi}">{hint}</span>'
 
 
 @drawer("image")
@@ -113,28 +123,33 @@ def _image(el, draw):
     kind = f' <small class="ss-kind">{esc(anim["kind"])}</small>' if isinstance(anim.get("kind"), str) else ""
     alt = f' role="img" aria-label="{esc(props["alt"])}"' if isinstance(props.get("alt"), str) else ""
     asset = esc(props["asset"]) if isinstance(props.get("asset"), str) else ""
-    return f'<span class="ss-placeholder"{alt}>{asset}{kind}</span>'
+    caption = f'<span class="ss-caption">{asset}{kind}</span>' if asset or kind else ""
+    return f'<span class="ss-image"{alt}>{IMAGE_SVG}</span>{caption}'
 
 
 @drawer("list")
 def _list(el, draw):
     real = draw.children(el["id"])
     copy = _DATA_EL.sub("", real)
-    rows = [f'<div class="ss-row">{real}</div>']
-    rows += [f'<div class="ss-row" aria-hidden="true">{copy}</div>'] * (LIST_ROWS - 1)
+    rows = [f'<div class="ss-item">{real}</div>']
+    rows += [f'<div class="ss-item" aria-hidden="true">{copy}</div>'] * (LIST_ROWS - 1)
     return "".join(rows)
 
 
 @drawer("loading")
 def _loading(el, draw):
     name = _props(el).get("indicator")
+    if isinstance(name, str) and name in LOADING_KINDS:
+        cls, inner = LOADING_KINDS[name]
+        return f'<span class="ss-indicator {cls}">{inner}</span><small class="ss-kind">{name}</small>'
     return f'<span class="ss-placeholder">{esc(name) if isinstance(name, str) else ""}</span>'
 
 
 @drawer("icon")
 def _icon(el, draw):
     name = _props(el).get("name")
-    return f'<span class="ss-placeholder">{esc(name) if isinstance(name, str) else ""}</span>'
+    caption = f'<span class="ss-caption">{esc(name)}</span>' if isinstance(name, str) else ""
+    return f'<span class="ss-icon-mark">{ICON_SVG}</span>{caption}'
 
 
 @drawer("custom")

@@ -91,8 +91,49 @@ class ElementsTest(SnapshotCase):
     def test_list_copies_are_inert(self):
         out = elements.wireframe(*minimal("list"))
         self.assertEqual(out.count('data-el="row"'), 1)
-        self.assertEqual(out.count('aria-hidden="true"'), 2)
+        self.assertEqual(out.count('<div class="ss-item" aria-hidden="true">'), 2)
         self.assertEqual(out.count("항목"), 3)
+
+    def test_list_rows_are_items(self):
+        out = elements.wireframe(*minimal("list"))
+        self.assertEqual(out.count('<div class="ss-item'), 3)
+        self.assertNotIn("ss-row", out)
+
+    def test_input_head_and_empty_placeholder(self):
+        norm = normalize({"schema_version": "0.2", "elements": [
+            {"id": "a", "type": "input", "props": {"label": "메모", "input_kind": "multiline"}}],
+            "states": [{"id": "default", "kind": "default"}]})
+        out = elements.wireframe(norm, "default", {"a": "shown"})
+        self.assertIn('<span class="ss-input-head"><span class="ss-label">메모</span><small class="ss-kind">multiline</small></span>', out)
+        self.assertIn('<span class="ss-field is-multiline"></span>', out)
+        self.assertNotIn("ss-missing", out)
+
+    def test_input_without_head(self):
+        norm = normalize({"schema_version": "0.2", "elements": [{"id": "a", "type": "input", "props": {"placeholder": "p"}}],
+                          "states": [{"id": "default", "kind": "default"}]})
+        out = elements.wireframe(norm, "default", {"a": "shown"})
+        self.assertNotIn("ss-input-head", out)
+        self.assertIn('<span class="ss-field">p</span>', out)
+
+    def test_loading_indicator_map(self):
+        for name, cls in (("spinner", "is-spinner"), ("skeleton", "is-skeleton"), ("progress", "is-progress")):
+            norm = normalize({"schema_version": "0.2", "elements": [{"id": "a", "type": "loading", "props": {"indicator": name}}],
+                              "states": [{"id": "default", "kind": "default"}]})
+            out = elements.wireframe(norm, "default", {"a": "shown"})
+            self.assertIn(f'class="ss-indicator {cls}"', out)
+            self.assertIn(f'<small class="ss-kind">{name}</small>', out)
+        norm = normalize({"schema_version": "0.2", "elements": [{"id": "a", "type": "loading", "props": {"indicator": 'x" y'}}],
+                          "states": [{"id": "default", "kind": "default"}]})
+        out = elements.wireframe(norm, "default", {"a": "shown"})
+        self.assertNotIn("ss-indicator", out)
+        self.assertIn('<span class="ss-placeholder">x&quot; y</span>', out)
+
+    def test_svg_marks_are_hidden(self):
+        for t in ("image", "icon"):
+            out = elements.wireframe(*minimal(t))
+            self.assertIn('<svg aria-hidden="true" focusable="false"', out, t)
+        self.assertIn('<span class="ss-caption">logo.json <small class="ss-kind">lottie</small></span>', elements.wireframe(*minimal("image")))
+        self.assertIn('<span class="ss-caption">chevron-right</span>', elements.wireframe(*minimal("icon")))
 
     def test_escape_everything(self):
         out = elements.wireframe(*minimal("image"))

@@ -144,7 +144,7 @@ class RenderScreenTest(unittest.TestCase):
         for p in (p for p in panels.PANELS if p.slot != "mode"):
             self.assertIn(f'data-panel="{p.id}"', out)
         self.assertIn('data-mode="compare">비교', out)   # 직전 버전이 있어 켜져 있다
-        self.assertEqual(out.count("<svg"), 1)
+        self.assertEqual(out.count("<svg class=\"ss-flow\""), 1)   # 상태 전이도는 하나. 와이어프레임 그림 SVG는 따로 있다
         self.assertIn('data-from="check-failed" data-to="loading"', out)
 
     def test_transition_svg(self):
