@@ -13,6 +13,9 @@ test("inspect shows only after row cells", async () => {
   const cells = [...row(document, "after").querySelectorAll(".ss-cell")].filter((c) => !c.classList.contains("is-missing"));
   assert.equal(cells.length, 4);
   for (const c of cells) assert.equal(c.hidden, false, c.getAttribute("data-state"));
+  // is-current는 viewer.js만 붙인다: 스크립트가 처음에 돌았다는 증거
+  const current = [...document.querySelectorAll('.ss-row[data-row="after"] .ss-cell.is-current')];
+  assert.deepEqual(current.map((c) => c.getAttribute("data-state")), ["default"]);
 });
 
 test("compare shows both rows", async () => {
@@ -47,4 +50,15 @@ test("panels button toggles", async () => {
 test("first version has no before row", async () => {
   const { document } = await open("first.html");
   assert.equal(row(document, "before"), null);
+});
+
+test("handler errors after open fail the test", async () => {
+  const { window, document, body, click, key, setNarrow } = await open("inspect.html");
+  window.document.addEventListener("click", () => { throw new Error("click boom"); }, { once: true });
+  assert.throws(() => click(body), /click boom/);
+  click(document.getElementById("ss-panels"));   // 오류를 비웠으므로 다음 이벤트는 깨끗하다
+  window.document.addEventListener("keydown", () => { throw new Error("key boom"); }, { once: true });
+  assert.throws(() => key("x"), /key boom/);
+  window.matchMedia("(max-width: 1099px)").addEventListener("change", () => { throw new Error("narrow boom"); });
+  assert.throws(() => setNarrow(true), /narrow boom/);
 });

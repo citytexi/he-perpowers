@@ -79,6 +79,13 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
     const original = stage.matches.bind(stage);
     stage.matches = (sel) => (sel === ":hover" ? true : original(sel));
   }
+  // open 뒤 이벤트 처리기에서 난 예외도 jsdom은 호출자에게 던지지 않는다. 보낸 뒤 모인 오류를 던지고 비운다
+  function check() {
+    if (!errors.length) return;
+    const msgs = errors.map((e) => (e.detail && e.detail.stack) || e.message);
+    errors.length = 0;
+    throw new Error("viewer script error:\n" + msgs.join("\n"));
+  }
   return {
     window,
     document,
@@ -93,15 +100,18 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
         Object.defineProperties(ev, { matches: { value: state.narrow }, media: { value: mql.media } });
         mql.dispatchEvent(ev);
       }
+      check();
     },
     click(el) {
       el.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+      check();
     },
     // document에 keydown을 보내고 그 이벤트를 돌려준다(defaultPrevented 확인용). up이면 keyup도 보낸다
     key(k, { up = false } = {}) {
       const down = new window.KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
       document.dispatchEvent(down);
       if (up) document.dispatchEvent(new window.KeyboardEvent("keyup", { key: k, bubbles: true, cancelable: true }));
+      check();
       return down;
     },
   };
