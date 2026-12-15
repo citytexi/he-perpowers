@@ -161,11 +161,20 @@ class DesignTokenTest(unittest.TestCase):
 
     def test_component_values_are_refs(self):
         fm = front_matter()
+        pad = re.compile(r"(0|\{spacing\.[\w-]+\})( (0|\{spacing\.[\w-]+\})){0,3}")
+        single = re.compile(r"\{(colors|spacing|rounded|typography)\.([\w-]+)\}")
         for name, props in fm["components"].items():
             for prop, val in props.items():
-                m = re.fullmatch(r"\{(colors|spacing|rounded|typography)\.([\w-]+)\}", str(val))
-                self.assertIsNotNone(m, f"{name}.{prop}")
-                self.assertIn(m.group(2), fm[m.group(1)], f"{name}.{prop}")
+                val = str(val)
+                if prop == "padding":
+                    self.assertIsNotNone(pad.fullmatch(val), f"{name}.{prop}")
+                    groups = [("spacing", r) for r in re.findall(r"\{spacing\.([\w-]+)\}", val)]
+                else:
+                    m = single.fullmatch(val)
+                    self.assertIsNotNone(m, f"{name}.{prop}")
+                    groups = [(m.group(1), m.group(2))]
+                for group, key in groups:
+                    self.assertIn(key, fm[group], f"{name}.{prop}")
 
     def test_contrast_on_tinted_bg(self):
         """선택 바탕(primary-bg)은 반투명이다. panel 위에 섞은 색에서 글자 대비를 본다."""
@@ -182,6 +191,60 @@ class DesignTokenTest(unittest.TestCase):
         for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"),
                        ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
+
+
+def component_rule(key):
+    """컴포넌트 키 `.ss-<키>`의 기본 규칙 선언 본문. 쉼표로 나눈 선택자 하나가 `.ss-<키>`나 `.ss-<부모> .ss-<키>`인 첫 규칙. 없으면 실패.
+
+    `>` 같은 결합자나 상태 클래스가 붙은 선택자(`.ss-el.is-x > .ss-badge`)는 기본 규칙이 아니라서 건너뛴다."""
+    pat = re.compile(r"(\.ss-[\w-]+ )?\.ss-" + re.escape(key))
+    for sel, body in css_rules(CSS.read_text(encoding="utf-8")):
+        if any(pat.fullmatch(part.strip()) for part in sel.split(",")):
+            return body
+    raise AssertionError("기본 규칙 없음: .ss-" + key)
+
+
+def padding_refs(css_value):
+    """CSS padding 값을 앞머리 참조로: var(--ss-space-xs) -> {spacing.xs}, 0 -> 0."""
+    return " ".join("0" if t == "0" else re.sub(r"var\(--ss-space-([\w-]+)\)", r"{spacing.\1}", t)
+                    for t in css_value.split())
+
+
+class ComponentValuesTest(unittest.TestCase):
+    def test_component_rule_lookup(self):
+        mode_sel = [sel for sel, body in css_rules(CSS.read_text(encoding="utf-8")) if body == component_rule("mode")]
+        self.assertIn(".ss-mode, .ss-right .ss-tab", mode_sel)
+        panel_sel = [sel for sel, body in css_rules(CSS.read_text(encoding="utf-8")) if body == component_rule("panel")]
+        self.assertIn(".ss-left .ss-panel", panel_sel)
+        with self.assertRaises(AssertionError):
+            component_rule("no-such-component")
+
+    def test_padding_refs(self):
+        self.assertEqual(padding_refs("var(--ss-space-xs)"), "{spacing.xs}")
+        self.assertEqual(padding_refs("0 var(--ss-space-sm)"), "0 {spacing.sm}")
+
+    def test_components_match_css(self):
+        fm = front_matter()
+        for name, props in fm["components"].items():
+            decl = dict(declarations(component_rule(name)))
+            for prop, val in props.items():
+                ref = re.fullmatch(r"\{\w+\.([\w-]+)\}", str(val))
+                key = ref.group(1) if ref else None
+                if prop == "backgroundColor":
+                    got = decl.get("background", decl.get("background-color"))
+                    want = "var(--ss-%s)" % key
+                elif prop == "textColor":
+                    got, want = decl.get("color"), "var(--ss-%s)" % key
+                elif prop == "typography":
+                    got, want = decl.get("font-size"), "var(--ss-text-%s)" % key
+                elif prop == "rounded":
+                    got, want = decl.get("border-radius"), "var(--ss-radius-%s)" % key
+                elif prop == "padding":
+                    got = padding_refs(decl["padding"]) if "padding" in decl else None
+                    want = str(val)
+                else:
+                    self.fail("모르는 속성 %s.%s" % (name, prop))
+                self.assertEqual(got, want, "%s.%s: CSS 값 %r" % (name, prop, got))
 
 
 WIRE_MARKERS = (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text")

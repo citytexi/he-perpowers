@@ -57,21 +57,17 @@ rounded:
 components:
   top:
     backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    typography: "{typography.body}"
-    padding: "{spacing.sm}"
+    padding: "{spacing.sm} {spacing.md}"
   mode:
-    backgroundColor: "{colors.bg}"
     textColor: "{colors.text-dim}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "{spacing.xs}"
+    padding: "{spacing.xs} {spacing.md}"
   tool:
-    backgroundColor: "{colors.panel}"
     textColor: "{colors.text}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "{spacing.xs}"
+    padding: "{spacing.xs} {spacing.sm}"
   toggle:
     textColor: "{colors.text}"
     typography: "{typography.label}"
@@ -80,31 +76,27 @@ components:
     textColor: "{colors.text}"
     typography: "{typography.label}"
     rounded: "{rounded.sm}"
-    padding: "{spacing.xs}"
+    padding: "{spacing.xs} {spacing.sm}"
   chip:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.text}"
     typography: "{typography.caption}"
     rounded: "{rounded.full}"
-    padding: "{spacing.sm}"
+    padding: "0 {spacing.sm}"
   badge:
     backgroundColor: "{colors.raise}"
     textColor: "{colors.warn}"
     typography: "{typography.caption}"
     rounded: "{rounded.full}"
-    padding: "{spacing.xs}"
+    padding: "0 {spacing.xs}"
   panel:
-    textColor: "{colors.text-dim}"
-    typography: "{typography.caption}"
-    padding: "{spacing.md}"
+    padding: "0 {spacing.md} {spacing.md}"
   layer:
-    textColor: "{colors.text}"
     typography: "{typography.label}"
-    padding: "{spacing.xs}"
+    padding: "{spacing.xs} {spacing.md} {spacing.xs} {spacing.sm}"
   prop-row:
-    textColor: "{colors.text}"
     typography: "{typography.label}"
-    padding: "{spacing.xs}"
+    padding: "{spacing.xs} 0"
   frame-label:
     textColor: "{colors.text-dim}"
     typography: "{typography.caption}"
@@ -113,8 +105,6 @@ components:
     typography: "{typography.label}"
   zoom:
     backgroundColor: "{colors.panel}"
-    textColor: "{colors.text}"
-    typography: "{typography.label}"
     rounded: "{rounded.md}"
     padding: "{spacing.xs}"
 ---
@@ -169,23 +159,25 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 
 뷰어 UI는 아래 닫힌 목록 안에서만 만든다. 앞머리 `components`의 키는 클래스 `.ss-<키>`에 대응한다. 변형과 상태는 여기 본문에 적는다.
 
+앞머리 `components` 값은 각 `.ss-<키>` 기본 규칙의 선언과 같다. `padding`은 CSS 줄임 표기 순서 그대로 참조를 늘어놓는다. 기본 규칙에 선언이 없는 속성은 앞머리에 적지 않고 아래 표에 말로 적는다. `test_viewer_design.py`가 맞춰 본다.
+
 상태 어휘는 다섯 개다. 기본, 올림(hover), 선택(`is-selected`·`is-active`·`is-current`), 꺼짐(`disabled`), 흐림(`is-dim`). 이 밖의 상태 모양을 만들지 않는다.
 
 | 키 | 클래스 | 구성과 변형 |
 |---|---|---|
-| `top` | `.ss-top` | 상단 막대. 제목, 앱, 모드 세그먼트, 버전, 토글, 기기 선택, 패널 버튼 |
-| `mode` | `.ss-mode` | 세그먼트. 선택은 `raise` 바탕과 `text`. 오른쪽 패널 탭(`.ss-right .ss-tab`)도 같은 모양 |
-| `tool` | `.ss-tool` | 아이콘·글자 버튼(확대 막대 버튼, 패널 버튼). 접기 버튼 `.ss-fold`는 테두리 없는 변형 |
+| `top` | `.ss-top` | 상단 막대. 글자는 `body`, `text`(상속). 제목, 앱, 모드 세그먼트, 버전, 토글, 기기 선택, 패널 버튼 |
+| `mode` | `.ss-mode` | 세그먼트. 바탕 없음, 선택은 `raise` 바탕과 `text`. 오른쪽 패널 탭(`.ss-right .ss-tab`)도 같은 모양 |
+| `tool` | `.ss-tool` | 아이콘·글자 버튼. 바탕 없음(확대 막대 버튼, 패널 버튼). 접기 버튼 `.ss-fold`는 테두리 없는 변형 |
 | `toggle` | `.ss-toggle` | 체크 상자와 글자. 체크 색은 `primary` |
 | `select` | `.ss-select` | 선택 상자. 화살표는 브라우저 것을 쓴다 |
 | `chip` | `.ss-chip` | 노출(`is-shown`, `ok`), 숨김(`is-hidden`, 흐림), 미지정(`is-unspecified`, 점선), 버전 변형. 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
 | `badge` | `.ss-badge`, `.ss-dk` | 경고 개수 배지(`warn`). 비교 표시 배지 `.ss-dk`는 `add` `mod` `mov` `del` `warn` 바탕에 `bg` 글자 |
-| `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 머리는 `caption`, `text-dim` |
+| `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 글자는 머리 `h2`가 정한다: `caption`, `text-dim` |
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
 | `prop-row` | `.ss-prop-row` | 속성 줄. 키 `text-dim`, 값 `text` |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary`. 비교 모드에서는 앞에 행 이름(`as-is · `, `to-be · `)이 붙는다 |
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
-| `zoom` | `.ss-zoom` | 확대 막대. 캔버스 오른쪽 아래에 뜬다 |
+| `zoom` | `.ss-zoom` | 확대 막대. 캔버스 오른쪽 아래에 뜬다. 배율 `output`은 `label`, `text-dim` |
 
 목록 페이지의 목록 줄은 #71에서 더한다.
 
