@@ -83,6 +83,9 @@ body.is-compare .ss-row { padding-top: calc(var(--ss-text-label) * var(--ss-lead
 .ss-frame-label { margin: 0 0 var(--ss-space-sm); font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); cursor: pointer; }
 .ss-frame-label b { color: var(--ss-text); font-weight: var(--ss-weight-label); }
 .ss-cell.is-current .ss-frame-label, .ss-cell.is-current .ss-frame-label b { color: var(--ss-primary); }
+/* 비교 모드: 이름표 앞에 행 이름. 맞춤 하한에서 첫 열(행 머리)이 화면 밖에 있어도 칸마다 어느 행인지 보인다 */
+body.is-compare .ss-row[data-row="before"] .ss-frame-label::before { content: "as-is · "; }
+body.is-compare .ss-row[data-row="after"] .ss-frame-label::before { content: "to-be · "; }
 .ss-cell.is-current .ss-frame { outline: 2px solid var(--ss-primary); outline-offset: 3px; }
 
 /* 기기 프레임: 와이어프레임은 어두운 바탕 위에서도 흰색 */
@@ -190,7 +193,7 @@ body.ss-index a { color: var(--ss-primary); }
 .ss-failed { color: var(--ss-text-dim); }
 
 /* 비교 모드: 그 버전에 없는 상태의 빈칸, 변경 배지. 색은 목업 viewer-v6과 같다 */
-.ss-cell.is-missing .ss-frame { border-style: dashed; border-color: var(--ss-wire-line); }
+.ss-cell.is-missing .ss-frame { background: none; border-style: dashed; border-color: var(--ss-wire-line); }
 .ss-wire.is-missing, .ss-wire-before.is-missing { display: flex; align-items: center; justify-content: center; min-height: 600px; color: var(--ss-wire-line); font-style: italic; }
 .ss-legend { flex: none; margin: 0 0 0 auto; padding: 0; white-space: nowrap; font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
 .ss-dk { display: inline-block; min-width: 1em; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); color: var(--ss-bg); font-weight: var(--ss-weight-title); text-align: center; }

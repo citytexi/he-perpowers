@@ -215,6 +215,12 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("position: absolute", rules[".ss-row-head"])
         self.assertIn("flex: none", rules[".ss-cell"])
 
+    def test_compare_labels_name_row(self):
+        """맞춤 하한에서 첫 열이 화면 밖으로 밀려도 행을 알 수 있게, 비교 모드 이름표 앞에 행 이름을 붙인다."""
+        rules = dict(self.rules())
+        self.assertIn('content: "as-is · "', rules['body.is-compare .ss-row[data-row="before"] .ss-frame-label::before'])
+        self.assertIn('content: "to-be · "', rules['body.is-compare .ss-row[data-row="after"] .ss-frame-label::before'])
+
     def test_no_redundant_hidden_rules(self):
         sels = [s for s, _ in self.rules() if "[hidden]" in s]
         self.assertEqual(sels, ["[hidden]"])
@@ -223,6 +229,7 @@ class ViewerCssTest(unittest.TestCase):
         body = dict(self.rules())[".ss-cell.is-missing .ss-frame"]
         self.assertIn("border-style: dashed", body)
         self.assertIn("var(--ss-wire-line)", body)
+        self.assertIn("background: none", body)   # 흰 바탕이면 빈 화면처럼 읽힌다
 
     def test_active_chip_text_is_text_color(self):
         body = dict(self.rules())[".ss-center .ss-tab.is-active"]
