@@ -277,13 +277,23 @@
     // 프레임 줄 양옆의 끌 여유: 캔버스 보이는 폭의 절반씩. 내용이 캔버스보다 좁아도 캔버스 두 배 폭을 끌 수 있다
     return stage ? Math.round(stage.clientWidth / 2) : 0;
   }
+  function panRoomY() {
+    // 위아래 끌 여유: 캔버스 보이는 높이의 절반씩
+    return stage ? Math.round(stage.clientHeight / 2) : 0;
+  }
   function setZoom(value) {
     zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
-    if (frame && scaler) {
-      scaler.style.paddingLeft = scaler.style.paddingRight = panRoom() + "px";
+    if (frame && scaler && stage) {
+      // 끌 여유가 바뀐 만큼(창 크기 변경) 스크롤도 옮겨 내용이 화면에서 움직이지 않게 한다
+      var rx = panRoom(), ry = panRoomY();
+      var dx = rx - (parseInt(scaler.style.paddingLeft, 10) || 0), dy = ry - (parseInt(scaler.style.paddingTop, 10) || 0);
+      scaler.style.paddingLeft = scaler.style.paddingRight = rx + "px";
+      scaler.style.paddingTop = scaler.style.paddingBottom = ry + "px";
       frame.style.transform = "scale(" + zoom / 100 + ")";
       scaler.style.width = Math.round(frame.offsetWidth * zoom / 100) + "px";
       scaler.style.height = Math.round(frame.offsetHeight * zoom / 100) + "px";
+      stage.scrollLeft += dx;
+      stage.scrollTop += dy;
     }
     var out = document.querySelector(".ss-zoom output");
     if (out) { out.textContent = zoom + "%"; }
@@ -298,8 +308,9 @@
     var c = z < FIT_MIN ? cellOf(current) : null;
     if (c) { stage.scrollLeft += c.getBoundingClientRect().left - stage.getBoundingClientRect().left - 12; }
     else { stage.scrollLeft = panRoom() + (scaler.clientWidth - 2 * panRoom() - stage.clientWidth) / 2; }
+    stage.scrollTop = panRoomY();
   }
-  window.addEventListener("resize", function () { setZoom(zoom); });   // 창 폭이 바뀌면 끌 여유만 다시 잰다. 배율은 그대로
+  window.addEventListener("resize", function () { setZoom(zoom); });   // 창 크기가 바뀌면 끌 여유만 다시 잰다. 배율은 그대로
   each(document.querySelectorAll("[data-zoom]"), function (b) {
     b.addEventListener("click", function () {
       var k = b.getAttribute("data-zoom");

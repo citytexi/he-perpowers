@@ -346,6 +346,32 @@ class ViewerAssetTest(unittest.TestCase):
         for needle in ("panRoom()", "scaler.style.paddingLeft", "scaler.style.paddingRight"):
             self.assertIn(needle, body)
 
+    def test_pan_room_top_bottom(self):
+        """세로도 위아래에 캔버스 보이는 높이의 절반씩 끌 여유를 둔다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function panRoomY()")
+        self.assertIn("stage.clientHeight / 2", js[start:js.index("\n  }\n", start)])
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        for needle in ("panRoomY()", "scaler.style.paddingTop", "scaler.style.paddingBottom"):
+            self.assertIn(needle, body)
+
+    def test_room_change_keeps_content_in_place(self):
+        """창 크기가 바뀌어 끌 여유가 달라지면 그만큼 스크롤도 옮겨 내용이 화면에서 움직이지 않는다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function setZoom(")
+        body = js[start:js.index("\n  }\n", start)]
+        self.assertIn("var dx = rx - (parseInt(scaler.style.paddingLeft, 10) || 0), dy = ry - (parseInt(scaler.style.paddingTop, 10) || 0);", body)
+        # 여유를 넓힌 뒤에 옮긴다(먼저 옮기면 스크롤 범위에 걸려 잘린다)
+        self.assertLess(body.index("scaler.style.paddingTop = "), body.index("stage.scrollLeft += dx;"))
+        self.assertIn("stage.scrollTop += dy;", body)
+
+    def test_fit_shows_content_top(self):
+        """맞춤은 세로로 내용 맨 위를 캔버스 위에 둔다(위 여유가 먼저 보이지 않게)."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function fit()")
+        self.assertIn("stage.scrollTop = panRoomY();", js[start:js.index("\n  }\n", start)])
+
     def test_fit_centers_content(self):
         """맞춤은 내용을 가운데에 둔다(여유 공간이 먼저 보이지 않게). 하한이면 현재 칸을 왼쪽에 둔다."""
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
