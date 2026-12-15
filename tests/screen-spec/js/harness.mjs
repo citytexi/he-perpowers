@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM, VirtualConsole } from "jsdom";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html"];
+const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html", "list.html"];
 const NARROW_QUERY = "(max-width: 1099px)";
 
 let cached = null;
