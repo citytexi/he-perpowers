@@ -263,7 +263,7 @@
     var el = t.closest(".ss-wire .ss-el[data-el], .ss-wire-before .ss-el[data-el]");
     if (el) { select(el.getAttribute("data-el")); pickCell(t); return; }
     if (t.closest(".ss-frame, .ss-center")) {
-      if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend")) { return; }
+      if (t.closest(".ss-tab, .ss-zoom, .ss-help, .ss-legend, .ss-canvasbar")) { return; }
       // 이름표를 누르면 현재 상태만 바꾸고 선택은 그대로 둔다
       if (t.closest(".ss-frame-label")) { pickCell(t); return; }
       select(null);
