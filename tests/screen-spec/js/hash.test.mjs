@@ -32,3 +32,9 @@ test("diff page keeps hash", async () => {
   await tick();
   assert.equal(window.location.hash, "#nope");
 });
+
+test("compare prefix not encoded", async () => {
+  const { window } = await open("missing.html", { hash: "compare/nope" });
+  await tick();
+  assert.equal(window.location.hash, "#compare/default");
+});

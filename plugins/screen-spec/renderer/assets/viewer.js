@@ -100,7 +100,7 @@
       var want = hashFor(mode, current), have;
       try { have = decodeURIComponent(location.hash.replace(/^#/, "")); } catch (e) { have = null; }
       if (have !== want && window.history && history.replaceState) {
-        try { history.replaceState(null, "", "#" + encodeURIComponent(want)); } catch (e) { /* 주소를 못 바꾸는 환경에서는 그대로 둔다 */ }
+        try { history.replaceState(null, "", "#" + (mode === "compare" ? COMPARE_PREFIX : "") + encodeURIComponent(current || "")); } catch (e) { /* 주소를 못 바꾸는 환경에서는 그대로 둔다 */ }
       }
     }
   }

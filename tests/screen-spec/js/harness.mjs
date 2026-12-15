@@ -64,6 +64,7 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
     virtualConsole,
+    // http: 이유: jsdom은 file: URL에서 history.replaceState를 거부한다(실제 브라우저는 해시만 바꾸는 replaceState를 허용)
     url: "http://fixture.test/" + name + (hash ? "#" + hash : ""),
     beforeParse(w) {
       lists = stubMatchMedia(w, state);
