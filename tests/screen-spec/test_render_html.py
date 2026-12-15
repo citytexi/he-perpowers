@@ -293,9 +293,48 @@ class ViewerAssetTest(unittest.TestCase):
 
     def test_js_cells(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
-        for needle in ('".ss-cell:not(.is-missing)"', "function cellOf(", "function revealCell(", '"is-current"'):
+        for needle in ("'.ss-row[data-row=\"after\"] .ss-cell:not(.is-missing)'", "function cellOf(", "function revealCell(", '"is-current"'):
             self.assertIn(needle, js)
         self.assertNotIn('stateIds(".ss-wire', js)
+
+    def test_js_states_from_after_row(self):
+        """상태 목록은 to-be 행 칸에서만 읽는다. as-is 행 칸이 섞이면 상태 ID가 두 번 들어간다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        self.assertIn("stateIds('.ss-row[data-row=\"after\"] .ss-cell:not(.is-missing)')", js)
+        self.assertIn("stateIds('.ss-row[data-row=\"after\"] .ss-cell')", js)
+
+    def test_js_compare_shows_all_cells(self):
+        """비교 모드는 두 행의 모든 칸을 보이고, 검사 모드는 as-is 행·행 머리·to-be 빈칸을 감춘다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function applyState(")
+        state = js[start:js.index("\n  }\n", start)]
+        self.assertIn('c.hidden = mode !== "compare" && c.classList.contains("is-missing");', state)
+        self.assertNotIn("? !on", state)
+        start = js.index("function applyMode(")
+        mode_body = js[start:js.index("\n  }\n", start)]
+        self.assertIn('r.getAttribute("data-row") === "before"', mode_body)
+        self.assertIn(".ss-row-head", mode_body)
+
+    def test_cell_of_skips_hidden_row(self):
+        """검사 모드에서 as-is 행은 감춰져 있다. 그 칸으로 스크롤·맞춤을 계산하면 위치가 0이라 어긋난다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function cellOf(")
+        self.assertIn('c.closest(".ss-row").hidden', js[start:js.index("\n  }\n", start)])
+
+    def test_js_no_before_box(self):
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        for gone in ('".ss-before"', "beforeBox", "beforeWires"):
+            self.assertNotIn(gone, js)
+
+    def test_pick_cell_in_compare(self):
+        """비교 모드에서도 칸을 누르면 그 열이 현재 상태가 되고, 칩으로 열을 옮기면 그 열로 스크롤한다."""
+        js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
+        start = js.index("function pickCell(")
+        self.assertNotIn('mode === "compare"', js[start:js.index("\n  }\n", start)])
+        start = js.index("function applyState(")
+        state = js[start:js.index("\n  }\n", start)]
+        self.assertIn("revealCell(id);", state)
+        self.assertNotIn('if (mode !== "compare") { revealCell', state)
 
     def test_js_fit_and_pan(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")
@@ -326,7 +365,7 @@ class ViewerAssetTest(unittest.TestCase):
         down = js[js.index('addEventListener("pointerdown"'):js.index('addEventListener("pointermove"')]
         self.assertLess(down.index("pan = null;"), down.index("return;"))
         self.assertIn("e.offsetX >= stage.clientWidth || e.offsetY >= stage.clientHeight", down)
-        self.assertIn('closest(".ss-frame, .ss-before")', down)
+        self.assertIn('closest(".ss-frame")', down)
         move = js[js.index('addEventListener("pointermove"'):js.index("var endPan")]
         self.assertIn("(e.buttons & 1) === 0", move)
 
