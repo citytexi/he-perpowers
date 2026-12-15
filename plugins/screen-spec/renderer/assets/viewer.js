@@ -395,7 +395,7 @@
       else if (e.key === "0") { e.preventDefault(); setZoom(100); }
       return;
     }
-    if (e.key === "Escape") { select(null); }
+    if (e.key === "Escape") { if (panelsOpen()) { closePanels(true); } else { select(null); } }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       var rows = visibleRows();
       var at = rows.indexOf(document.querySelector(".ss-layer.is-selected"));
@@ -407,12 +407,37 @@
   /* 상단 막대 */
   // 좁은 창(1100px 미만)에서 접힌 좌우 패널을 캔버스 위에 겹쳐 연다. 배율은 건드리지 않는다
   var panelsBtn = document.getElementById("ss-panels");
+  function panelsOpen() { return body.classList.contains("is-panels-open"); }
+  function closePanels(focusButton) {
+    body.classList.remove("is-panels-open");
+    if (panelsBtn) {
+      panelsBtn.setAttribute("aria-expanded", "false");
+      if (focusButton) { panelsBtn.focus(); }
+    }
+  }
   if (panelsBtn) {
     panelsBtn.addEventListener("click", function () {
       var open = body.classList.toggle("is-panels-open");
       panelsBtn.setAttribute("aria-expanded", open ? "true" : "false");
     });
   }
+  // 창이 넓어지면 겹쳐 연 패널을 닫는다. resize 리스너(setZoom)와 따로 둔다
+  var narrowMq = window.matchMedia ? window.matchMedia("(max-width: 1099px)") : null;
+  if (narrowMq) {
+    var onNarrowChange = function (e) { if (!e.matches) { closePanels(false); } };
+    if (narrowMq.addEventListener) { narrowMq.addEventListener("change", onNarrowChange); }
+    else if (narrowMq.addListener) { narrowMq.addListener(onNarrowChange); }
+  }
+  // 패널이 열린 동안 캔버스를 누르면 패널만 닫고 그 클릭은 삼킨다. 상단 막대와 패널 안은 그대로 통과
+  document.addEventListener("click", function (e) {
+    if (!panelsOpen()) { return; }
+    var t = e.target;
+    if (t.closest && t.closest(".ss-center")) {
+      closePanels(false);
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
   var device = document.getElementById("ss-device");
   if (device) {
     device.addEventListener("change", function () {
