@@ -400,30 +400,82 @@ def _states_body(panel, inp, d):
 PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body}
 
 
+def _href(e):
+    return esc(quote(e.href, safe="/"))
+
+
+def _chip(e, current):
+    """버전 칩. current면 현행 변형, 그리지 못한 버전은 링크 없는 흐린 칩."""
+    mark = " <b>현행</b>" if current else ""
+    if e.href is None:
+        cls = "ss-chip is-current is-dim" if current else "ss-chip is-dim"
+        return f'<span class="{cls}">{esc(e.version)}{mark} 그리지 못함</span>'
+    cls = "ss-chip is-current" if current else "ss-chip"
+    return f'<a class="{cls}" href="{_href(e)}">{esc(e.version)}{mark}</a>'
+
+
+def _menu(items):
+    """"전체 N" 메뉴. 목록은 입력의 역순(입력이 오름차순이라 최신이 맨 위)."""
+    lis = []
+    for e in reversed(items):
+        if e.href is None:
+            lis.append(f'<li class="is-dim"><span>{esc(e.version)} <em>그리지 못함</em></span></li>')
+        elif e.current:
+            lis.append(f'<li class="is-current"><a href="{_href(e)}">{esc(e.version)} <em>현행</em></a></li>')
+        else:
+            lis.append(f'<li><a href="{_href(e)}">{esc(e.version)}</a></li>')
+    return (f'<details class="ss-menu"><summary>전체 {len(items)}</summary>'
+            f'<ul class="ss-menu-list">{"".join(lis)}</ul></details>')
+
+
+def _version_cell(items):
+    """버전 칸: 현행 칩(현행이 여럿이면 마지막) + 버전이 둘 이상이면 메뉴."""
+    current = [e for e in items if e.current]
+    if current:
+        head = _chip(current[-1], True)
+    elif len(items) == 1:
+        head = _chip(items[0], False)
+    else:
+        head = '<span class="ss-index-none">현행 없음</span>'
+    return head + (_menu(items) if len(items) > 1 else "")
+
+
+def _index_row(items):
+    e = items[0]
+    return (f'<tr class="ss-index-row"><td class="ss-index-id">{esc(e.screen_id)}</td><td>{esc(e.screen_name)}</td>'
+            f'<td><div class="ss-index-versions">{_version_cell(items)}</div></td></tr>')
+
+
+INDEX_TABLE_HEAD = ['<div class="ss-index-table">', "<table>",
+                    '<colgroup><col class="is-id"><col class="is-name"><col class="is-versions"></colgroup>',
+                    '<thead><tr><th scope="col">ID</th><th scope="col">화면</th><th scope="col">버전</th></tr></thead>',
+                    "<tbody>"]
+INDEX_TABLE_TAIL = ["</tbody>", "</table>", "</div>", "</section>"]
+
+
 def render_index(entries):
-    """앱 -> 화면 -> 버전 목록. 입력 순서대로 묶는다. href가 None인 버전은 링크 없이 "그리지 못함"."""
+    """앱마다 제목과 표(ID · 화면 · 버전). 입력 순서대로 앱, 화면으로 묶는다. 화면 하나가 표의 한 줄이다."""
+    apps = []      # [(app, [(화면 키, [항목])])]
+    for e in entries:
+        if not apps or apps[-1][0] != e.app:
+            apps.append((e.app, []))
+        screens = apps[-1][1]
+        key = (e.screen_id, e.screen_name)
+        if not screens or screens[-1][0] != key:
+            screens.append((key, []))
+        screens[-1][1].append(e)
     parts = ["<!DOCTYPE html>", '<html lang="ko">', "<head>", '<meta charset="utf-8">', CSP_META,
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              f'<meta name="screen-spec-renderer" content="{esc(RENDERER_VERSION)}">',
              "<title>화면 목록</title>", "<style>", _asset("viewer.css") + "</style>", "</head>", '<body class="ss-index">',
-             "<h1>화면 목록</h1>"]
-    app = screen = None
-    for e in entries:
-        if e.app != app:
-            parts += ["</ul>"] * (screen is not None) + ["</section>"] * (app is not None)
-            parts += [f'<section class="ss-app-group"><h2>{esc(e.app)}</h2>']
-            app, screen = e.app, None
-        if (e.screen_id, e.screen_name) != screen:
-            parts += ["</ul>"] * (screen is not None)
-            parts += [f'<h3>{esc(e.screen_id)} {esc(e.screen_name)}</h3>', "<ul>"]
-            screen = (e.screen_id, e.screen_name)
-        mark = ' <span class="ss-current">현행</span>' if e.current else ""
-        if e.href is None:
-            parts.append(f'<li>{esc(e.version)} <span class="ss-failed">그리지 못함</span>{mark}</li>')
-        else:
-            parts.append(f'<li><a href="{esc(quote(e.href, safe="/"))}">{esc(e.version)}</a>{mark}</li>')
-    parts += ["</ul>"] * (screen is not None) + ["</section>"] * (app is not None)
-    parts += ["</body>", "</html>"]
+             '<h1 class="ss-index-title">화면 목록</h1>']
+    if not apps:
+        parts.append('<p class="ss-index-empty">그린 화면이 없다.</p>')
+    for app, screens in apps:
+        parts += ['<section class="ss-app-group">', f"<h2>{esc(app)}</h2>"] + INDEX_TABLE_HEAD
+        parts += [_index_row(items) for _key, items in screens]
+        parts += INDEX_TABLE_TAIL
+    parts += ["<script>", _asset("index.js") + "</script>", "</body>", "</html>"]
     return "\n".join(parts) + "\n"
 
 
