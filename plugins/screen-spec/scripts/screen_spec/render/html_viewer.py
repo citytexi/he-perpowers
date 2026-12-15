@@ -418,7 +418,9 @@ def _menu(items):
     """"전체 N" 메뉴. 목록은 입력의 역순(입력이 오름차순이라 최신이 맨 위)."""
     lis = []
     for e in reversed(items):
-        if e.href is None:
+        if e.href is None and e.current:
+            lis.append(f'<li class="is-current is-dim"><span>{esc(e.version)} <em>현행 · 그리지 못함</em></span></li>')
+        elif e.href is None:
             lis.append(f'<li class="is-dim"><span>{esc(e.version)} <em>그리지 못함</em></span></li>')
         elif e.current:
             lis.append(f'<li class="is-current"><a href="{_href(e)}">{esc(e.version)} <em>현행</em></a></li>')

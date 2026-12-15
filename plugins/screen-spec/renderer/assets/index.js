@@ -5,7 +5,7 @@
   var STEP = 16;                                   // ←/→ 한 번에 움직이는 px
   var doc = document;
   var wraps = Array.prototype.slice.call(doc.querySelectorAll(".ss-index-table"));
-  var widths = null;                               // null이면 CSS 기본 폭. 저장하지 않는다
+  var widths = null;                               // 사용자가 정한 폭. null이면 CSS 기본 폭. 저장하지 않는다
 
   function em() {
     var v = parseFloat(window.getComputedStyle(doc.body).fontSize);
@@ -47,13 +47,14 @@
     return { id: base.id, name: name };
   }
 
+  // 사용자가 정한 폭(widths)은 그대로 두고, 지금 창에 맞춘 값만 그린다. 창을 다시 넓히면 정한 폭으로 돌아온다
   function apply() {
-    if (widths) { widths = clamp(widths, wraps[0].offsetWidth); }
+    var shown = widths ? clamp(widths, wraps[0].offsetWidth) : null;
     var m = mins();
     wraps.forEach(function (wrap) {
       var cols = wrap.querySelectorAll("col");
-      cols[0].style.width = widths ? widths.id + "px" : "";
-      cols[1].style.width = widths ? widths.name + "px" : "";
+      cols[0].style.width = shown ? shown.id + "px" : "";
+      cols[1].style.width = shown ? shown.name + "px" : "";
       var h = heads(wrap), g = wrap.querySelectorAll(".ss-index-grip");
       var a = h[0].offsetWidth, b = h[1].offsetWidth, total = wrap.offsetWidth;
       g[0].style.left = a + "px";
@@ -77,6 +78,10 @@
     g.addEventListener("pointerdown", function (ev) {
       if (ev.button !== 0) { return; }
       ev.preventDefault();
+      // 캡처가 있으면 창 밖에서 떼도 pointerup을 받는다. 캡처를 잃으면(lostpointercapture) 끌기를 끝낸다
+      if (g.setPointerCapture && ev.pointerId !== undefined) {
+        try { g.setPointerCapture(ev.pointerId); } catch (e) { /* 캡처를 못 하면 document 리스너만 쓴다 */ }
+      }
       var start = ev.clientX, base = measure();
       g.classList.add("is-active");
       doc.body.classList.add("is-resizing");
@@ -85,12 +90,14 @@
         doc.removeEventListener("pointermove", move);
         doc.removeEventListener("pointerup", up);
         doc.removeEventListener("pointercancel", up);
+        g.removeEventListener("lostpointercapture", up);
         g.classList.remove("is-active");
         doc.body.classList.remove("is-resizing");
       }
       doc.addEventListener("pointermove", move);
       doc.addEventListener("pointerup", up);
       doc.addEventListener("pointercancel", up);
+      g.addEventListener("lostpointercapture", up);
     });
     g.addEventListener("keydown", function (ev) {
       var d = ev.key === "ArrowLeft" ? -STEP : ev.key === "ArrowRight" ? STEP : 0;

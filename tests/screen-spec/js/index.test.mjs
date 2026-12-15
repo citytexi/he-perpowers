@@ -119,6 +119,28 @@ test("resize below minimum keeps minimums", async () => {
   assert.ok(parseFloat(p.widths("is-name")[0]) >= p.em * 6);
 });
 
+test("widening after a narrow window restores the dragged widths", async () => {
+  const p = await openIndex();
+  drag(p, p.grips()[0][0], 40);
+  p.layout.total = 200;
+  p.window.dispatchEvent(new p.window.Event("resize"));
+  p.layout.total = 600;
+  p.window.dispatchEvent(new p.window.Event("resize"));
+  assert.deepEqual(p.widths("is-id"), ["118px", "118px"]);
+  assert.deepEqual(p.widths("is-name"), ["169px", "169px"]);
+});
+
+test("lost pointer capture ends the drag", async () => {
+  const p = await openIndex();
+  const g = p.grips()[0][0];
+  p.pointer(g, "pointerdown", 100);
+  g.dispatchEvent(new p.window.Event("lostpointercapture"));
+  assert.ok(!p.body.classList.contains("is-resizing"));
+  assert.ok(!g.classList.contains("is-active"));
+  p.pointer(p.document, "pointermove", 300);
+  assert.deepEqual(p.widths("is-id"), ["", ""]);
+});
+
 function menus(document) {
   return [...document.querySelectorAll("details.ss-menu")];
 }

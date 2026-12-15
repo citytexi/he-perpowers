@@ -248,6 +248,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 a.ss-chip { text-decoration: none; }
 .ss-chip.is-current { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-text); }
 .ss-chip.is-current b { color: var(--ss-primary); font-weight: var(--ss-weight-label); }
+a.ss-chip.is-current:hover { background: var(--ss-raise); }
 .ss-chip.is-dim { border-style: dashed; background: none; color: var(--ss-text-dim); cursor: default; }
 
 /* 이력 패널 */

@@ -201,7 +201,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |
 | `zoom` | `.ss-zoom` | 확대 막대. 캔버스 바닥 줄 오른쪽에 둔다. 배율 `output`은 `label`, `text-dim` |
 | `index-row` | `.ss-index-row` | 화면 목록 표의 화면 줄. 칸 여백 `sm`, 아래 `line` 1px, 줄 올림 없음(누를 수 있는 것은 칩과 메뉴뿐). ID 칸 `.ss-index-id`(`label`, `text-dim`), 화면 이름은 칸 안에서 줄바꿈, 버전 칸 `.ss-index-versions`(현행 칩, 현행 없으면 `.ss-index-none` "현행 없음", 버전이 둘 이상이면 메뉴). 같은 컴포넌트에 속하는 것: 제목 `.ss-index-title`(`title`), 앱 제목 `.ss-app-group h2`(`label`), 표 감싸개 `.ss-index-table`, 열 머리 `th`(`caption`, `text-dim`), 빈 목록 `.ss-index-empty`, 열 경계 손잡이 `.ss-index-grip`(평소 투명, 올림 `text-dim` 1px, 끄는 중·포커스 `primary` 2px) |
-| `menu` | `.ss-menu` | 버전 메뉴(`details`). 요약 단추 "전체 N"(`line` 테두리, `bg` 바탕, 모서리 `sm`, 끝에 `▾`), 올림 `raise`, 열림은 `primary` 테두리. 링크 목록 `.ss-menu-list`는 요약 아래 떠서 열린다(`panel` 바탕, `line` 테두리, 모서리 `md`, 최대 높이 `15em` 스크롤). 최신이 맨 위, 항목 `label`, 꼬리표 `caption` `text-dim`. 현행(`is-current`)은 꼬리표 `primary`, 그리지 못함(`is-dim`)은 링크 없는 `text-dim`. 한 번에 하나만 열리고 바깥 클릭·Esc로 닫힌다 |
+| `menu` | `.ss-menu` | 버전 메뉴(`details`). 요약 단추 "전체 N"(`line` 테두리, `bg` 바탕, 모서리 `sm`, 끝에 `▾`), 올림 `raise`, 열림은 `primary` 테두리. 링크 목록 `.ss-menu-list`는 요약 아래 떠서 열린다(`panel` 바탕, `line` 테두리, 모서리 `md`, 최대 높이 `15em` 스크롤). 최신이 맨 위, 항목 `label`, 꼬리표 `caption` `text-dim`. 현행(`is-current`)은 꼬리표 `primary`, 그리지 못함(`is-dim`)은 링크 없는 `text-dim`, 현행인데 그리지 못한 항목은 둘 다 붙고 꼬리표가 "현행 · 그리지 못함". 한 번에 하나만 열리고 바깥 클릭·Esc로 닫힌다 |
 
 ### 와이어프레임
 

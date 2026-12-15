@@ -646,6 +646,12 @@ class ViewerCssTest(unittest.TestCase):
         body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
         self.assertTrue(body and "min-height: var(--ss-space-xl)" in body[0])
 
+    def test_current_chip_hover(self):
+        """현행 칩(가장 자주 누르는 링크)도 올림 모양이 있다. .ss-chip:hover 바탕은 is-current 바탕에 진다."""
+        rules = dict(self.rules())
+        self.assertIn("a.ss-chip.is-current:hover", rules)
+        self.assertIn("var(--ss-", rules["a.ss-chip.is-current:hover"])
+
     def test_old_index_classes_gone(self):
         css = CSS.read_text(encoding="utf-8")
         for old in (".ss-failed", "body.ss-index a", ".ss-current"):

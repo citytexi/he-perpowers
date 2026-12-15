@@ -257,6 +257,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 a.ss-chip { text-decoration: none; }
 .ss-chip.is-current { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-text); }
 .ss-chip.is-current b { color: var(--ss-primary); font-weight: var(--ss-weight-label); }
+a.ss-chip.is-current:hover { background: var(--ss-raise); }
 .ss-chip.is-dim { border-style: dashed; background: none; color: var(--ss-text-dim); cursor: default; }
 
 /* 이력 패널 */
@@ -373,6 +374,8 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
 <tbody>
 <tr class="ss-index-row"><td class="ss-index-id">B-001</td><td>대시보드</td><td><div class="ss-index-versions"><a class="ss-chip" href="admin/b1.html">v1.0.0</a></div></td></tr>
 <tr class="ss-index-row"><td class="ss-index-id">B-002</td><td>설정</td><td><div class="ss-index-versions"><a class="ss-chip is-current" href="admin/b2-2.html">v0.0.2 <b>현행</b></a><details class="ss-menu"><summary>전체 2</summary><ul class="ss-menu-list"><li class="is-current"><a href="admin/b2-2.html">v0.0.2 <em>현행</em></a></li><li class="is-current"><a href="admin/b2-1.html">v0.0.1 <em>현행</em></a></li></ul></details></div></td></tr>
+<tr class="ss-index-row"><td class="ss-index-id">B-003</td><td>알림</td><td><div class="ss-index-versions"><span class="ss-chip is-current is-dim">v0.0.2 <b>현행</b> 그리지 못함</span><details class="ss-menu"><summary>전체 2</summary><ul class="ss-menu-list"><li class="is-current is-dim"><span>v0.0.2 <em>현행 · 그리지 못함</em></span></li><li><a href="admin/b3-1.html">v0.0.1</a></li></ul></details></div></td></tr>
+<tr class="ss-index-row"><td class="ss-index-id">B-004</td><td>도움말</td><td><div class="ss-index-versions"><span class="ss-index-none">현행 없음</span><details class="ss-menu"><summary>전체 2</summary><ul class="ss-menu-list"><li><a href="admin/b4-2.html">v0.0.2</a></li><li><a href="admin/b4-1.html">v0.0.1</a></li></ul></details></div></td></tr>
 </tbody>
 </table>
 </div>
@@ -385,7 +388,7 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
   var STEP = 16;                                   // ←/→ 한 번에 움직이는 px
   var doc = document;
   var wraps = Array.prototype.slice.call(doc.querySelectorAll(".ss-index-table"));
-  var widths = null;                               // null이면 CSS 기본 폭. 저장하지 않는다
+  var widths = null;                               // 사용자가 정한 폭. null이면 CSS 기본 폭. 저장하지 않는다
 
   function em() {
     var v = parseFloat(window.getComputedStyle(doc.body).fontSize);
@@ -427,13 +430,14 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
     return { id: base.id, name: name };
   }
 
+  // 사용자가 정한 폭(widths)은 그대로 두고, 지금 창에 맞춘 값만 그린다. 창을 다시 넓히면 정한 폭으로 돌아온다
   function apply() {
-    if (widths) { widths = clamp(widths, wraps[0].offsetWidth); }
+    var shown = widths ? clamp(widths, wraps[0].offsetWidth) : null;
     var m = mins();
     wraps.forEach(function (wrap) {
       var cols = wrap.querySelectorAll("col");
-      cols[0].style.width = widths ? widths.id + "px" : "";
-      cols[1].style.width = widths ? widths.name + "px" : "";
+      cols[0].style.width = shown ? shown.id + "px" : "";
+      cols[1].style.width = shown ? shown.name + "px" : "";
       var h = heads(wrap), g = wrap.querySelectorAll(".ss-index-grip");
       var a = h[0].offsetWidth, b = h[1].offsetWidth, total = wrap.offsetWidth;
       g[0].style.left = a + "px";
@@ -457,6 +461,10 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
     g.addEventListener("pointerdown", function (ev) {
       if (ev.button !== 0) { return; }
       ev.preventDefault();
+      // 캡처가 있으면 창 밖에서 떼도 pointerup을 받는다. 캡처를 잃으면(lostpointercapture) 끌기를 끝낸다
+      if (g.setPointerCapture && ev.pointerId !== undefined) {
+        try { g.setPointerCapture(ev.pointerId); } catch (e) { /* 캡처를 못 하면 document 리스너만 쓴다 */ }
+      }
       var start = ev.clientX, base = measure();
       g.classList.add("is-active");
       doc.body.classList.add("is-resizing");
@@ -465,12 +473,14 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
         doc.removeEventListener("pointermove", move);
         doc.removeEventListener("pointerup", up);
         doc.removeEventListener("pointercancel", up);
+        g.removeEventListener("lostpointercapture", up);
         g.classList.remove("is-active");
         doc.body.classList.remove("is-resizing");
       }
       doc.addEventListener("pointermove", move);
       doc.addEventListener("pointerup", up);
       doc.addEventListener("pointercancel", up);
+      g.addEventListener("lostpointercapture", up);
     });
     g.addEventListener("keydown", function (ev) {
       var d = ev.key === "ArrowLeft" ? -STEP : ev.key === "ArrowRight" ? STEP : 0;

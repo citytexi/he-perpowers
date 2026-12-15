@@ -586,6 +586,12 @@ class RenderIndexTest(unittest.TestCase):
         row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", None, True)]), "A-001")
         self.assertIn('<span class="ss-chip is-current is-dim">v0.0.1 <b>현행</b> 그리지 못함</span>', row)
 
+    def test_index_failed_current_in_menu(self):
+        """현행인데 그리지 못한 버전도 메뉴에 현행 표시를 둔다(목록이 데이터를 고쳐 읽지 않는다)."""
+        row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", "a/1.html", False),
+                                                  E("a", "A-001", "x", "v0.0.2", None, True)]), "A-001")
+        self.assertIn('<li class="is-current is-dim"><span>v0.0.2 <em>현행 · 그리지 못함</em></span></li>', row)
+
     def test_index_two_currents(self):
         row = index_row(html_viewer.render_index([E("a", "A-001", "x", "v0.0.1", "a/1.html", True),
                                                   E("a", "A-001", "x", "v0.0.2", "a/2.html", True)]), "A-001")
@@ -614,9 +620,13 @@ class RenderIndexTest(unittest.TestCase):
         self.assertEqual(html_viewer.render_index(ENTRIES), html_viewer.render_index(list(ENTRIES)))
 
 
-# 스냅샷 입력: ENTRIES에 현행이 둘인 화면 한 줄을 더한다
+# 스냅샷 입력: ENTRIES에 현행이 둘인 화면, 현행인데 그리지 못한 화면, 현행 없는 화면을 더한다
 SNAPSHOT_ENTRIES = ENTRIES + [E("admin", "B-002", "설정", "v0.0.1", "admin/b2-1.html", True),
-                              E("admin", "B-002", "설정", "v0.0.2", "admin/b2-2.html", True)]
+                              E("admin", "B-002", "설정", "v0.0.2", "admin/b2-2.html", True),
+                              E("admin", "B-003", "알림", "v0.0.1", "admin/b3-1.html", False),
+                              E("admin", "B-003", "알림", "v0.0.2", None, True),
+                              E("admin", "B-004", "도움말", "v0.0.1", "admin/b4-1.html", False),
+                              E("admin", "B-004", "도움말", "v0.0.2", "admin/b4-2.html", False)]
 
 
 class IndexSnapshotTest(SnapshotCase):
