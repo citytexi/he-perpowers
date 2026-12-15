@@ -7,13 +7,16 @@
   --ss-warn: #ff8a3d; --ss-ok: #2fbf71;
   --ss-add: #2fbf71; --ss-mod: #f5a623; --ss-mov: #b07cff; --ss-del: #ff5c5c;
   --ss-wire-bg: #ffffff; --ss-wire-block: #e6e6e6; --ss-wire-text: #333333; --ss-wire-line: #888888; --ss-wire-error: #bb3333; --ss-wire-pin: #3366cc;
+  --ss-wire-border: #c4c4c4; --ss-wire-text-dim: #767676; --ss-wire-accent: #0b7285;
   --ss-text-caption: 11px; --ss-weight-caption: 400; --ss-leading-caption: 1.4;
   --ss-text-label: 12px; --ss-weight-label: 500; --ss-leading-label: 1.4;
   --ss-text-body: 13px; --ss-weight-body: 400; --ss-leading-body: 1.5;
   --ss-text-title: 15px; --ss-weight-title: 600; --ss-leading-title: 1.3;
+  --ss-text-wire-body: 14px; --ss-weight-wire-body: 400; --ss-leading-wire-body: 1.5;
   --ss-space-xs: 4px; --ss-space-sm: 8px; --ss-space-md: 12px; --ss-space-lg: 16px; --ss-space-xl: 24px;
   --ss-device-phone: 360px; --ss-device-small: 320px; --ss-device-tablet: 768px; --ss-device-height: 640px;
-  --ss-radius-sm: 4px; --ss-radius-md: 6px; --ss-radius-full: 999px;
+  --ss-space-wire-tap: 44px; --ss-space-wire-row: 56px;
+  --ss-radius-sm: 4px; --ss-radius-md: 6px; --ss-radius-full: 999px; --ss-radius-wire-frame: 16px;
 }
 /* 뷰어 바탕. 글꼴은 시스템 글꼴만 쓴다(DESIGN.md Typography) */
 [hidden] { display: none !important; }

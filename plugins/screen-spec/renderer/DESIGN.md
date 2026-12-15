@@ -23,6 +23,9 @@ colors:
   wire-line: "#888888"
   wire-error: "#bb3333"
   wire-pin: "#3366cc"
+  wire-border: "#c4c4c4"
+  wire-text-dim: "#767676"
+  wire-accent: "#0b7285"
 typography:
   caption:
     fontSize: 11px
@@ -40,6 +43,10 @@ typography:
     fontSize: 15px
     fontWeight: 600
     lineHeight: 1.3
+  wire-body:
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.5
 spacing:
   xs: 4px
   sm: 8px
@@ -50,10 +57,13 @@ spacing:
   device-small: 320px
   device-tablet: 768px
   device-height: 640px
+  wire-tap: 44px
+  wire-row: 56px
 rounded:
   sm: 4px
   md: 6px
   full: 999px
+  wire-frame: 16px
 components:
   top:
     backgroundColor: "{colors.panel}"
@@ -127,7 +137,7 @@ components:
 - `primary`는 선택, 현재 상태, 링크에만 쓴다. `primary-bg`는 선택된 칩·레이어 바탕이다.
 - `warn`은 검사 경고, `ok`는 노출 칩과 통과.
 - `add` `mod` `mov` `del`은 비교 모드 변경 표시다. 값은 바꾸지 않는다.
-- `wire-*`는 와이어프레임 안에서만 쓴다. 와이어프레임은 어두운 바탕 위에서도 흰색이다. `wire-pin`은 ID 핀 바탕이다(흰 글자와 AA 대비).
+- `wire-*`는 와이어프레임 안에서만 쓴다. 와이어프레임은 어두운 바탕 위에서도 흰색이다. `wire-pin`은 ID 핀 바탕이다(흰 글자와 AA 대비). `wire-border`는 컨테이너 점선, 목록 구분선 같은 장식 선, `wire-line`은 입력 칸 테두리와 점선 표시(흰 바탕 3:1 이상), `wire-text-dim`은 placeholder와 종류 글자(흰 바탕 AA), `wire-error`는 "문구 없음". `wire-accent`는 링크 글자에만 쓰는 와이어프레임 안의 유일한 강조색이다. 뷰어 `primary`(선택)와 비교 색과 겹치지 않는 청록이다. 흐린 와이어 글자는 흰 바탕 위에만 놓는다.
 
 CSS 변수 이름은 `--ss-<키>`다. 예: `colors.primary` → `--ss-primary`.
 
@@ -146,7 +156,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 
 ## Layout
 
-- 간격은 `xs` 4, `sm` 8, `md` 12, `lg` 16, `xl` 24px 다섯 단만 쓴다(`--ss-space-<키>`). 레이어 들여쓰기는 `calc(var(--ss-space-md) * n + var(--ss-space-sm))`.
+- 뷰어 UI 간격은 `xs` 4, `sm` 8, `md` 12, `lg` 16, `xl` 24px 다섯 단만 쓴다(`--ss-space-<키>`). 와이어프레임 안에서는 이 단계에 더해 `wire-tap` 44px(버튼·입력 최소 높이)과 `wire-row` 56px(목록 행 최소 높이)을 쓴다. 레이어 들여쓰기는 `calc(var(--ss-space-md) * n + var(--ss-space-sm))`.
 - 기기 크기: `device-phone` 360, `device-small` 320, `device-tablet` 768px 폭, `device-height` 640px 최소 높이(`--ss-device-<키>`). 형식에 기기 크기 그룹이 없어 `spacing` 아래에 둔다.
 - 화면은 상단 막대, 왼쪽 패널(260px), 캔버스, 오른쪽 패널(320px)이다. 창 폭이 1100px 미만이면 좌우 패널을 접고, 상단 막대의 "패널" 버튼이 두 패널을 캔버스 위에 겹쳐 연다. 패널을 여닫아도 캔버스 배율은 바뀌지 않는다.
 - 캔버스는 비율을 바꾸지 않는다. 확대·축소, 스크롤, 드래그로 본다. 프레임 줄 둘레에 캔버스 보이는 폭·높이의 절반씩 끌 여유가 있다(검사·비교 공통). 맞춤은 내용을 가로 가운데, 세로 맨 위에 둔다.
@@ -155,7 +165,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 
 ## Shapes
 
-- 모서리는 `sm` 4px(버튼, 선택 상자, 세그먼트), `md` 6px(확대 막대), `full` 999px(칩, 배지) 세 단만 쓴다(`--ss-radius-<키>`).
+- 뷰어 UI 모서리는 `sm` 4px(버튼, 선택 상자, 세그먼트), `md` 6px(확대 막대), `full` 999px(칩, 배지) 세 단만 쓴다(`--ss-radius-<키>`). 기기 프레임만 `wire-frame` 16px이다(기기 모양을 보이려는 것이라 장식이 아니다).
 - 선은 1px. 현재 상태 칸 테두리와 요소 선택 윤곽만 2px.
 - 그림자는 쓰지 않는다. 확대 막대처럼 바닥 줄(`.ss-canvasbar`) 안의 묶음도 `line` 테두리로 구분한다.
 
@@ -186,11 +196,32 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 
 목록 페이지의 목록 줄은 #71에서 더한다.
 
+### 와이어프레임
+
+캔버스 칸 안 흰 기기 프레임(`.ss-frame`)과 그 안의 요소(`.ss-el.ss-<종류>`)다. 저충실도를 유지한다: 회색 단계와 강조색 하나, 시스템 글꼴, 실제 문구, 움직이지 않는 그림. 와이어프레임 클래스는 뷰어 UI 컴포넌트가 아니라서 앞머리 `components`에 넣지 않는다. 요소 종류를 더할 때는 `elements.py`의 `@drawer` 함수 하나와 그 종류의 CSS 규칙을 더한다.
+
+- 프레임: 모서리 `wire-frame`, 위에 상태 표시줄 띠(높이 `xl`), 아래 홈 인디케이터. 와이어 영역(`.ss-wire`, `.ss-wire-before`) 안쪽 여백은 좌우 `lg`, 요소 간격 `lg`. 글자는 `wire-body`, 작은 글자(라벨, 종류, 캡션)는 em이라 폰트 200% 보기에서 같이 커진다. 이 버전에 없는 상태의 빈칸은 바탕 없는 점선 칸이고 상태 표시줄과 홈 인디케이터를 그리지 않는다.
+- 배치: `align`은 가로 정렬로 읽는다. 세로 배치(방향 없음 포함)에서 글자·링크·아이콘·로딩은 `align` 쪽에 모이고, 입력·버튼·이미지·목록·컨테이너는 폭을 채운다. 가로 배치에서 글자·입력·이미지·목록·컨테이너는 남는 폭을 고르게 나누고 버튼·링크·아이콘·로딩은 내용 폭이다. `align`은 자식 묶음의 가로 위치다. 겹침(`stack`)은 자식을 한 칸에 겹친다.
+- 컨테이너: 바탕 없이 1px 점선 `wire-border` 윤곽, 안쪽 여백 `lg`. 겹쳐도 바탕이 쌓이지 않는다. 스크롤 컨테이너는 오른쪽 3px 실선.
+- ID 핀은 요소 위 바깥 4px부터 놓는다. 요소 위 0~4px은 비교·미지정 윤곽 자리라 핀이 윤곽을 덮지 않는다. 간격과 여백이 `lg`라 핀이 늘 들어간다. 노출 미지정은 점선 윤곽과 핀 자리의 "노출 미지정" 글자표, 핀을 켜면 "<ID> · 노출 미지정" 하나로 합친다. 문구 없음은 흰 칩에 `wire-error` 글자와 점선 테두리다.
+
+| 종류 | 모양 |
+|---|---|
+| text | 실제 문구. 줄바꿈 그대로 |
+| button | 높이 `wire-tap`, `wire-text` 면에 `wire-bg` 글자. 모든 버튼이 한 모양이다(모델에 강조 정보가 없다). 비활성은 흰 면, 점선 `wire-line` 테두리, `wire-text-dim` 글자 |
+| link | `wire-accent` 글자와 밑줄. 비활성은 `wire-text-dim` |
+| input | 머리 줄(라벨, 오른쪽에 입력 종류), 아래 칸: 높이 `wire-tap`, 흰 바탕, `wire-line` 테두리, placeholder `wire-text-dim`. placeholder가 없으면 빈 칸. multiline은 두 배 높이 |
+| image | 16:9 `wire-block` 면 가운데 그림 아이콘, 아래 에셋 이름 캡션 |
+| icon | 원 안 X 표시와 아래 이름 |
+| loading | spinner(원호), skeleton(막대 세 줄), progress(막대) 그림과 아래 종류 글자 |
+| list | 행 높이 `wire-row`, `wire-border` 구분선. 첫 행은 실제 항목, 2·3행은 반복 표시라 흐리다 |
+| custom | 점선 칸 안 sandbox iframe |
+
 ## Do's and Don'ts
 
 - Do: 새 UI가 필요하면 이 파일에 컴포넌트를 먼저 더하고, 같은 PR에서 `viewer.css`에 `.ss-<키>`를 더한다.
 - Do: 토큰 값을 바꾸면 이 파일과 `viewer.css`의 `:root`를 같이 바꾼다.
 - Don't: 기존 컴포넌트나 토큰의 뜻을 바꾸지 않는다. 기존 저장소의 뷰어 모양이 예고 없이 달라진다.
 - Don't: `viewer.css`에서 `:root` 밖에 색, 글자 크기, 모서리, 여백 원값을 쓰지 않는다(와이어프레임 안 규칙의 크기 값은 예외).
-- Don't: 와이어프레임을 실제 앱처럼 꾸미지 않는다. 와이어프레임 안 규칙의 크기 값은 그대로 둔다.
-- Don't: 그림자, 그러데이션, 강조색 두 번째 색을 쓰지 않는다.
+- Don't: 와이어프레임을 실제 앱처럼 꾸미지 않는다. 구조와 실제 문구가 먼저 읽혀야 한다.
+- Don't: 그림자, 그러데이션을 쓰지 않는다(와이어프레임 안도 같다). 뷰어 UI에 강조색 두 번째 색을 쓰지 않는다. 와이어프레임 안 강조색은 `wire-accent` 하나뿐이다.

@@ -193,6 +193,27 @@ class DesignTokenTest(unittest.TestCase):
                        ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
 
+    def test_wire_tokens(self):
+        v = expected_vars()
+        self.assertEqual(v["--ss-wire-border"], "#c4c4c4")
+        self.assertEqual(v["--ss-wire-text-dim"], "#767676")
+        self.assertEqual(v["--ss-wire-accent"], "#0b7285")
+        self.assertEqual(v["--ss-space-wire-tap"], "44px")
+        self.assertEqual(v["--ss-space-wire-row"], "56px")
+        self.assertEqual(v["--ss-radius-wire-frame"], "16px")
+        self.assertEqual(v["--ss-text-wire-body"], "14px")
+        self.assertEqual(v["--ss-wire-pin"], "#3366cc")   # 기존 값 그대로
+
+    def test_wire_contrast(self):
+        c = front_matter()["colors"]
+        for fg in ("wire-text-dim", "wire-accent", "wire-error"):
+            self.assertGreaterEqual(contrast(c[fg], c["wire-bg"]), 4.5, fg)
+        self.assertGreaterEqual(contrast(c["wire-line"], c["wire-bg"]), 3.0)   # 입력 칸 테두리(비텍스트)
+
+    def test_design_has_wireframe_section(self):
+        text = DESIGN.read_text(encoding="utf-8")
+        self.assertRegex(text, r"(?m)^### 와이어프레임$")
+
     def test_dim_on_selected(self):
         c = front_matter()["colors"]
         self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
