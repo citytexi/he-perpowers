@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM, VirtualConsole } from "jsdom";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html", "list.html"];
+const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html", "list.html", "index.html"];
 const NARROW_QUERY = "(max-width: 1099px)";
 
 let cached = null;
@@ -53,8 +53,8 @@ function stubMatchMedia(w, state) {
   return lists;
 }
 
-// name 픽스처를 열고 viewer.js를 돌린다. hash는 "#" 없이 준다
-export async function open(name, { hash = "", narrow = false, hover = false } = {}) {
+// name 픽스처를 열고 페이지 스크립트를 돌린다. hash는 "#" 없이 준다. setup(window)은 스크립트가 돌기 전에 불린다(배치 대역 등)
+export async function open(name, { hash = "", narrow = false, hover = false, setup = null } = {}) {
   const paths = await fixtures();
   if (!paths[name]) throw new Error("unknown fixture: " + name);
   const html = readFileSync(paths[name], "utf-8");
@@ -72,6 +72,7 @@ export async function open(name, { hash = "", narrow = false, hover = false } = 
     beforeParse(w) {
       lists = stubMatchMedia(w, state);
       w.Element.prototype.scrollIntoView = () => {};
+      if (setup) setup(w);
     },
   });
   if (errors.length) throw errors[0];
