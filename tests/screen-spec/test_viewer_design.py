@@ -149,6 +149,7 @@ class DesignTokenTest(unittest.TestCase):
     def test_spec_values(self):
         v = expected_vars()
         self.assertEqual(v["--ss-primary-bg"], "#0d99ff26")
+        self.assertEqual(v["--ss-text-dim"], "#a6a6a6")
         self.assertEqual(v["--ss-space-xl"], "24px")
         self.assertEqual(v["--ss-radius-full"], "999px")
         self.assertEqual(v["--ss-text-body"], "13px")
@@ -188,9 +189,13 @@ class DesignTokenTest(unittest.TestCase):
 
     def test_contrast_aa(self):
         c = front_matter()["colors"]
-        for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"),
+        for fg, bg in (("text", "bg"), ("text", "panel"), ("text", "raise"), ("text-dim", "bg"), ("text-dim", "panel"), ("text-dim", "raise"),
                        ("primary", "bg"), ("primary", "panel"), ("wire-text", "wire-bg")):
             self.assertGreaterEqual(contrast(c[fg], c[bg]), 4.5, f"{fg} on {bg}")
+
+    def test_dim_on_selected(self):
+        c = front_matter()["colors"]
+        self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
 
 
 def component_rule(key):
@@ -322,6 +327,17 @@ def named_colors_in(sel, body):
         rest = re.sub(r"\"[^\"]*\"|'[^']*'|var\(--ss-[\w-]+\)", "", val).lower()
         found += [w for w in re.findall(r"[a-z]+", rest) if w in NAMED_COLORS]
     return found
+
+
+class CanvasbarTest(unittest.TestCase):
+    def test_canvasbar_not_floating(self):
+        for key in ("zoom", "help"):
+            self.assertNotIn("position: absolute", component_rule(key), key)
+        bar = component_rule("canvasbar")
+        self.assertIn("display: flex", bar)
+        self.assertIn("border-top: 1px solid var(--ss-line)", bar)
+        for d in ("text-overflow: ellipsis", "white-space: nowrap", "overflow: hidden", "min-width: 0"):
+            self.assertIn(d, component_rule("help"), d)
 
 
 class CssParserTest(unittest.TestCase):

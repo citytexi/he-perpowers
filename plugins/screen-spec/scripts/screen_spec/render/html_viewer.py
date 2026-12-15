@@ -157,18 +157,18 @@ def _center(inp, d):
     after = _row("after", version, "to-be", True, cells)
     before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
     legend = LEGEND if cmp else ""
-    zoom = ('<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
+    canvasbar = ('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>'
+                '<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
             '<button type="button" class="ss-tool" data-zoom="in">+</button>'
             '<button type="button" class="ss-tool" data-zoom="fit">맞춤</button><button type="button" class="ss-tool" data-zoom="100">100%</button>'
-            '<output>100%</output></div>')
+            '<output>100%</output></div></div>')
     bottom = "".join(f'<div class="ss-panel" data-panel="{esc(p.id)}">{html}</div>'
                      for p, html in _slot_panels("center-bottom", d, inp))
     return "\n".join([
         '<main class="ss-center">',
         f'<div class="ss-chipbar"><div class="ss-tabs" role="tablist">{tabs}</div>{legend}</div>',
         f'<div class="ss-stage"><div class="ss-scaler"><div class="ss-frames">\n{before}{after}\n</div></div></div>',
-        zoom,
-        '<p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>',
+        canvasbar,
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])

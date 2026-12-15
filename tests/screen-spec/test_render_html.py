@@ -237,10 +237,16 @@ class ViewerControlsTest(unittest.TestCase):
 
     def test_no_bare_buttons(self):
         head = self.out[:self.out.index('<div class="ss-stage">')]
-        tail = self.out[self.out.index('<div class="ss-zoom">'):]
+        tail = self.out[self.out.index('<div class="ss-canvasbar">'):]
         for chunk in (head, tail):
             for tag in re.findall(r"<button[^>]*>", chunk):
                 self.assertRegex(tag, r'class="ss-', tag)
+
+    def test_canvasbar_markup(self):
+        self.assertIn('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
+        o = self.out
+        self.assertLess(o.index('class="ss-stage"'), o.index('class="ss-canvasbar"'))
+        self.assertLess(o.index('class="ss-canvasbar"'), o.index('data-slot="center-bottom"'))
 
     def test_top_controls_have_component_classes(self):
         self.assertIn('<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>', self.out)

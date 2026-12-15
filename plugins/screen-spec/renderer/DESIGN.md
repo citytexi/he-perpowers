@@ -8,7 +8,7 @@ colors:
   raise: "#3a3a3a"
   line: "#3a3a3a"
   text: "#e6e6e6"
-  text-dim: "#9a9a9a"
+  text-dim: "#a6a6a6"
   primary: "#0d99ff"
   primary-bg: "#0d99ff26"
   warn: "#ff8a3d"
@@ -97,6 +97,9 @@ components:
   prop-row:
     typography: "{typography.label}"
     padding: "{spacing.xs} 0"
+  canvasbar:
+    backgroundColor: "{colors.bg}"
+    padding: "{spacing.xs} {spacing.md}"
   frame-label:
     textColor: "{colors.text-dim}"
     typography: "{typography.caption}"
@@ -120,7 +123,7 @@ components:
 ## Colors
 
 - `bg`: 앱 바탕과 캔버스. `panel`: 상단 막대와 좌우 패널. `raise`: 세그먼트 선택, 버튼·줄 올림. `line`: 구분선과 칩 테두리.
-- `text`는 본문, `text-dim`은 보조 글자와 키 이름. 둘 다 `bg`·`panel` 위에서 WCAG AA(4.5:1)를 넘는다.
+- `text`는 본문, `text-dim`은 보조 글자와 키 이름. 둘 다 `bg`·`panel` 위에서 WCAG AA(4.5:1)를 넘는다. `text-dim`은 `raise`와 선택 바탕(`primary-bg`를 `panel`에 섞은 색) 위에서도 AA다.
 - `primary`는 선택, 현재 상태, 링크에만 쓴다. `primary-bg`는 선택된 칩·레이어 바탕이다.
 - `warn`은 검사 경고, `ok`는 노출 칩과 통과.
 - `add` `mod` `mov` `del`은 비교 모드 변경 표시다. 값은 바꾸지 않는다.
@@ -148,6 +151,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 - 화면은 상단 막대, 왼쪽 패널(260px), 캔버스, 오른쪽 패널(320px)이다. 창 폭이 1100px 미만이면 좌우 패널을 접고, 상단 막대의 "패널" 버튼이 두 패널을 캔버스 위에 겹쳐 연다. 패널을 여닫아도 캔버스 배율은 바뀌지 않는다.
 - 캔버스는 비율을 바꾸지 않는다. 확대·축소, 스크롤, 드래그로 본다. 프레임 줄 둘레에 캔버스 보이는 폭·높이의 절반씩 끌 여유가 있다(검사·비교 공통). 맞춤은 내용을 가로 가운데, 세로 맨 위에 둔다.
 - 캔버스는 행이 버전, 열이 상태다. 검사 모드는 지금 버전 행 하나, 비교 모드는 위 as-is·아래 to-be 두 행이고 두 행의 열 순서는 같다. 한쪽 버전에 없는 상태의 칸은 점선 빈칸이다.
+- 캔버스 아래에 바닥 줄이 한 줄 있다. 왼쪽에 안내 문장, 오른쪽에 확대 막대. 캔버스 위에 뜨지 않아 칸을 가리지 않는다.
 
 ## Shapes
 
@@ -177,7 +181,8 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `prop-row` | `.ss-prop-row` | 속성 줄. 키 `text-dim`, 값 `text` |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary`. 비교 모드에서는 앞에 행 이름(`as-is · `, `to-be · `)이 붙는다 |
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
-| `zoom` | `.ss-zoom` | 확대 막대. 캔버스 오른쪽 아래에 뜬다. 배율 `output`은 `label`, `text-dim` |
+| `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |
+| `zoom` | `.ss-zoom` | 확대 막대. 캔버스 바닥 줄 오른쪽에 둔다. 배율 `output`은 `label`, `text-dim` |
 
 목록 페이지의 목록 줄은 #71에서 더한다.
 
