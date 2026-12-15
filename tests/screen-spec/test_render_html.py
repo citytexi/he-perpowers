@@ -401,10 +401,12 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertIn("cellOf(current)", body)
         self.assertNotIn("default_state", body)
 
-    def test_current_cell_outline_only_in_inspect(self):
+    def test_current_cell_outline_both_modes(self):
+        """현재 열은 두 모드 모두 칸 테두리와 이름표 강조색으로 보인다(비교 모드에서는 두 행 칸 모두)."""
         css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
-        self.assertIn("body:not(.is-compare) .ss-cell.is-current .ss-frame {", css)
-        self.assertNotRegex(css, r"(^|\n)\.ss-cell\.is-current \.ss-frame \{")
+        self.assertRegex(css, r"(^|\n)\.ss-cell\.is-current \.ss-frame \{")
+        self.assertNotIn("body:not(.is-compare)", css)
+        self.assertNotIn("body.is-compare .ss-frame-label", css)
 
     def test_hash_decode_is_guarded(self):
         js = (PLUGIN_DIR / "renderer/assets/viewer.js").read_text(encoding="utf-8")

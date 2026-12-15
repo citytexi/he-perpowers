@@ -108,6 +108,9 @@ components:
   frame-label:
     textColor: "{colors.text-dim}"
     typography: "{typography.caption}"
+  row-head:
+    textColor: "{colors.text}"
+    typography: "{typography.label}"
   zoom:
     backgroundColor: "{colors.panel}"
     textColor: "{colors.text}"
@@ -154,6 +157,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 - 기기 크기: `device-phone` 360, `device-small` 320, `device-tablet` 768px 폭, `device-height` 640px 최소 높이(`--ss-device-<키>`). 형식에 기기 크기 그룹이 없어 `spacing` 아래에 둔다.
 - 화면은 상단 막대, 왼쪽 패널(260px), 캔버스, 오른쪽 패널(320px)이다. 창 폭이 1100px 미만이면 좌우 패널을 접고, 상단 막대의 "패널" 버튼이 두 패널을 캔버스 위에 겹쳐 연다. 패널을 여닫아도 캔버스 배율은 바뀌지 않는다.
 - 캔버스는 비율을 바꾸지 않는다. 확대·축소, 스크롤, 드래그로 본다.
+- 캔버스는 행이 버전, 열이 상태다. 검사 모드는 지금 버전 행 하나, 비교 모드는 위 as-is·아래 to-be 두 행이고 두 행의 열 순서는 같다. 한쪽 버전에 없는 상태의 칸은 점선 빈칸이다.
 
 ## Shapes
 
@@ -180,6 +184,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
 | `prop-row` | `.ss-prop-row` | 속성 줄. 키 `text-dim`, 값 `text` |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary` |
+| `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
 | `zoom` | `.ss-zoom` | 확대 막대. 캔버스 오른쪽 아래에 뜬다 |
 
 목록 페이지의 목록 줄은 #71에서 더한다.
