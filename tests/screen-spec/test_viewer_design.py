@@ -220,6 +220,13 @@ class DesignTokenTest(unittest.TestCase):
         self.assertIn("| `menu` |", text)
         self.assertNotIn("#71에서 더한다", text)
 
+    def test_current_chip_mark_contrast(self):
+        """목록 현행 칩: bg 위 primary-bg 바탕에서 "현행"(primary)과 버전(text)이 AA."""
+        c = front_matter()["colors"]
+        tint = blend(c["primary-bg"], c["bg"])
+        self.assertGreaterEqual(contrast(c["primary"], tint), 4.5)
+        self.assertGreaterEqual(contrast(c["text"], tint), 4.5)
+
     def test_dim_on_selected(self):
         c = front_matter()["colors"]
         self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
@@ -633,6 +640,11 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("background: var(--ss-primary-bg)", rules[".ss-chip.is-current"])
         self.assertIn("border-style: dashed", rules[".ss-chip.is-dim"])
         self.assertIn("var(--ss-text-dim)", rules[".ss-chip.is-dim"])
+
+    def test_index_targets_min_24px(self):
+        """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
+        body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
+        self.assertTrue(body and "min-height: var(--ss-space-xl)" in body[0])
 
     def test_old_index_classes_gone(self):
         css = CSS.read_text(encoding="utf-8")
