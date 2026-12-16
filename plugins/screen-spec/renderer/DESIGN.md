@@ -199,7 +199,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `tool` | `.ss-tool` | 아이콘·글자 버튼. 바탕 없음(확대 막대 버튼, 패널 버튼). 접기 버튼 `.ss-fold`는 테두리 없는 변형 |
 | `toggle` | `.ss-toggle` | 체크 상자와 글자. 체크 색은 `primary` |
 | `select` | `.ss-select` | 선택 상자. 화살표는 브라우저 것을 쓴다 |
-| `chip` | `.ss-chip` | 노출(`is-shown`, `ok`), 숨김(`is-hidden`, 흐림), 미지정(`is-unspecified`, 점선), 버전 변형: 현행(`is-current`, `primary` 테두리·`primary-bg` 바탕, "현행" 글자 `primary`), 그리지 못함(`is-dim`, 점선, 바탕 없음, `text-dim`, 링크 없음). 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
+| `chip` | `.ss-chip` | 노출 표시는 `vis`가 맡는다. 버전 변형: 현행(`is-current`, `primary` 테두리·`primary-bg` 바탕, "현행" 글자 `primary`), 그리지 못함(`is-dim`, 점선, 바탕 없음, `text-dim`, 링크 없음). 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
 | `badge` | `.ss-badge`, `.ss-dk` | 경고 개수 배지(`warn`). 비교 표시 배지 `.ss-dk`는 `add` `mod` `mov` `del` `warn` 바탕에 `bg` 글자 |
 | `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 글자는 머리 `h2`가 정한다: `caption`, `text-dim` |
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |

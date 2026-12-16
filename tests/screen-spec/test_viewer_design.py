@@ -691,6 +691,15 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-primary)", rules[".ss-vis.is-current small"])
         self.assertIn("vis", front_matter()["components"])
 
+    def test_chip_has_no_visibility_variants(self):
+        """노출 표시는 상태 칩(.ss-vis)이 맡는다. 칩(.ss-chip)에 노출 변형을 두지 않는다(#78)."""
+        sels = [s for s, _ in self.rules()]
+        for old in (".ss-chip.is-shown", ".ss-chip.is-hidden", ".ss-chip.is-unspecified"):
+            self.assertFalse([s for s in sels if old in s], old)
+        design = DESIGN.read_text(encoding="utf-8")
+        row = [line for line in design.splitlines() if line.startswith("| `chip` |")][0]
+        self.assertNotIn("is-shown", row)
+
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
         self.assertEqual(dark, ["body.dark .ss-frame"])

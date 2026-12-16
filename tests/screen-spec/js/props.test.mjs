@@ -45,7 +45,7 @@ test("screen sections in compare mode end with diff", async () => {
 
 test("first version next without transition", async () => {
   const { document } = await open("first.html");
-  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함 (-)");
+  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함");   // 전환 방식이 없으면 괄호를 붙이지 않는다
 });
 
 test("element sections follow table order", async () => {

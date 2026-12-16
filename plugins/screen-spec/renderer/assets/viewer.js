@@ -634,8 +634,8 @@
   }
   function drawNext(box) {
     ((data.screen || {}).next || []).forEach(function (n) {
-      // 키는 목적지(짧다), 값은 조건과 전환 방식. 조건 문장은 길어서 키 열에 두면 여러 줄로 깨진다
-      row(box, show(n.to), show(n.when) + " (" + show(n.transition) + ")");
+      // 키는 목적지(짧다), 값은 조건과 전환 방식. 조건 문장은 길어서 키 열에 두면 여러 줄로 깨진다. 전환 방식이 없으면 괄호를 붙이지 않는다
+      row(box, show(n.to), show(n.when) + (empty(n.transition) ? "" : " (" + show(n.transition) + ")"));
     });
   }
   function drawSummary(box) {

@@ -266,9 +266,6 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-chip:hover { background: var(--ss-raise); }
 /* 속성 패널 안 칩(자식, 이력)은 누르는 크기 최소 24px(xl) */
 [data-panel-body="props"] .ss-chip { box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--ss-space-xl); }
-.ss-chip.is-shown { border-color: var(--ss-ok); color: var(--ss-ok); }
-.ss-chip.is-hidden { color: var(--ss-text-dim); }
-.ss-chip.is-unspecified { border-style: dashed; }
 /* 버전 변형(목록 페이지): 현행, 그리지 못함 */
 a.ss-chip { text-decoration: none; }
 .ss-chip.is-current { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-text); }
