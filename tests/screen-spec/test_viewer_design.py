@@ -231,6 +231,13 @@ class DesignTokenTest(unittest.TestCase):
         c = front_matter()["colors"]
         self.assertGreaterEqual(contrast(c["text-dim"], blend(c["primary-bg"], c["panel"])), 4.5)
 
+    def test_ancestor_contrast(self):
+        """레이어 조상 줄 바탕(primary-faint를 panel에 섞은 색) 위에서 text·text-dim은 AA다(#77)."""
+        c = front_matter()["colors"]
+        tint = blend(c["primary-faint"], c["panel"])
+        self.assertGreaterEqual(contrast(c["text"], tint), 4.5)
+        self.assertGreaterEqual(contrast(c["text-dim"], tint), 4.5)
+
 
 def component_rule(key):
     """컴포넌트 키 `.ss-<키>`의 기본 규칙 선언 본문. 쉼표로 나눈 선택자 하나가 `.ss-<키>`나 `.ss-<부모> .ss-<키>`인 첫 규칙. 없으면 실패.
@@ -674,6 +681,57 @@ class ViewerCssTest(unittest.TestCase):
         for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)", "color: var(--ss-text-dim)"):
             self.assertIn(decl, head)
         self.assertIn("prop-section", front_matter()["components"])
+
+    def test_layer_dim_and_removed_without_opacity(self):
+        """흐림·삭제 레이어 줄은 opacity로 흐리지 않는다. 글자 대비가 AA 아래로 떨어지기 때문이다(#77, #84)."""
+        for sel, body in self.rules():
+            if ".ss-layer.is-dim" in sel or ".ss-layer.is-removed" in sel:
+                self.assertNotIn("opacity", body, sel)
+        rules = dict(self.rules())
+        self.assertIn("color: var(--ss-text-dim)", rules[".ss-layer.is-dim .ss-layer-name, .ss-layer.is-dim .ss-layer-icon"])
+        self.assertIn("display: block", rules[".ss-layer.is-dim .ss-layer-vis"])
+        self.assertIn("display: none", rules[".ss-layer-vis"])
+        self.assertIn("text-decoration: line-through", rules[".ss-layer.is-removed .ss-layer-name"])
+
+    def test_no_depth_indent_rules(self):
+        """깊이는 안내선 span 수로 보인다. data-depth 들여쓰기 규칙은 없다(#77)."""
+        self.assertNotIn(".ss-layer[data-depth=", CSS.read_text(encoding="utf-8"))
+        self.assertIn("width: var(--ss-space-md)", dict(self.rules())[".ss-layer-guide"])
+
+    def test_layer_targets_min_24px(self):
+        """레이어 줄, 접기 열, 섹션 제목 단추는 최소 24px(xl)이다(#77)."""
+        rules = dict(self.rules())
+        self.assertIn("min-height: var(--ss-space-xl)", rules[".ss-layer"])
+        self.assertIn("height: var(--ss-space-xl)", rules[".ss-layer-fold"])
+        self.assertIn("width: var(--ss-space-xl)", rules[".ss-layer-fold"])
+        self.assertIn("min-height: var(--ss-space-xl)", rules[".ss-panel-toggle"])
+
+    def test_left_column_scrolls_layers_only(self):
+        """왼쪽 열은 세로 flex이고 레이어 섹션 본문만 남는 높이 안에서 스크롤한다. 접힌 레이어 섹션은 늘지 않는다(#77)."""
+        rules = dict(self.rules())
+        self.assertIn("flex-direction: column", rules[".ss-left"])
+        self.assertIn("flex: 1 1 auto", rules['.ss-left .ss-panel[data-panel="layers"]'])
+        self.assertIn("overflow: auto", rules['.ss-left .ss-panel[data-panel="layers"] > .ss-panel-body'])
+        self.assertIn("flex: none", rules['.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
+        self.assertIn("display: flex", rules["body.is-panels-open .ss-left"])
+
+    def test_left_section_head_matches_prop_section(self):
+        """왼쪽 열 섹션 제목 줄은 속성 섹션 제목과 같은 글자·높이다(#77)."""
+        rules = dict(self.rules())
+        head = rules[".ss-left .ss-panel h2"]
+        for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)",
+                     "font-weight: var(--ss-weight-title)", "color: var(--ss-text-dim)"):
+            self.assertIn(decl, head)
+        self.assertIn("border-top: 1px solid var(--ss-line)", rules[".ss-left .ss-panel"])
+        self.assertIn("border-top: 0", rules[".ss-left .ss-panel:first-child"])
+
+    def test_ancestor_before_hover_before_selected(self):
+        """조상 바탕 → 올림 → 선택 순서라 조상 줄에 올리면 raise가, 선택 줄은 선택 바탕이 보인다(#77)."""
+        sels = [sel for sel, _ in self.rules()]
+        at = lambda name: next(n for n, sel in enumerate(sels) if name in sel.split(", "))
+        self.assertLess(at(".ss-layer.is-ancestor"), at(".ss-layer:hover"))
+        self.assertLess(at(".ss-layer:hover"), at(".ss-layer.is-selected"))
+        self.assertIn("var(--ss-primary-faint)", dict(self.rules())[".ss-layer.is-ancestor"])
 
     def test_props_targets_min_24px(self):
         """속성 패널의 상태 칩과 칩(자식, 이력)은 최소 24px(xl)이다(#78)."""
