@@ -711,8 +711,11 @@ class ViewerCssTest(unittest.TestCase):
         rules = dict(self.rules())
         self.assertIn("flex-direction: column", rules[".ss-left"])
         self.assertIn("flex: 1 1 auto", rules['.ss-left .ss-panel[data-panel="layers"]'])
+        # 아래 섹션이 길어도 레이어 섹션이 0으로 줄지 않는다. 남는 높이가 없으면 왼쪽 열 전체가 스크롤한다(최종 리뷰)
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 6)", rules['.ss-left .ss-panel[data-panel="layers"]'])
         self.assertIn("overflow: auto", rules['.ss-left .ss-panel[data-panel="layers"] > .ss-panel-body'])
         self.assertIn("flex: none", rules['.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
+        self.assertIn("min-height: 0", rules['.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
         self.assertIn("display: flex", rules["body.is-panels-open .ss-left"])
 
     def test_left_section_head_matches_prop_section(self):
@@ -724,6 +727,9 @@ class ViewerCssTest(unittest.TestCase):
             self.assertIn(decl, head)
         self.assertIn("border-top: 1px solid var(--ss-line)", rules[".ss-left .ss-panel"])
         self.assertIn("border-top: 0", rules[".ss-left .ss-panel:first-child"])
+        # 접힘 표시 글자는 접근 가능한 이름에 넣지 않는다(상태는 aria-expanded가 전한다). 대체 글 문법을 모르는 브라우저용 앞 선언을 둔다
+        for sel, glyph in ((".ss-panel-toggle::before", "\\25BE"), ('.ss-panel-toggle[aria-expanded="false"]::before', "\\25B8")):
+            self.assertIn(f'content: "{glyph}" / ""', rules[sel])
 
     def test_ancestor_before_hover_before_selected(self):
         """조상 바탕 → 올림 → 선택 순서라 조상 줄에 올리면 raise가, 선택 줄은 선택 바탕이 보인다(#77)."""

@@ -62,14 +62,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* 패널 머리(panel). 왼쪽 열 섹션은 제목 단추로 접고, 레이어 섹션만 남는 높이를 채워 그 본문이 스크롤한다 */
 .ss-left .ss-panel { flex: none; padding: 0 var(--ss-space-md); border-top: 1px solid var(--ss-line); }
 .ss-left .ss-panel:first-child { border-top: 0; }
-.ss-left .ss-panel[data-panel="layers"] { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { flex: none; }
+.ss-left .ss-panel[data-panel="layers"] { flex: 1 1 auto; min-height: calc(var(--ss-space-xl) * 6); display: flex; flex-direction: column; }
+.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { flex: none; min-height: 0; }
 .ss-left .ss-panel[data-panel="layers"] > .ss-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 calc(var(--ss-space-md) * -1); padding: 0 var(--ss-space-md); }
 .ss-panel-body { padding-bottom: var(--ss-space-md); }
 .ss-left .ss-panel h2 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; padding: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-panel-toggle { appearance: none; display: flex; align-items: center; gap: var(--ss-space-xs); width: 100%; min-height: var(--ss-space-xl); margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.ss-panel-toggle::before { content: "\25BE"; }
-.ss-panel-toggle[aria-expanded="false"]::before { content: "\25B8"; }
+.ss-panel-toggle::before { content: "\25BE"; content: "\25BE" / ""; }
+.ss-panel-toggle[aria-expanded="false"]::before { content: "\25B8"; content: "\25B8" / ""; }
 .ss-panel-toggle:hover { color: var(--ss-text); }
 .ss-panel h2 { margin: 0; padding: var(--ss-space-md) 0 var(--ss-space-xs); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-right .ss-tabs { position: sticky; top: 0; z-index: 1; margin: var(--ss-space-sm) var(--ss-space-md); }
