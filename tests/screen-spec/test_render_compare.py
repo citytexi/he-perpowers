@@ -195,6 +195,10 @@ class CompareTest(SnapshotCase):
         rows = html_viewer.layer_rows(d)
         removed = '<li class="ss-layer is-removed" data-el="status-message" data-parent="feedback-area" data-depth="2" hidden>'
         self.assertIn(removed, rows)
+        row = re.search(re.escape(removed) + r'.*?</li>', rows).group(0)
+        self.assertEqual(row.count('<span class="ss-layer-guide"></span>'), 2)
+        self.assertIn('<span class="ss-layer-fold"></span><svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-text"/></svg>', row)
+        self.assertIn('<svg class="ss-layer-vis" aria-hidden="true"><use href="#ss-i-hidden"/></svg>', row)
         order = re.findall(r'<li class="ss-layer[^"]*" data-el="([^"]+)"', rows)
         self.assertEqual(order, ["brand-area", "logo", "feedback-area", "status-message", "retry-button"])
         self.assertIn(f'<ul class="ss-layers" data-panel-body="layers">{rows}</ul>', html_of(third))

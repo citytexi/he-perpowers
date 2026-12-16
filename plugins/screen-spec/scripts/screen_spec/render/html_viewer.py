@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 from ..lint.specdoc import STATE_LABELS
 from ..model.schema import PLUGIN_ROOT
-from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, panels
+from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, layer_icons, panels
 from .elements import esc
 
 ASSET_DIR = PLUGIN_ROOT / "renderer" / "assets"
@@ -254,11 +254,32 @@ def _removed_after(d):
     return out
 
 
+LAYER_GUIDE = '<span class="ss-layer-guide"></span>'
+
+
+def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
+    """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
+
+    지금 버전 줄, 삭제된 요소 줄, 화면 줄이 모두 이 구조다. 숨김 표시는 CSS가 흐림(is-dim) 줄에서만 보인다.
+    """
+    label = name if isinstance(name, str) and name else (el_id or "화면")
+    cls = "ss-layer is-removed" if removed else ("ss-layer" if el_id else "ss-layer is-screen")
+    attrs = f' data-el="{esc(el_id)}"' if el_id else ""
+    attrs += f' data-parent="{esc(parent)}"' if parent else ""
+    attrs += f' data-depth="{depth}"' + (" hidden" if removed else "")
+    button = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
+              if fold else "")
+    small = f"<small>{esc(el_id)}</small>" if el_id and label != el_id else ""
+    vis = '<svg class="ss-layer-vis" aria-hidden="true"><use href="#ss-i-hidden"/></svg>' if el_id else ""
+    icon = layer_icons.icon_key(kind) if el_id else "screen"
+    return (f'<li class="{cls}"{attrs}>{LAYER_GUIDE * depth}'
+            f'<span class="ss-layer-fold">{button}</span>'
+            f'<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-{icon}"/></svg>'
+            f'<span class="ss-layer-label"><span class="ss-layer-name">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
+
+
 def _removed_row(layer):
-    name = layer["name"] if isinstance(layer.get("name"), str) and layer["name"] else layer["id"]
-    parent = f' data-parent="{esc(layer["parent"])}"' if layer.get("parent") else ""
-    return (f'<li class="ss-layer is-removed" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}" hidden>'
-            f'{esc(name)} <small>{esc(layer.get("type") or "")}</small></li>')
+    return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True)
 
 
 def layer_rows(d):
@@ -268,7 +289,7 @@ def layer_rows(d):
     """
     screen_fails, el_fails = _fail_counts(d)
     after = _removed_after(d)
-    rows = [f'<li class="ss-layer is-screen" data-depth="0">화면{_badge(screen_fails)}</li>']
+    rows = [_layer_row(None, None, None, None, 0, False, screen_fails, False)]
 
     def removed(anchor):
         for layer in after.get(anchor, []):
@@ -277,12 +298,8 @@ def layer_rows(d):
 
     removed(None)
     for layer in d["layers"]:
-        name = layer["name"] if isinstance(layer["name"], str) and layer["name"] else layer["id"]
-        fold = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
-                if layer["has_children"] else "")
-        parent = f' data-parent="{esc(layer["parent"])}"' if layer["parent"] else ""
-        rows.append(f'<li class="ss-layer" data-el="{esc(layer["id"])}"{parent} data-depth="{layer["depth"] + 1}">'
-                    f'{fold}{esc(name)} <small>{esc(layer["type"] or "")}</small>{_badge(el_fails.get(layer["id"], 0))}</li>')
+        rows.append(_layer_row(layer["id"], layer["name"], layer["type"], layer["parent"], layer["depth"] + 1,
+                               layer["has_children"], el_fails.get(layer["id"], 0), False))
         removed(layer["id"])
     return "".join(rows)
 
@@ -306,7 +323,7 @@ def _props_body(panel, inp, d):
 
 
 def _badge(n):
-    return f' <span class="ss-badge">⚠{n}</span>' if n else ""
+    return f'<span class="ss-badge">⚠{n}</span>' if n else ""
 
 
 def _fail_counts(d):
@@ -337,7 +354,7 @@ def _checks_body(panel, inp, d):
 
 
 def _layers_body(panel, inp, d):
-    return f'<ul class="ss-layers" data-panel-body="layers">{layer_rows(d)}</ul>'
+    return layer_icons.sprite() + f'<ul class="ss-layers" data-panel-body="layers">{layer_rows(d)}</ul>'
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6

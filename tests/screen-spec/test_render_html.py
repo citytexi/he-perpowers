@@ -150,7 +150,7 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn('data-from="check-failed" data-to="loading"', out)
 
     def test_transition_svg(self):
-        svg = re.search(r"<svg.*?</svg>", self.out, re.S).group(0)
+        svg = re.search(r"<svg class=\"ss-flow\".*?</svg>", self.out, re.S).group(0)
         self.assertEqual(svg.count("<path class=\"ss-tr"), 10)
         self.assertEqual(svg.count("stroke-dasharray=\"4 3\""), 8)      # by 없는 전이는 점선
         self.assertIn("is-outside", svg)                                 # next가 화면 밖 한 줄
@@ -531,6 +531,83 @@ def menu_versions(row):
     """화면 줄 메뉴 목록의 버전 글자 순서."""
     menu = re.search(r'<ul class="ss-menu-list">(.*?)</ul>', row, re.S).group(1)
     return re.findall(r"<li[^>]*>(?:<a [^>]*>|<span>)(v[\d.]+)", menu)
+
+
+def layer_row(out, marker):
+    """out에서 marker가 여는 태그에 든 레이어 줄 하나."""
+    return re.search(r'<li class="ss-layer[^>]*' + marker + r'[^>]*>.*?</li>', out).group(0)
+
+
+def fake_panel_data(kind="text", name=None, depth=0, el_id="login"):
+    return {"layers": [{"id": el_id, "parent": None, "depth": depth, "name": name, "type": kind, "has_children": False}],
+            "checks": {"items": []}}
+
+
+class LayerRowTest(unittest.TestCase):
+    def test_layer_row_structure(self):
+        out = render_screen(second_input())
+        row = layer_row(out, 'data-el="logo"')
+        self.assertIn('data-depth="2"', row)
+        self.assertEqual(row.count('<span class="ss-layer-guide"></span>'), 2)
+        self.assertIn('<span class="ss-layer-guide"></span><span class="ss-layer-guide"></span><span class="ss-layer-fold"></span>'
+                      '<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-image"/></svg>', row)
+        self.assertIn('<svg class="ss-layer-vis" aria-hidden="true"><use href="#ss-i-hidden"/></svg>', row)
+        self.assertNotIn("<small>image</small>", row)
+        self.assertIn('<span class="ss-layer-fold"><button type="button" class="ss-fold" aria-expanded="true"',
+                      layer_row(out, 'data-el="brand-area"'))
+        screen = layer_row(out, "is-screen")
+        self.assertIn('<span class="ss-layer-fold"></span><svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-screen"/></svg>', screen)
+        self.assertNotIn("ss-layer-guide", screen)
+        self.assertNotIn("ss-layer-vis", screen)
+        self.assertEqual(out.count('<svg class="ss-icons"'), 1)
+        self.assertLess(out.index('<svg class="ss-icons"'), out.index('<ul class="ss-layers"'))
+
+    def test_badge_after_label(self):
+        row = layer_row(render_screen(collect({}).inputs[0]), 'data-el="retry-button"')
+        self.assertRegex(row, r'</span><svg class="ss-layer-vis"[^>]*><use href="#ss-i-hidden"/></svg><span class="ss-badge">⚠4</span></li>$')
+
+    def test_guides_match_depth(self):
+        rows = html_viewer.layer_rows(fake_panel_data(depth=6))
+        row = layer_row(rows, 'data-el="login"')
+        self.assertIn('data-depth="7"', row)
+        self.assertEqual(row.count('<span class="ss-layer-guide"></span>'), 7)
+
+    def test_unknown_kind_uses_default(self):
+        for kind in (None, "", "future_x", '"><x>', "hidden", "default"):
+            row = layer_row(html_viewer.layer_rows(fake_panel_data(kind=kind)), 'data-el="login"')
+            self.assertIn('<use href="#ss-i-default"/>', row, kind)
+            self.assertEqual(row.count("<use "), 2, kind)   # 종류 아이콘 + 숨김 표시
+            self.assertNotIn("future_x", row)
+            self.assertNotIn("<x>", row)
+
+    def test_name_and_id_rules(self):
+        label = lambda **kw: re.search(r'<span class="ss-layer-label">.*?</span>(?=<svg class="ss-layer-vis")',
+                                       layer_row(html_viewer.layer_rows(fake_panel_data(**kw)), 'data-el="login"')).group(0)
+        self.assertEqual(label(name="로그인"), '<span class="ss-layer-label"><span class="ss-layer-name">로그인</span><small>login</small></span>')
+        self.assertEqual(label(name=None), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
+        self.assertEqual(label(name=""), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
+        self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
+        self.assertIn('<span class="ss-layer-name">&lt;b&gt;</span>', label(name="<b>"))
+
+    def test_icon_key(self):
+        from screen_spec.render import layer_icons
+        for key in layer_icons.ICONS:
+            expect = "default" if key in ("hidden", "default") else key
+            self.assertEqual(layer_icons.icon_key(key), expect)
+        for kind in (None, "", "future_x", 3, ["text"]):
+            self.assertEqual(layer_icons.icon_key(kind), "default")
+
+    def test_sprite_has_all_keys_in_order(self):
+        from screen_spec.render import layer_icons
+        self.assertEqual(list(layer_icons.ICONS)[:3], ["screen", "container", "text"])
+        self.assertEqual(list(layer_icons.ICONS)[-2:], ["default", "hidden"])
+        self.assertEqual(set(layer_icons.ICONS) - {"screen", "default", "hidden"},
+                         {"container", "text", "button", "link", "input", "image", "list", "loading", "icon", "custom", "legacy"})
+        from screen_spec.render import elements
+        self.assertLessEqual(set(elements.DRAWERS), set(layer_icons.ICONS), "와이어프레임 종류마다 레이어 아이콘이 있어야 한다")
+        sprite = layer_icons.sprite()
+        self.assertTrue(sprite.startswith('<svg class="ss-icons" aria-hidden="true"><defs>'))
+        self.assertEqual(re.findall(r'<symbol id="ss-i-([\w-]+)" viewBox="0 0 16 16">', sprite), list(layer_icons.ICONS))
 
 
 class RenderIndexTest(unittest.TestCase):
