@@ -719,7 +719,7 @@ class ViewerCssTest(unittest.TestCase):
         """왼쪽 열 섹션 제목 줄은 속성 섹션 제목과 같은 글자·높이다(#77)."""
         rules = dict(self.rules())
         head = rules[".ss-left .ss-panel h2"]
-        for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)",
+        for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)", "padding: 0",
                      "font-weight: var(--ss-weight-title)", "color: var(--ss-text-dim)"):
             self.assertIn(decl, head)
         self.assertIn("border-top: 1px solid var(--ss-line)", rules[".ss-left .ss-panel"])

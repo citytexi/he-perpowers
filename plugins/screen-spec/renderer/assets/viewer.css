@@ -66,7 +66,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { flex: none; }
 .ss-left .ss-panel[data-panel="layers"] > .ss-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 calc(var(--ss-space-md) * -1); padding: 0 var(--ss-space-md); }
 .ss-panel-body { padding-bottom: var(--ss-space-md); }
-.ss-left .ss-panel h2 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
+.ss-left .ss-panel h2 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; padding: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-panel-toggle { appearance: none; display: flex; align-items: center; gap: var(--ss-space-xs); width: 100%; min-height: var(--ss-space-xl); margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ss-panel-toggle::before { content: "\25BE"; }
 .ss-panel-toggle[aria-expanded="false"]::before { content: "\25B8"; }
