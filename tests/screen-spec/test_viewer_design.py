@@ -662,6 +662,7 @@ class ViewerCssTest(unittest.TestCase):
         rules = dict(self.rules())
         self.assertIn("display: grid", rules[".ss-prop-row"])
         self.assertIn("grid-template-columns: 6em 1fr", rules[".ss-prop-row"])
+        self.assertIn("align-items: baseline", rules[".ss-prop-row"])   # 24px 칩이 든 줄에서도 키와 값 글자가 같은 선에 선다
         self.assertIn("overflow-wrap: anywhere", rules[".ss-prop-key"])
         self.assertNotIn("flex", rules[".ss-prop-key"])
 

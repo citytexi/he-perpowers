@@ -240,7 +240,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-prop-section:first-of-type { border-top: 0; }
 .ss-prop-section h3 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 /* 속성 줄(prop-row): 2열 격자. 키 열 폭이 고정이라 값이 줄마다 같은 자리에서 시작한다. 긴 키와 값은 칸 안에서 줄을 바꾼다 */
-.ss-prop-row { display: grid; grid-template-columns: 6em 1fr; column-gap: var(--ss-space-sm); margin: 0; padding: var(--ss-space-xs) 0; font-size: var(--ss-text-label); line-height: var(--ss-leading-label); }
+.ss-prop-row { display: grid; grid-template-columns: 6em 1fr; column-gap: var(--ss-space-sm); align-items: baseline; margin: 0; padding: var(--ss-space-xs) 0; font-size: var(--ss-text-label); line-height: var(--ss-leading-label); }
 .ss-prop-key { color: var(--ss-text-dim); overflow-wrap: anywhere; }
 .ss-prop-val { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
 /* 상태 칩(vis): 노출 상태 섹션에서 상태마다 하나. 테두리는 노출(보임 ok, 숨김 흐림, 미지정 점선), 지금 상태는 primary-bg 바탕과 "지금" 꼬리표. 누르면 그 상태로 간다 */

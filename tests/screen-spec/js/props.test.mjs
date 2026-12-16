@@ -30,8 +30,8 @@ test("screen sections in inspect mode", async () => {
   assert.deepEqual(keys(document, "basic"), ["ID", "이름", "제목", "앱", "버전", "schema"]);
   assert.deepEqual(keys(document, "entry"), ["external", "external"]);
   assert.equal(vals(document, "entry")[0], "앱 아이콘으로 실행");
-  assert.equal(keys(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함");
-  assert.equal(vals(document, "next")[0], "H-001 (replace)");
+  assert.equal(keys(document, "next")[0], "H-001");
+  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함 (replace)");
   assert.deepEqual(keys(document, "summary"), ["요소", "상태", "미확정"]);
   assert.equal(document.querySelector(PANEL + " .ss-prop-head").textContent, "화면");
 });
@@ -45,7 +45,7 @@ test("screen sections in compare mode end with diff", async () => {
 
 test("first version next without transition", async () => {
   const { document } = await open("first.html");
-  assert.equal(vals(document, "next")[0], "H-001 (-)");
+  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함 (-)");
 });
 
 test("element sections follow table order", async () => {
