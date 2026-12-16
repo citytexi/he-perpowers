@@ -657,6 +657,23 @@ class ViewerCssTest(unittest.TestCase):
         for old in (".ss-failed", "body.ss-index a", ".ss-current"):
             self.assertNotIn(old, css)
 
+    def test_prop_row_grid(self):
+        """속성 줄은 2열 격자다. 키 열 폭이 고정이라 값이 줄마다 같은 자리에서 시작한다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("display: grid", rules[".ss-prop-row"])
+        self.assertIn("grid-template-columns: 6em 1fr", rules[".ss-prop-row"])
+        self.assertIn("overflow-wrap: anywhere", rules[".ss-prop-key"])
+        self.assertNotIn("flex", rules[".ss-prop-key"])
+
+    def test_prop_section_head(self):
+        """섹션 제목 줄은 패널 머리와 같은 글자(caption, text-dim)이고 높이 xl이다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("border-top: 1px solid var(--ss-line)", rules[".ss-prop-section"])
+        head = rules[".ss-prop-section h3"]
+        for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)", "color: var(--ss-text-dim)"):
+            self.assertIn(decl, head)
+        self.assertIn("prop-section", front_matter()["components"])
+
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
         self.assertEqual(dark, ["body.dark .ss-frame"])

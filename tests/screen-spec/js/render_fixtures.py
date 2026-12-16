@@ -6,6 +6,7 @@ missing.html  직전 버전에만 empty 상태가 있는 버전(test_missing_cel
 diff.html     비교 전용 페이지(screen-spec diff CLI가 쓴 .diff.html)
 list.html     inspect.html 모델에 목록 요소 하나를 더한 버전(비교 가능)
 index.html    화면 목록(test_render_html.ENTRIES: 앱 둘, 현행, 그리지 못함, 버전 셋)
+removed.html  v0.1.0에서 status-message를 지운 버전(비교 모드에 삭제된 요소가 있다)
 """
 import os
 import subprocess
@@ -54,6 +55,14 @@ def list_input():
     return collect(with_v010({M2: model.replace(anchor, LIST_EL + anchor)})).inputs[1]
 
 
+def removed_input():
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    start, end = model.index("      - id: status-message\n"), model.index("      - id: retry-button\n")
+    removed = bump("v0.1.1", "| v0.1.1 | 2026-11-28 | 상태 문구 삭제 | `-status-message` |",
+                   model_sub=[(model[start:end], "")], base=with_v010())
+    return collect(removed).inputs[-1]
+
+
 def diff_html():
     with tempfile.TemporaryDirectory(prefix="ss-js-diff-") as tmp:
         root, _ = make_repo(Path(tmp) / "r", with_v010())
@@ -73,6 +82,7 @@ def main(out):
         "diff.html": diff_html(),
         "list.html": render_screen(list_input()),
         "index.html": render_index(ENTRIES),
+        "removed.html": render_screen(removed_input()),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")

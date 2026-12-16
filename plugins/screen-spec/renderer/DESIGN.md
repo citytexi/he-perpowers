@@ -107,6 +107,8 @@ components:
   prop-row:
     typography: "{typography.label}"
     padding: "{spacing.xs} 0"
+  prop-section:
+    padding: "{spacing.xs} 0 {spacing.sm}"
   canvasbar:
     backgroundColor: "{colors.bg}"
     padding: "{spacing.xs} {spacing.md}"
@@ -195,7 +197,8 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `badge` | `.ss-badge`, `.ss-dk` | 경고 개수 배지(`warn`). 비교 표시 배지 `.ss-dk`는 `add` `mod` `mov` `del` `warn` 바탕에 `bg` 글자 |
 | `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 글자는 머리 `h2`가 정한다: `caption`, `text-dim` |
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
-| `prop-row` | `.ss-prop-row` | 속성 줄. 키 `text-dim`, 값 `text` |
+| `prop-row` | `.ss-prop-row` | 속성 줄. 2열 격자, 키 열 `6em`. 키 `text-dim`, 값 `text`. 긴 키와 값은 각자 칸 안에서 줄을 바꾼다 |
+| `prop-section` | `.ss-prop-section` | 속성 패널 섹션. 위 `line` 1px 구분선(첫 섹션은 없음). 제목 `h3`은 `caption` 크기, `title` 굵기, `text-dim`, 최소 높이 `xl`. 값이 없는 섹션은 그리지 않는다. 섹션 종류와 순서는 `viewer.js`의 섹션 표(`ELEMENT_SECTIONS`, `SCREEN_SECTIONS`)가 정한다 |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary`. 비교 모드에서는 앞에 행 이름(`as-is · `, `to-be · `)이 붙는다 |
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
 | `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |
