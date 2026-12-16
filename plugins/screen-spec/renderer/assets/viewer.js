@@ -213,16 +213,30 @@
     return e && e.change === "removed" ? e : null;
   }
   function canSelect(id) { return !!(id && ((data.props && data.props[id]) || removedEntry(id))); }
+  function markAncestors(row) {
+    // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-parent 사슬을 쓴다
+    each(document.querySelectorAll(".ss-layer.is-ancestor"), function (n) { n.classList.remove("is-ancestor"); });
+    if (!row) { return; }
+    var p = row.getAttribute("data-parent");
+    while (p) {
+      each(allLayerRows, function (r) { if (r.getAttribute("data-el") === p) { r.classList.add("is-ancestor"); } });
+      p = parentOf(p);
+    }
+    var screen = document.querySelector(".ss-layer.is-screen");
+    if (screen) { screen.classList.add("is-ancestor"); }
+  }
   function select(id) {
     selected = canSelect(id) ? id : null;
     each(document.querySelectorAll(".is-selected"), function (n) { n.classList.remove("is-selected"); });
     var screenRow = document.querySelector(".ss-layer.is-screen");
     if (selected === null) {
       if (screenRow) { screenRow.classList.add("is-selected"); }
+      markAncestors(null);
     } else {
       expandAncestors(selected);
       elNodes(selected).forEach(function (n) { n.classList.add("is-selected"); });
       var row = document.querySelector(".ss-layer.is-selected");
+      markAncestors(row);
       if (row) { row.scrollIntoView({ block: "nearest" }); }
     }
     renderProps();
@@ -243,13 +257,22 @@
 
   document.addEventListener("click", function (e) {
     var t = e.target;
+    var sectionBtn = t.closest(".ss-panel-toggle");
+    if (sectionBtn) {
+      // 왼쪽 열 섹션 접기. 접힘은 저장하지 않는다. 선택·패널 닫기로 넘기지 않는다
+      var open = sectionBtn.getAttribute("aria-expanded") === "false";
+      sectionBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      var sectionBody = document.getElementById(sectionBtn.getAttribute("aria-controls"));
+      if (sectionBody) { sectionBody.hidden = !open; }
+      return;
+    }
     var visChip = t.closest(".ss-vis[data-state]");
     if (visChip) { gotoState(visChip.getAttribute("data-state")); return; }
     var chip = t.closest(".ss-chip[data-pick]");
     if (chip) { if (canSelect(chip.getAttribute("data-pick"))) { select(chip.getAttribute("data-pick")); } return; }
     var fold = t.closest(".ss-fold");
     if (fold) {
-      var fid = fold.parentNode.getAttribute("data-el");
+      var fid = fold.closest(".ss-layer").getAttribute("data-el");
       collapsed[fid] = !collapsed[fid];
       applyFold();
       return;
