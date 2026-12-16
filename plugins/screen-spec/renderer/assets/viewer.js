@@ -567,7 +567,9 @@
       c.type = "button";
       c.setAttribute("data-state", sid);
       c.setAttribute("title", VIS_TITLE[v]);
-      if (sid === current) { c.appendChild(make("small", "", "지금")); }
+      // 화면 읽기 이름에 노출 값과 "지금"을 싣는다(title만으로는 읽히지 않을 수 있다)
+      c.setAttribute("aria-label", sid + " · " + VIS_TITLE[v] + (sid === current ? " · 지금" : ""));
+      if (sid === current) { c.setAttribute("aria-current", "true"); c.appendChild(make("small", "", "지금")); }
       list.appendChild(c);
     });
     box.appendChild(list);
@@ -625,7 +627,10 @@
     var entry = (data.screen || {}).entry;
     if (empty(entry)) { return; }
     if (!Array.isArray(entry)) { row(box, "진입", entry); return; }
-    entry.forEach(function (e) { row(box, show(e && e.from), e && e.when); });
+    // 모델 정규화는 객체가 아닌 항목을 그대로 넘긴다. 그런 항목은 내용을 그대로 보인다
+    entry.forEach(function (e) {
+      if (e && typeof e === "object" && !Array.isArray(e)) { row(box, show(e.from), e.when); } else { row(box, "진입", e); }
+    });
   }
   function drawNext(box) {
     ((data.screen || {}).next || []).forEach(function (n) {
@@ -672,6 +677,16 @@
   }
   function renderProps() {
     if (!propsBody) { return; }
+    // 다시 그리면 누른 상태 칩도 새로 만들어진다. 칩에 있던 키보드 포커스를 같은 상태 칩으로 옮긴다
+    var focused = document.activeElement;
+    var keepFocus = focused && propsBody.contains(focused) && focused.classList.contains("ss-vis") ? focused.getAttribute("data-state") : null;
+    renderPropsBody();
+    if (keepFocus !== null) {
+      var again = Array.prototype.filter.call(propsBody.querySelectorAll(".ss-vis[data-state]"), function (c) { return c.getAttribute("data-state") === keepFocus; })[0];
+      if (again) { again.focus(); }
+    }
+  }
+  function renderPropsBody() {
     propsBody.textContent = "";
     if (selected === null) {
       propsBody.appendChild(make("div", "ss-prop-head", "화면"));

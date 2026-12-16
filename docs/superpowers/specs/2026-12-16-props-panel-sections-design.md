@@ -99,8 +99,8 @@ var SCREEN_SECTIONS = [
 | 섹션 | 줄 | 그리지 않는 경우 |
 |---|---|---|
 | 기본 | ID, 이름, 제목, 앱, 버전(부모 버전), schema(`schema_version`) | 없음 |
-| 진입 | 진입 한 줄 | `entry`가 비었을 때 |
-| 다음 화면 | 항목마다 한 줄: 키는 `when`, 값은 `to (transition)` | 항목이 없을 때 |
+| 진입 | 항목마다 한 줄: 키는 `from`, 값은 `when`. 객체가 아닌 항목은 키 "진입"에 내용 그대로 | `entry`가 비었을 때 |
+| 다음 화면 | 항목마다 한 줄: 키는 `to`(목적지), 값은 `when (transition)`. 조건 문장은 길어서 6em 키 열에 두지 않는다(구현 중 렌더 확인에서 바꿈) | 항목이 없을 때 |
 | 요약 | 요소, 상태, 미확정(모르면 "알 수 없음") 세 줄 | 없음 |
 | 검사 | 화면 검사 항목 | 항목이 없을 때 |
 | 변경 | 지금 `compareRows(null)`의 줄 | 검사 모드 |
@@ -111,7 +111,7 @@ var SCREEN_SECTIONS = [
 ### 노출 상태 칩
 
 - 상태 목록과 노출 값: 지금 버전 요소는 `data.states`의 순서와 `data.visibility[상태][요소]`를 쓴다. 삭제된 요소는 `cmp.before.states`와 `cmp.before.visibility`를 쓴다.
-- 칩은 `<button type="button" class="ss-vis is-<shown|hidden|unspecified>" data-state="<상태>">`이다. 글자는 상태 ID다. 지금 상태 칩에는 `is-current`를 더하고 뒤에 "지금" 꼬리표(`<small>`)를 붙인다. 어떤 칩이 어떤 노출인지 글자로도 읽히게 `title`에 "보임"·"숨김"·"노출 미지정"을 둔다.
+- 칩은 `<button type="button" class="ss-vis is-<shown|hidden|unspecified>" data-state="<상태>">`이다. 글자는 상태 ID다. 지금 상태 칩에는 `is-current`를 더하고 뒤에 "지금" 꼬리표(`<small>`)를 붙인다. 어떤 칩이 어떤 노출인지 글자로도 읽히게 `title`에 "보임"·"숨김"·"노출 미지정"을 둔다. 화면 읽기 이름(`aria-label`)은 `<상태> · <노출>[ · 지금]`이고 지금 상태 칩에는 `aria-current="true"`를 단다. 칩을 눌러 다시 그려도 키보드 포커스는 같은 상태 칩에 남는다.
 - 칩은 그 요소의 버전에 있는 상태만 보인다(사용자 결정). 비교 모드에서 지금 상태가 그 버전에 없으면(as-is에만 있는 `empty`를 보는 중의 지금 버전 요소, to-be에만 있는 상태를 보는 중의 삭제된 요소) "지금" 칩이 하나도 없다. 칩 모양은 보임·숨김·미지정 셋뿐이고 "이 버전에 없음" 모양은 만들지 않는다. 상태 어휘를 늘리지 않고, 칩 줄은 그 요소의 버전에 있는 사실만 보인다.
 - 칩을 누르면 `gotoState(상태)`. 칩의 상태는 늘 지금 모드에서 갈 수 있는 상태다(검사 모드의 칩은 `states`와 같고, 삭제된 요소는 비교 모드에서만 고르며 `compareStates`가 옛 버전 상태를 담는다). 그래서 꺼짐 칩은 없다.
 - 상태가 바뀌면 `applyState`가 `renderProps()`를 다시 부르므로 "지금" 칩이 따라간다(지금도 같은 흐름이다).

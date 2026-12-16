@@ -167,3 +167,33 @@ test("current state missing from element version", async () => {
   assert.ok(!chips.some((c) => c.getAttribute("data-state") === "empty"));
   assert.equal(chips.filter((c) => c.classList.contains("is-current")).length, 0);
 });
+
+test("chip keeps keyboard focus after moving state", async () => {
+  // jsdom 창 폭(1024px)에서는 오른쪽 패널이 접혀 있어 포커스가 들어가지 않는다. 좁은 창에서 패널을 연 상태로 본다
+  const v = await open("inspect.html", { narrow: true });
+  v.click(v.document.getElementById("ss-panels"));
+  pick(v, "retry-button");
+  const target = vis(v.document).find((c) => c.getAttribute("data-state") === "offline");
+  target.focus();
+  const moved = nextHash(v.window);
+  v.click(target);
+  await moved;
+  const a = v.document.activeElement;
+  assert.ok(a.classList.contains("ss-vis"), a.tagName);
+  assert.equal(a.getAttribute("data-state"), "offline");
+});
+
+test("chip accessible name carries visibility and current", async () => {
+  const v = await open("inspect.html");
+  pick(v, "retry-button");
+  const chips = vis(v.document);
+  assert.deepEqual(chips.map((c) => c.getAttribute("aria-label")),
+    ["default · 숨김 · 지금", "loading · 숨김", "check-failed · 보임", "offline · 보임"]);
+  assert.deepEqual(chips.map((c) => c.getAttribute("aria-current")), ["true", null, null, null]);
+});
+
+test("non-object entry item is shown as is", async () => {
+  const { document } = await open("inspect.html", { data: (d) => { d.screen.entry = ["앱 아이콘으로 실행", { from: ["external"], when: "딥링크" }]; } });
+  assert.deepEqual(keys(document, "entry"), ["진입", "external"]);
+  assert.deepEqual(vals(document, "entry"), ["앱 아이콘으로 실행", "딥링크"]);
+});
