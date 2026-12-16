@@ -109,6 +109,12 @@ components:
     padding: "{spacing.xs} 0"
   prop-section:
     padding: "{spacing.xs} 0 {spacing.sm}"
+  vis:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: "0 {spacing.sm}"
   canvasbar:
     backgroundColor: "{colors.bg}"
     padding: "{spacing.xs} {spacing.md}"
@@ -199,6 +205,7 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
 | `prop-row` | `.ss-prop-row` | 속성 줄. 2열 격자, 키 열 `6em`. 키 `text-dim`, 값 `text`. 긴 키와 값은 각자 칸 안에서 줄을 바꾼다 |
 | `prop-section` | `.ss-prop-section` | 속성 패널 섹션. 위 `line` 1px 구분선(첫 섹션은 없음). 제목 `h3`은 `caption` 크기, `title` 굵기, `text-dim`, 최소 높이 `xl`. 값이 없는 섹션은 그리지 않는다. 섹션 종류와 순서는 `viewer.js`의 섹션 표(`ELEMENT_SECTIONS`, `SCREEN_SECTIONS`)가 정한다 |
+| `vis` | `.ss-vis` | 속성 패널 노출 상태 섹션의 상태 칩. 그 요소 버전에 있는 상태마다 하나(칩 줄 `.ss-vis-list`). 테두리가 노출이다: 보임(`is-shown`, `ok` 테두리·글자), 숨김(`is-hidden`, `text-dim` 글자), 미지정(`is-unspecified`, 점선, `text-dim`). 지금 상태(`is-current`)는 `primary-bg` 바탕과 `primary` "지금" 꼬리표. 올림 `raise`. 누르면 그 상태로 간다. 최소 높이 `xl`. 속성 패널 안 칩(`.ss-chip`)도 최소 높이 `xl` |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary`. 비교 모드에서는 앞에 행 이름(`as-is · `, `to-be · `)이 붙는다 |
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
 | `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |

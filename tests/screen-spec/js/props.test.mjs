@@ -17,6 +17,9 @@ function keys(document, id) {
 function vals(document, id) {
   return [...section(document, id).querySelectorAll(".ss-prop-val")].map((k) => k.textContent);
 }
+function vis(document) {
+  return [...document.querySelectorAll(PANEL + " .ss-vis")];
+}
 function pick(v, id) {
   v.click(v.document.querySelector('.ss-layer[data-el="' + id + '"]:not(.is-removed)'));
 }
@@ -48,7 +51,7 @@ test("first version next without transition", async () => {
 test("element sections follow table order", async () => {
   const v = await open("inspect.html");
   pick(v, "retry-button");
-  assert.deepEqual(sections(v.document), ["basic", "props", "actions", "checks", "history"]);
+  assert.deepEqual(sections(v.document), ["basic", "visibility", "props", "actions", "checks", "history"]);
   assert.deepEqual(keys(v.document, "basic"), ["ID", "종류", "부모"]);
   const pk = keys(v.document, "props");
   assert.ok(pk.includes("설명") && pk.includes("접근성"), pk.join(","));
@@ -85,12 +88,18 @@ test("unknown plan prop key shown as is", async () => {
   assert.ok(keys(v.document, "props").includes("zz_memo"));
 });
 
-test("removed element draws basic and diff only", async () => {
+test("removed element draws basic, old visibility and diff", async () => {
   const v = await open("removed.html", { hash: "compare/default" });
   v.click(v.document.querySelector('.ss-layer.is-removed[data-el="status-message"]'));
-  assert.deepEqual(sections(v.document), ["basic", "diff"]);
+  assert.deepEqual(sections(v.document), ["basic", "visibility", "diff"]);
   assert.deepEqual(keys(v.document, "basic"), ["ID", "종류", "부모"]);
   assert.equal(vals(v.document, "basic")[1], "text");
+  const old = JSON.parse(v.document.getElementById("ss-data").textContent).compare.before;
+  const chips = vis(v.document);
+  assert.deepEqual(chips.map((c) => c.getAttribute("data-state")), old.states);
+  for (const c of chips) {
+    assert.ok(c.classList.contains("is-" + old.visibility[c.getAttribute("data-state")]["status-message"]));
+  }
 });
 
 test("leaving compare drops removed selection", async () => {
@@ -100,4 +109,61 @@ test("leaving compare drops removed selection", async () => {
   v.click(v.document.querySelector('.ss-mode[data-mode="inspect"]'));
   await moved;
   assert.deepEqual(sections(v.document), ["basic", "entry", "next", "summary", "checks"]);
+});
+
+test("visibility chips per state", async () => {
+  const v = await open("inspect.html");
+  pick(v, "retry-button");
+  const chips = vis(v.document);
+  assert.deepEqual(chips.map((c) => c.getAttribute("data-state")), ["default", "loading", "check-failed", "offline"]);
+  assert.deepEqual(chips.map((c) => ["is-shown", "is-hidden", "is-unspecified"].find((k) => c.classList.contains(k))),
+    ["is-hidden", "is-hidden", "is-shown", "is-shown"]);
+  assert.deepEqual(chips.map((c) => c.getAttribute("title")), ["숨김", "숨김", "보임", "보임"]);
+  const cur = chips.filter((c) => c.classList.contains("is-current"));
+  assert.deepEqual(cur.map((c) => c.getAttribute("data-state")), ["default"]);
+  assert.deepEqual(chips.map((c) => c.querySelector("small") && c.querySelector("small").textContent), ["지금", null, null, null]);
+  assert.equal(chips[0].tagName, "BUTTON");
+  assert.equal(chips[0].type, "button");
+  assert.deepEqual(keys(v.document, "visibility"), ["지정"]);
+  assert.deepEqual(vals(v.document, "visibility"), ["check-failed, offline"]);
+});
+
+test("first version chips are unspecified", async () => {
+  const v = await open("first.html");
+  pick(v, "logo");
+  const chips = vis(v.document);
+  assert.equal(chips.length, 4);
+  assert.ok(chips.every((c) => c.classList.contains("is-unspecified") && c.getAttribute("title") === "노출 미지정"));
+  assert.deepEqual(keys(v.document, "visibility"), []);
+});
+
+test("chip click moves state, keeps selection", async () => {
+  const v = await open("inspect.html");
+  pick(v, "retry-button");
+  const moved = nextHash(v.window);
+  v.click(vis(v.document).find((c) => c.getAttribute("data-state") === "offline"));
+  await moved;
+  assert.equal(v.window.location.hash, "#offline");
+  assert.deepEqual(vis(v.document).filter((c) => c.classList.contains("is-current")).map((c) => c.getAttribute("data-state")), ["offline"]);
+  assert.equal(v.document.querySelector(".ss-layer.is-selected").getAttribute("data-el"), "retry-button");
+});
+
+test("chip click with panels open keeps panels", async () => {
+  const v = await open("inspect.html", { narrow: true });
+  v.click(v.document.getElementById("ss-panels"));
+  pick(v, "retry-button");
+  const moved = nextHash(v.window);
+  v.click(vis(v.document).find((c) => c.getAttribute("data-state") === "loading"));
+  await moved;
+  assert.ok(v.body.classList.contains("is-panels-open"));
+  assert.equal(v.window.location.hash, "#loading");
+});
+
+test("current state missing from element version", async () => {
+  const v = await open("missing.html", { hash: "compare/empty" });
+  pick(v, "retry-button");
+  const chips = vis(v.document);
+  assert.ok(chips.length > 0);
+  assert.ok(!chips.some((c) => c.getAttribute("data-state") === "empty"));
+  assert.equal(chips.filter((c) => c.classList.contains("is-current")).length, 0);
 });

@@ -243,6 +243,8 @@
 
   document.addEventListener("click", function (e) {
     var t = e.target;
+    var visChip = t.closest(".ss-vis[data-state]");
+    if (visChip) { gotoState(visChip.getAttribute("data-state")); return; }
     var chip = t.closest(".ss-chip[data-pick]");
     if (chip) { if (canSelect(chip.getAttribute("data-pick"))) { select(chip.getAttribute("data-pick")); } return; }
     var fold = t.closest(".ss-fold");
@@ -551,7 +553,26 @@
     row(box, "종류", show(ctx.p.type) + (ctx.p.legacy_type ? " (" + ctx.p.legacy_type + ")" : ""));
     row(box, "부모", ctx.p.parent || "-");
   }
-  function drawVisibility(box, ctx) {}
+  var VIS_TITLE = { shown: "보임", hidden: "숨김", unspecified: "노출 미지정" };
+  function drawVisibility(box, ctx) {
+    // 그 요소 버전의 상태만 칩으로 둔다. 지금 상태가 그 버전에 없으면 "지금" 칩이 없다
+    var ids = ctx.removed ? (cmp.before.states || []) : (data.states || []).map(function (s) { return s.id; });
+    var visAll = ctx.removed ? (cmp.before.visibility || {}) : (data.visibility || {});
+    if (!ids.length) { return; }
+    var list = make("div", "ss-vis-list");
+    ids.forEach(function (sid) {
+      var v = (visAll[sid] || {})[ctx.id];
+      if (v !== "shown" && v !== "hidden") { v = "unspecified"; }
+      var c = make("button", "ss-vis is-" + v + (sid === current ? " is-current" : ""), sid);
+      c.type = "button";
+      c.setAttribute("data-state", sid);
+      c.setAttribute("title", VIS_TITLE[v]);
+      if (sid === current) { c.appendChild(make("small", "", "지금")); }
+      list.appendChild(c);
+    });
+    box.appendChild(list);
+    if (!ctx.removed && !empty(ctx.p.visible_in)) { row(box, "지정", ctx.p.visible_in); }
+  }
   function drawElementProps(box, ctx) {
     if (ctx.removed) { return; }
     var p = ctx.p, pv = p.props && typeof p.props === "object" ? p.props : {};

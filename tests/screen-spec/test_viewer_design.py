@@ -674,6 +674,22 @@ class ViewerCssTest(unittest.TestCase):
             self.assertIn(decl, head)
         self.assertIn("prop-section", front_matter()["components"])
 
+    def test_props_targets_min_24px(self):
+        """속성 패널의 상태 칩과 칩(자식, 이력)은 최소 24px(xl)이다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("min-height: var(--ss-space-xl)", rules[".ss-vis"])
+        self.assertIn("min-height: var(--ss-space-xl)", rules['[data-panel-body="props"] .ss-chip'])
+
+    def test_vis_variants(self):
+        """상태 칩: 테두리는 노출, 지금 상태는 primary-bg 바탕과 primary 꼬리표. 그림자는 쓰지 않는다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("var(--ss-ok)", rules[".ss-vis.is-shown"])
+        self.assertIn("var(--ss-text-dim)", rules[".ss-vis.is-hidden"])
+        self.assertIn("border-style: dashed", rules[".ss-vis.is-unspecified"])
+        self.assertIn("background: var(--ss-primary-bg)", rules[".ss-vis.is-current"])
+        self.assertIn("color: var(--ss-primary)", rules[".ss-vis.is-current small"])
+        self.assertIn("vis", front_matter()["components"])
+
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
         self.assertEqual(dark, ["body.dark .ss-frame"])
