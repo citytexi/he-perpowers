@@ -589,6 +589,16 @@ class LayerRowTest(unittest.TestCase):
         self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
         self.assertIn('<span class="ss-layer-name">&lt;b&gt;</span>', label(name="<b>"))
 
+    def test_left_section_toggle_markup(self):
+        out = render_screen(second_input())
+        for pid, title in (("layers", "레이어"), ("states", "상태 전이"), ("checks", "검사")):
+            self.assertIn(f'<section class="ss-panel" data-panel="{pid}"><h2><button type="button" class="ss-panel-toggle" '
+                          f'aria-expanded="true" aria-controls="ss-panel-{pid}">{title}</button></h2>'
+                          f'<div class="ss-panel-body" id="ss-panel-{pid}">', out)
+        self.assertEqual(out.count('id="ss-panel-'), 3)
+        self.assertLess(out.index('id="ss-panel-layers"'), out.index('id="ss-panel-states"'))
+        self.assertLess(out.index('id="ss-panel-states"'), out.index('id="ss-panel-checks"'))
+
     def test_icon_key(self):
         from screen_spec.render import layer_icons
         for key in layer_icons.ICONS:

@@ -137,7 +137,10 @@ def _slot_panels(slot, d, inp):
 
 
 def _left(inp, d):
-    body = "".join(f'<section class="ss-panel" data-panel="{esc(p.id)}"><h2>{esc(p.title)}</h2>{html}</section>'
+    # 섹션마다 제목 단추로 본문을 접는다(접힘은 viewer.js가 다룬다). 왼쪽 패널을 더하면 같은 구조를 받는다
+    body = "".join(f'<section class="ss-panel" data-panel="{esc(p.id)}"><h2><button type="button" class="ss-panel-toggle" '
+                   f'aria-expanded="true" aria-controls="ss-panel-{esc(p.id)}">{esc(p.title)}</button></h2>'
+                   f'<div class="ss-panel-body" id="ss-panel-{esc(p.id)}">{html}</div></section>'
                    for p, html in _slot_panels("left", d, inp))
     return f'<aside class="ss-left" data-slot="left">{body}</aside>'
 
