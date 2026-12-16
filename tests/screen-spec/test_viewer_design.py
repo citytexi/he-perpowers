@@ -657,6 +657,49 @@ class ViewerCssTest(unittest.TestCase):
         for old in (".ss-failed", "body.ss-index a", ".ss-current"):
             self.assertNotIn(old, css)
 
+    def test_prop_row_grid(self):
+        """속성 줄은 2열 격자다. 키 열 폭이 고정이라 값이 줄마다 같은 자리에서 시작한다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("display: grid", rules[".ss-prop-row"])
+        self.assertIn("grid-template-columns: 6em 1fr", rules[".ss-prop-row"])
+        self.assertIn("align-items: baseline", rules[".ss-prop-row"])   # 24px 칩이 든 줄에서도 키와 값 글자가 같은 선에 선다
+        self.assertIn("overflow-wrap: anywhere", rules[".ss-prop-key"])
+        self.assertNotIn("flex", rules[".ss-prop-key"])
+
+    def test_prop_section_head(self):
+        """섹션 제목 줄은 패널 머리와 같은 글자(caption, text-dim)이고 높이 xl이다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("border-top: 1px solid var(--ss-line)", rules[".ss-prop-section"])
+        head = rules[".ss-prop-section h3"]
+        for decl in ("min-height: var(--ss-space-xl)", "font-size: var(--ss-text-caption)", "color: var(--ss-text-dim)"):
+            self.assertIn(decl, head)
+        self.assertIn("prop-section", front_matter()["components"])
+
+    def test_props_targets_min_24px(self):
+        """속성 패널의 상태 칩과 칩(자식, 이력)은 최소 24px(xl)이다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("min-height: var(--ss-space-xl)", rules[".ss-vis"])
+        self.assertIn("min-height: var(--ss-space-xl)", rules['[data-panel-body="props"] .ss-chip'])
+
+    def test_vis_variants(self):
+        """상태 칩: 테두리는 노출, 지금 상태는 primary-bg 바탕과 primary 꼬리표. 그림자는 쓰지 않는다(#78)."""
+        rules = dict(self.rules())
+        self.assertIn("var(--ss-ok)", rules[".ss-vis.is-shown"])
+        self.assertIn("var(--ss-text-dim)", rules[".ss-vis.is-hidden"])
+        self.assertIn("border-style: dashed", rules[".ss-vis.is-unspecified"])
+        self.assertIn("background: var(--ss-primary-bg)", rules[".ss-vis.is-current"])
+        self.assertIn("color: var(--ss-primary)", rules[".ss-vis.is-current small"])
+        self.assertIn("vis", front_matter()["components"])
+
+    def test_chip_has_no_visibility_variants(self):
+        """노출 표시는 상태 칩(.ss-vis)이 맡는다. 칩(.ss-chip)에 노출 변형을 두지 않는다(#78)."""
+        sels = [s for s, _ in self.rules()]
+        for old in (".ss-chip.is-shown", ".ss-chip.is-hidden", ".ss-chip.is-unspecified"):
+            self.assertFalse([s for s in sels if old in s], old)
+        design = DESIGN.read_text(encoding="utf-8")
+        row = [line for line in design.splitlines() if line.startswith("| `chip` |")][0]
+        self.assertNotIn("is-shown", row)
+
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]
         self.assertEqual(dark, ["body.dark .ss-frame"])

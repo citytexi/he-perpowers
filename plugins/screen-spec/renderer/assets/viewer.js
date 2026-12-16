@@ -243,6 +243,8 @@
 
   document.addEventListener("click", function (e) {
     var t = e.target;
+    var visChip = t.closest(".ss-vis[data-state]");
+    if (visChip) { gotoState(visChip.getAttribute("data-state")); return; }
     var chip = t.closest(".ss-chip[data-pick]");
     if (chip) { if (canSelect(chip.getAttribute("data-pick"))) { select(chip.getAttribute("data-pick")); } return; }
     var fold = t.closest(".ss-fold");
@@ -473,7 +475,7 @@
     t.addEventListener("click", function () { openTab(t.getAttribute("data-tab")); });
   });
 
-  /* 속성 패널 */
+  /* 속성 패널. 섹션 표의 줄마다 제목과 draw(box, ctx)가 있다. draw가 아무것도 넣지 않으면 섹션을 그리지 않는다 */
   function row(parent, key, value, cls) {
     var r = make("div", "ss-prop-row" + (cls ? " " + cls : ""));
     r.appendChild(make("span", "ss-prop-key", key));
@@ -488,117 +490,218 @@
     if (pick) { c.setAttribute("data-pick", pick); }
     return c;
   }
-  function checkRows(kind, target) {
+  function empty(v) {
+    if (v === null || v === undefined || v === "") { return true; }
+    if (Array.isArray(v)) { return v.length === 0; }
+    return typeof v === "object" && Object.keys(v).length === 0;
+  }
+  function checkRows(box, kind, target) {
     var items = ((data.checks || {}).items || []).filter(function (c) {
       return c.kind === kind && (kind === "screen" || c.target === target);
     });
     items.forEach(function (c) {
-      row(propsBody, "검사", c.passed ? "\u2713 " + c.rule + " " + c.title : "\u26A0 " + c.rule + " " + c.message,
+      row(box, (c.passed ? "✓ " : "⚠ ") + c.rule, c.passed ? c.title : c.message,
         "ss-check-row " + (c.passed ? "is-pass" : "is-fail"));
     });
   }
   var CHANGE = { added: "추가", removed: "삭제", changed: "변경" };
   function where(id) { return id === null || id === undefined ? "화면" : id; }
-  function reasonRows(e) {
+  function reasonRows(box, e) {
     if (e.reasons && e.reasons.length) {
-      e.reasons.forEach(function (r) { row(propsBody, "이유", r.version + " " + r.sign + " " + r.text, "ss-reason"); });
+      e.reasons.forEach(function (r) { row(box, "이유", r.version + " " + r.sign + " " + r.text, "ss-reason"); });
     } else if (e.unexplained === true) {
-      row(propsBody, "이유", "이력에 없는 변경", "ss-reason is-warn");
+      row(box, "이유", "이력에 없는 변경", "ss-reason is-warn");
     } else {
-      row(propsBody, "이유", "판정 불가(개정 이력을 쓸 수 없음)", "ss-reason");
+      row(box, "이유", "판정 불가(개정 이력을 쓸 수 없음)", "ss-reason");
     }
   }
-  function compareRows(id) {
+  function compareRows(box, id) {
     if (mode !== "compare") { return; }
-    propsBody.appendChild(make("div", "ss-prop-head", "비교"));
     var dv = cmp.diff;
     if (id === null) {
       var sm = dv.summary || {};
-      row(propsBody, "버전", (dv.from || {}).version + " → " + (dv.to || {}).version);
-      row(propsBody, "요약", "추가 " + sm.added + " · 삭제 " + sm.removed + " · 변경 " + sm.changed + " · 위치 " + sm.moved + " · 이유 없음 " + sm.unexplained);
-      if (dv.history && dv.history.available === false) { row(propsBody, "이력", "판정 불가: " + show(dv.history.error), "ss-reason is-warn"); }
+      row(box, "버전", (dv.from || {}).version + " → " + (dv.to || {}).version);
+      row(box, "요약", "추가 " + sm.added + " · 삭제 " + sm.removed + " · 변경 " + sm.changed + " · 위치 " + sm.moved + " · 이유 없음 " + sm.unexplained);
+      if (dv.history && dv.history.available === false) { row(box, "이력", "판정 불가: " + show(dv.history.error), "ss-reason is-warn"); }
       (dv.states || []).forEach(function (st) {
-        row(propsBody, "상태 " + st.id, CHANGE[st.change] + (st.fields && st.fields.length ? " (" + st.fields.join(", ") + ")" : ""),
+        row(box, "상태 " + st.id, CHANGE[st.change] + (st.fields && st.fields.length ? " (" + st.fields.join(", ") + ")" : ""),
           st.unexplained === true ? "ss-reason is-warn" : "");
       });
       (dv.flow || []).forEach(function (f) {
-        row(propsBody, f.id === "entry" ? "진입" : "다음 화면", CHANGE[f.change], f.unexplained === true ? "ss-reason is-warn" : "");
+        row(box, f.id === "entry" ? "진입" : "다음 화면", CHANGE[f.change], f.unexplained === true ? "ss-reason is-warn" : "");
       });
       return;
     }
     var e = diffById[id];
-    if (!e) { row(propsBody, "변경", "바뀌지 않음"); return; }
-    row(propsBody, "변경", CHANGE[e.change] || e.change);
-    if (e.props && e.props.length) { row(propsBody, "바뀐 필드", e.props.join(", ")); }
-    if (e.parent) { row(propsBody, "부모", where(e.parent.from) + " → " + where(e.parent.to)); }
-    if (e.order) { row(propsBody, "순서", where(e.order.parent) + " 안에서 " + (e.order.from_index + 1) + "번째 → " + (e.order.to_index + 1) + "번째"); }
-    if (e.custom_content) { row(propsBody, "내용", "내용 비교 불가", "ss-reason is-warn"); }
-    reasonRows(e);
+    if (!e) { row(box, "변경", "바뀌지 않음"); return; }
+    row(box, "변경", CHANGE[e.change] || e.change);
+    if (e.props && e.props.length) { row(box, "바뀐 필드", e.props.join(", ")); }
+    if (e.parent) { row(box, "부모", where(e.parent.from) + " → " + where(e.parent.to)); }
+    if (e.order) { row(box, "순서", where(e.order.parent) + " 안에서 " + (e.order.from_index + 1) + "번째 → " + (e.order.to_index + 1) + "번째"); }
+    if (e.custom_content) { row(box, "내용", "내용 비교 불가", "ss-reason is-warn"); }
+    reasonRows(box, e);
   }
-  function renderRemoved() {
-    var layer = (cmp.before.layers || []).filter(function (l) { return l.id === selected; })[0] || {};
-    propsBody.appendChild(make("div", "ss-prop-head", layer.name || selected));
-    row(propsBody, "ID", (data.screen || {}).id + "#" + selected);
-    row(propsBody, "종류", layer.type);
-    row(propsBody, "부모", layer.parent || "-");
-    compareRows(selected);
-  }
-  function renderProps() {
-    if (!propsBody) { return; }
-    propsBody.textContent = "";
-    var sc = data.screen || {};
-    if (selected !== null && !(data.props && data.props[selected])) { renderRemoved(); return; }
-    if (selected === null) {
-      propsBody.appendChild(make("div", "ss-prop-head", "화면"));
-      row(propsBody, "ID", sc.id);
-      row(propsBody, "이름", sc.name);
-      row(propsBody, "제목", sc.title);
-      row(propsBody, "앱", sc.app);
-      row(propsBody, "버전", sc.version + (sc.parent_version ? " (부모 " + sc.parent_version + ")" : ""));
-      row(propsBody, "schema_version", sc.schema_version);
-      row(propsBody, "진입", sc.entry);
-      var nx = (sc.next || []).map(function (n) { return show(n.when) + " → " + show(n.to) + " (" + show(n.transition) + ")"; });
-      row(propsBody, "다음 화면", nx.length ? nx.join("\n") : "-");
-      var c = sc.counts || {};
-      row(propsBody, "요약", "요소 " + c.elements + " · 상태 " + c.states + " · 미확정 " + (c.open === null ? "알 수 없음" : c.open));
-      checkRows("screen", null);
-      compareRows(null);
+
+  /* 요소 섹션. ctx = { id, p(지금 버전 속성, 삭제된 요소면 null), removed, layer(삭제된 요소의 옛 레이어 줄) } */
+  function drawElementBasic(box, ctx) {
+    row(box, "ID", (data.screen || {}).id + "#" + ctx.id);
+    if (ctx.removed) {
+      row(box, "종류", ctx.layer.type);
+      row(box, "부모", ctx.layer.parent || "-");
       return;
     }
-    var p = data.props[selected];
-    var vis = ((data.visibility || {})[current] || {})[selected];
-    propsBody.appendChild(make("div", "ss-prop-head", show(p.name) === "-" ? selected : show(p.name)));
-    row(propsBody, "ID", sc.id + "#" + selected);
-    row(propsBody, "종류", show(p.type) + (p.legacy_type ? " (" + p.legacy_type + ")" : ""));
-    row(propsBody, "부모", p.parent || "-");
-    row(propsBody, "노출", chip(vis === "shown" ? "노출" : vis === "hidden" ? "숨김" : "노출 미지정", null, "is-" + (vis || "unspecified")));
-    if (p.visible_in !== null && p.visible_in !== undefined) { row(propsBody, "노출 상태", p.visible_in); }
-    var pv = p.props && typeof p.props === "object" ? p.props : {};
-    Object.keys(pv).forEach(function (k) { row(propsBody, labels[k] || k, pv[k]); });
-    if (p.description) { row(propsBody, "설명", p.description); }
-    if (p.a11y) { row(propsBody, "접근성", p.a11y); }
-    if (p.type === "container") {
-      var lay = p.layout && typeof p.layout === "object" ? p.layout : {};
-      row(propsBody, "배치", Object.keys(lay).length ? lay : "-");
-      row(propsBody, "스크롤", p.scroll === true ? "예" : "아니오");
-      var kids = (data.layers || []).filter(function (l) { return l.parent === selected; });
-      var kidBox = make("span");
-      kids.forEach(function (l) { kidBox.appendChild(chip(l.id, l.id)); });
-      row(propsBody, "자식", kids.length ? kidBox : "-");
-    }
-    if (p.actions && p.actions.length) {
-      row(propsBody, "동작", p.actions.map(function (a) { return a.state + ": " + show(a.when) + " → " + show(a.to); }).join("\n"));
-    }
-    if (p.open && p.open.length) { row(propsBody, "미확정", p.open.join("\n")); }
+    row(box, "종류", show(ctx.p.type) + (ctx.p.legacy_type ? " (" + ctx.p.legacy_type + ")" : ""));
+    row(box, "부모", ctx.p.parent || "-");
+  }
+  var VIS_TITLE = { shown: "보임", hidden: "숨김", unspecified: "노출 미지정" };
+  function drawVisibility(box, ctx) {
+    // 그 요소 버전의 상태만 칩으로 둔다. 지금 상태가 그 버전에 없으면 "지금" 칩이 없다
+    var ids = ctx.removed ? (cmp.before.states || []) : (data.states || []).map(function (s) { return s.id; });
+    var visAll = ctx.removed ? (cmp.before.visibility || {}) : (data.visibility || {});
+    if (!ids.length) { return; }
+    var list = make("div", "ss-vis-list");
+    ids.forEach(function (sid) {
+      var v = (visAll[sid] || {})[ctx.id];
+      if (v !== "shown" && v !== "hidden") { v = "unspecified"; }
+      var c = make("button", "ss-vis is-" + v + (sid === current ? " is-current" : ""), sid);
+      c.type = "button";
+      c.setAttribute("data-state", sid);
+      c.setAttribute("title", VIS_TITLE[v]);
+      // 화면 읽기 이름에 노출 값과 "지금"을 싣는다(title만으로는 읽히지 않을 수 있다)
+      c.setAttribute("aria-label", sid + " · " + VIS_TITLE[v] + (sid === current ? " · 지금" : ""));
+      if (sid === current) { c.setAttribute("aria-current", "true"); c.appendChild(make("small", "", "지금")); }
+      list.appendChild(c);
+    });
+    box.appendChild(list);
+    if (!ctx.removed && !empty(ctx.p.visible_in)) { row(box, "지정", ctx.p.visible_in); }
+  }
+  function drawElementProps(box, ctx) {
+    if (ctx.removed) { return; }
+    var p = ctx.p, pv = p.props && typeof p.props === "object" ? p.props : {};
+    Object.keys(pv).forEach(function (k) { row(box, labels[k] || k, pv[k]); });
+    if (!empty(p.description)) { row(box, "설명", p.description); }
+    if (!empty(p.a11y)) { row(box, "접근성", p.a11y); }
+  }
+  function drawLayout(box, ctx) {
+    if (ctx.removed || ctx.p.type !== "container") { return; }
+    var p = ctx.p, lay = p.layout && typeof p.layout === "object" ? p.layout : {};
+    row(box, "배치", Object.keys(lay).length ? lay : "-");
+    row(box, "스크롤", p.scroll === true ? "예" : "아니오");
+    var kids = (data.layers || []).filter(function (l) { return l.parent === ctx.id; });
+    var kidBox = make("span");
+    kids.forEach(function (l) { kidBox.appendChild(chip(l.id, l.id)); });
+    row(box, "자식", kids.length ? kidBox : "-");
+  }
+  function drawActions(box, ctx) {
+    if (ctx.removed) { return; }
+    (ctx.p.actions || []).forEach(function (a) { row(box, a.state, show(a.when) + " → " + show(a.to)); });
+  }
+  function drawElementChecks(box, ctx) { if (!ctx.removed) { checkRows(box, "element", ctx.id); } }
+  function drawDiff(box, ctx) { compareRows(box, ctx.id); }
+  function drawOpen(box, ctx) {
+    if (ctx.removed) { return; }
+    (ctx.p.open || []).forEach(function (text, i) { row(box, String(i + 1), text); });
+  }
+  function drawElementHistory(box, ctx) {
+    if (ctx.removed) { return; }
     var hb = make("span");
-    (p.history || []).forEach(function (v) { hb.appendChild(make("span", "ss-chip", v)); });
+    (ctx.p.history || []).forEach(function (v) { hb.appendChild(make("span", "ss-chip", v)); });
     var all = make("button", "ss-chip", "전체 보기");
     all.type = "button";
     all.addEventListener("click", function () { openTab("history"); });
     hb.appendChild(all);
-    row(propsBody, "요소 이력", hb);
-    checkRows("element", selected);
-    compareRows(selected);
+    row(box, "버전", hb);
+  }
+
+  /* 화면 섹션 */
+  function drawScreenBasic(box) {
+    var sc = data.screen || {};
+    row(box, "ID", sc.id);
+    row(box, "이름", sc.name);
+    row(box, "제목", sc.title);
+    row(box, "앱", sc.app);
+    row(box, "버전", sc.version + (sc.parent_version ? " (부모 " + sc.parent_version + ")" : ""));
+    row(box, "schema", sc.schema_version);
+  }
+  function drawEntry(box) {
+    var entry = (data.screen || {}).entry;
+    if (empty(entry)) { return; }
+    if (!Array.isArray(entry)) { row(box, "진입", entry); return; }
+    // 모델 정규화는 객체가 아닌 항목을 그대로 넘긴다. 그런 항목은 내용을 그대로 보인다
+    entry.forEach(function (e) {
+      if (e && typeof e === "object" && !Array.isArray(e)) { row(box, show(e.from), e.when); } else { row(box, "진입", e); }
+    });
+  }
+  function drawNext(box) {
+    ((data.screen || {}).next || []).forEach(function (n) {
+      // 키는 목적지(짧다), 값은 조건과 전환 방식. 조건 문장은 길어서 키 열에 두면 여러 줄로 깨진다. 전환 방식이 없으면 괄호를 붙이지 않는다
+      row(box, show(n.to), show(n.when) + (empty(n.transition) ? "" : " (" + show(n.transition) + ")"));
+    });
+  }
+  function drawSummary(box) {
+    var c = (data.screen || {}).counts || {};
+    row(box, "요소", c.elements);
+    row(box, "상태", c.states);
+    row(box, "미확정", c.open === null ? "알 수 없음" : c.open);
+  }
+  function drawScreenChecks(box) { checkRows(box, "screen", null); }
+
+  // 섹션 종류. 섹션을 더하려면 표에 줄 하나를 더한다. 이력 섹션(history)은 #80 타임라인이 들어올 자리다
+  var ELEMENT_SECTIONS = [
+    { id: "basic", title: "기본", draw: drawElementBasic },
+    { id: "visibility", title: "노출 상태", draw: drawVisibility },
+    { id: "props", title: "기획 속성", draw: drawElementProps },
+    { id: "layout", title: "배치", draw: drawLayout },
+    { id: "actions", title: "동작", draw: drawActions },
+    { id: "checks", title: "검사", draw: drawElementChecks },
+    { id: "diff", title: "변경", draw: drawDiff },
+    { id: "open", title: "미확정", draw: drawOpen },
+    { id: "history", title: "이력", draw: drawElementHistory }
+  ];
+  var SCREEN_SECTIONS = [
+    { id: "basic", title: "기본", draw: drawScreenBasic },
+    { id: "entry", title: "진입", draw: drawEntry },
+    { id: "next", title: "다음 화면", draw: drawNext },
+    { id: "summary", title: "요약", draw: drawSummary },
+    { id: "checks", title: "검사", draw: drawScreenChecks },
+    { id: "diff", title: "변경", draw: drawDiff }
+  ];
+  function renderSections(list, ctx) {
+    list.forEach(function (s) {
+      var box = make("section", "ss-prop-section");
+      box.setAttribute("data-section", s.id);
+      box.appendChild(make("h3", "", s.title));
+      s.draw(box, ctx);
+      if (box.childNodes.length > 1) { propsBody.appendChild(box); }
+    });
+  }
+  function renderProps() {
+    if (!propsBody) { return; }
+    // 다시 그리면 누른 상태 칩도 새로 만들어진다. 칩에 있던 키보드 포커스를 같은 상태 칩으로 옮긴다
+    var focused = document.activeElement;
+    var keepFocus = focused && propsBody.contains(focused) && focused.classList.contains("ss-vis") ? focused.getAttribute("data-state") : null;
+    renderPropsBody();
+    if (keepFocus !== null) {
+      var again = Array.prototype.filter.call(propsBody.querySelectorAll(".ss-vis[data-state]"), function (c) { return c.getAttribute("data-state") === keepFocus; })[0];
+      if (again) { again.focus(); }
+    }
+  }
+  function renderPropsBody() {
+    propsBody.textContent = "";
+    if (selected === null) {
+      propsBody.appendChild(make("div", "ss-prop-head", "화면"));
+      renderSections(SCREEN_SECTIONS, { id: null, p: null, removed: false, layer: null });
+      return;
+    }
+    var p = (data.props && data.props[selected]) || null;
+    if (!p) {
+      var layer = (cmp.before.layers || []).filter(function (l) { return l.id === selected; })[0] || {};
+      propsBody.appendChild(make("div", "ss-prop-head", layer.name || selected));
+      renderSections(ELEMENT_SECTIONS, { id: selected, p: null, removed: true, layer: layer });
+      return;
+    }
+    propsBody.appendChild(make("div", "ss-prop-head", show(p.name) === "-" ? selected : show(p.name)));
+    renderSections(ELEMENT_SECTIONS, { id: selected, p: p, removed: false, layer: null });
   }
 
   /* 이력 패널 */

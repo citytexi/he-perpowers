@@ -107,6 +107,14 @@ components:
   prop-row:
     typography: "{typography.label}"
     padding: "{spacing.xs} 0"
+  prop-section:
+    padding: "{spacing.xs} 0 {spacing.sm}"
+  vis:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.full}"
+    padding: "0 {spacing.sm}"
   canvasbar:
     backgroundColor: "{colors.bg}"
     padding: "{spacing.xs} {spacing.md}"
@@ -191,11 +199,13 @@ CSS 변수: `--ss-text-<키>`(크기), `--ss-weight-<키>`, `--ss-leading-<키>`
 | `tool` | `.ss-tool` | 아이콘·글자 버튼. 바탕 없음(확대 막대 버튼, 패널 버튼). 접기 버튼 `.ss-fold`는 테두리 없는 변형 |
 | `toggle` | `.ss-toggle` | 체크 상자와 글자. 체크 색은 `primary` |
 | `select` | `.ss-select` | 선택 상자. 화살표는 브라우저 것을 쓴다 |
-| `chip` | `.ss-chip` | 노출(`is-shown`, `ok`), 숨김(`is-hidden`, 흐림), 미지정(`is-unspecified`, 점선), 버전 변형: 현행(`is-current`, `primary` 테두리·`primary-bg` 바탕, "현행" 글자 `primary`), 그리지 못함(`is-dim`, 점선, 바탕 없음, `text-dim`, 링크 없음). 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
+| `chip` | `.ss-chip` | 노출 표시는 `vis`가 맡는다. 버전 변형: 현행(`is-current`, `primary` 테두리·`primary-bg` 바탕, "현행" 글자 `primary`), 그리지 못함(`is-dim`, 점선, 바탕 없음, `text-dim`, 링크 없음). 상태 변형은 캔버스 위 칩 줄의 `.ss-center .ss-tab`이고 현재 상태는 `primary-bg`와 `primary` |
 | `badge` | `.ss-badge`, `.ss-dk` | 경고 개수 배지(`warn`). 비교 표시 배지 `.ss-dk`는 `add` `mod` `mov` `del` `warn` 바탕에 `bg` 글자 |
 | `panel` | `.ss-panel` | 패널 머리(`h2`)와 본문. 글자는 머리 `h2`가 정한다: `caption`, `text-dim` |
 | `layer` | `.ss-layer` | 레이어 줄. 올림 `raise`, 선택 `primary-bg`, 흐림 `is-dim` |
-| `prop-row` | `.ss-prop-row` | 속성 줄. 키 `text-dim`, 값 `text` |
+| `prop-row` | `.ss-prop-row` | 속성 줄. 2열 격자, 키 열 `6em`. 키 `text-dim`, 값 `text`. 긴 키와 값은 각자 칸 안에서 줄을 바꾼다 |
+| `prop-section` | `.ss-prop-section` | 속성 패널 섹션. 위 `line` 1px 구분선(첫 섹션은 없음). 제목 `h3`은 `caption` 크기, `title` 굵기, `text-dim`, 최소 높이 `xl`. 값이 없는 섹션은 그리지 않는다. 섹션 종류와 순서는 `viewer.js`의 섹션 표(`ELEMENT_SECTIONS`, `SCREEN_SECTIONS`)가 정한다 |
+| `vis` | `.ss-vis` | 속성 패널 노출 상태 섹션의 상태 칩. 그 요소 버전에 있는 상태마다 하나(칩 줄 `.ss-vis-list`). 테두리가 노출이다: 보임(`is-shown`, `ok` 테두리·글자), 숨김(`is-hidden`, `text-dim` 글자), 미지정(`is-unspecified`, 점선, `text-dim`). 지금 상태(`is-current`)는 `primary-bg` 바탕과 `primary` "지금" 꼬리표. 올림 `raise`. 누르면 그 상태로 간다. 최소 높이 `xl`. 속성 패널 안 칩(`.ss-chip`)도 최소 높이 `xl` |
 | `frame-label` | `.ss-frame-label` | 캔버스 칸 위 이름표. 상태 ID와 종류 라벨. 현재 상태는 `primary`. 비교 모드에서는 앞에 행 이름(`as-is · `, `to-be · `)이 붙는다 |
 | `row-head` | `.ss-row-head` | 캔버스 행 머리. 비교 모드에서 행마다 "as-is · 버전", "to-be · 버전". 칸 줄 위에 떠서 행 폭을 늘리지 않는다. 검사 모드에서는 감춘다 |
 | `canvasbar` | `.ss-canvasbar` | 캔버스 아래 바닥 줄. 왼쪽 안내 문장(한 줄, 넘치면 말줄임), 오른쪽 확대 막대 |

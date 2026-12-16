@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM, VirtualConsole } from "jsdom";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html", "list.html", "index.html"];
+const NAMES = ["inspect.html", "first.html", "missing.html", "diff.html", "list.html", "index.html", "removed.html"];
 const NARROW_QUERY = "(max-width: 1099px)";
 
 let cached = null;
@@ -53,11 +53,25 @@ function stubMatchMedia(w, state) {
   return lists;
 }
 
+// #ss-data JSON을 data(obj)로 고친 HTML. 스크립트 안이라 "</"는 "<\/"로 다시 쓴다
+function editData(html, data) {
+  const open = '<script type="application/json" id="ss-data">';
+  const start = html.indexOf(open);
+  if (start < 0) throw new Error("no #ss-data");
+  const from = start + open.length;
+  const to = html.indexOf("</script>", from);
+  const obj = JSON.parse(html.slice(from, to));
+  data(obj);
+  return html.slice(0, from) + JSON.stringify(obj).replace(/<\//g, "<\\/") + html.slice(to);
+}
+
 // name 픽스처를 열고 페이지 스크립트를 돌린다. hash는 "#" 없이 준다. setup(window)은 스크립트가 돌기 전에 불린다(배치 대역 등)
-export async function open(name, { hash = "", narrow = false, hover = false, setup = null } = {}) {
+// data(obj)는 페이지 데이터(#ss-data)를 열기 전에 고친다(픽스처에 없는 값을 시험할 때)
+export async function open(name, { hash = "", narrow = false, hover = false, setup = null, data = null } = {}) {
   const paths = await fixtures();
   if (!paths[name]) throw new Error("unknown fixture: " + name);
-  const html = readFileSync(paths[name], "utf-8");
+  const raw = readFileSync(paths[name], "utf-8");
+  const html = data ? editData(raw, data) : raw;
   const state = { narrow };
   let lists = [];
   // 스크립트 예외는 jsdom이 삼키므로 모아 두었다가 실패로 올린다

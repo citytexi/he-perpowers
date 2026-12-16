@@ -234,16 +234,29 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-check-row.is-pass { color: var(--ss-ok); }
 .ss-check-row.is-fail { color: var(--ss-warn); }
 
-/* 속성 줄(prop-row), 칩(chip) */
+/* 속성 섹션(prop-section): 제목 줄과 위 구분선. 섹션 종류는 viewer.js의 섹션 표가 정한다 */
 .ss-prop-head { margin: var(--ss-space-md) 0 var(--ss-space-xs); font-size: var(--ss-text-label); font-weight: var(--ss-weight-title); }
-.ss-prop-row { display: flex; gap: var(--ss-space-sm); margin: 0; padding: var(--ss-space-xs) 0; font-size: var(--ss-text-label); line-height: var(--ss-leading-label); }
-.ss-prop-key { flex: 0 0 6em; color: var(--ss-text-dim); }
-.ss-prop-val { flex: 1; white-space: pre-line; overflow-wrap: anywhere; }
+.ss-prop-section { padding: var(--ss-space-xs) 0 var(--ss-space-sm); border-top: 1px solid var(--ss-line); }
+.ss-prop-section:first-of-type { border-top: 0; }
+.ss-prop-section h3 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
+/* 속성 줄(prop-row): 2열 격자. 키 열 폭이 고정이라 값이 줄마다 같은 자리에서 시작한다. 긴 키와 값은 칸 안에서 줄을 바꾼다 */
+.ss-prop-row { display: grid; grid-template-columns: 6em 1fr; column-gap: var(--ss-space-sm); align-items: baseline; margin: 0; padding: var(--ss-space-xs) 0; font-size: var(--ss-text-label); line-height: var(--ss-leading-label); }
+.ss-prop-key { color: var(--ss-text-dim); overflow-wrap: anywhere; }
+.ss-prop-val { min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+/* 상태 칩(vis): 노출 상태 섹션에서 상태마다 하나. 테두리는 노출(보임 ok, 숨김 흐림, 미지정 점선), 지금 상태는 primary-bg 바탕과 "지금" 꼬리표. 누르면 그 상태로 간다 */
+.ss-vis-list { display: flex; flex-wrap: wrap; gap: var(--ss-space-xs); padding: var(--ss-space-xs) 0; }
+.ss-vis { appearance: none; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ss-space-xs); min-height: var(--ss-space-xl); padding: 0 var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-full); background: var(--ss-panel); color: var(--ss-text); font: inherit; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); cursor: pointer; }
+.ss-vis:hover { background: var(--ss-raise); }
+.ss-vis.is-shown { border-color: var(--ss-ok); color: var(--ss-ok); }
+.ss-vis.is-hidden { color: var(--ss-text-dim); }
+.ss-vis.is-unspecified { border-style: dashed; color: var(--ss-text-dim); }
+.ss-vis.is-current { background: var(--ss-primary-bg); }
+.ss-vis.is-current small { color: var(--ss-primary); font-size: var(--ss-text-caption); }
+/* 칩(chip) */
 .ss-chip { display: inline-block; appearance: none; border: 1px solid var(--ss-line); border-radius: var(--ss-radius-full); padding: 0 var(--ss-space-sm); margin: 0 var(--ss-space-xs) var(--ss-space-xs) 0; background: var(--ss-panel); color: var(--ss-text); font: inherit; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); cursor: pointer; }
 .ss-chip:hover { background: var(--ss-raise); }
-.ss-chip.is-shown { border-color: var(--ss-ok); color: var(--ss-ok); }
-.ss-chip.is-hidden { color: var(--ss-text-dim); }
-.ss-chip.is-unspecified { border-style: dashed; }
+/* 속성 패널 안 칩(자식, 이력)은 누르는 크기 최소 24px(xl) */
+[data-panel-body="props"] .ss-chip { box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--ss-space-xl); }
 /* 버전 변형(목록 페이지): 현행, 그리지 못함 */
 a.ss-chip { text-decoration: none; }
 .ss-chip.is-current { border-color: var(--ss-primary); background: var(--ss-primary-bg); color: var(--ss-text); }
