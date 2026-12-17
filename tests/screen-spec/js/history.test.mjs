@@ -118,3 +118,8 @@ test("josa by last digit", async () => {
     assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, want);
   }
 });
+
+test("josa fallback when parent_version is null", async () => {
+  const { document } = await open("inspect.html", { data: (o) => { o.screen.parent_version = null; } });
+  assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, "직전 버전과 비교");
+});
