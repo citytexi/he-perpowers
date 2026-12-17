@@ -712,15 +712,35 @@
 
   /* 이력 패널 */
   var BUMP = { major: "메이저", minor: "마이너", patch: "패치" };
+  // "<버전>과/와 비교": 버전 끝 숫자의 받침(영·일·이·삼·사·오·육·칠·팔·구)에 맞춰 조사를 고른다
+  var JOSA = { 0: "과", 1: "과", 2: "와", 3: "과", 4: "와", 5: "와", 6: "과", 7: "과", 8: "과", 9: "와" };
+  function compareLabel(v) {
+    var last = typeof v === "string" ? v.charAt(v.length - 1) : "";
+    return /^[0-9]$/.test(last) ? v + JOSA[last] + " 비교" : "직전 버전과 비교";
+  }
   function renderHistory() {
     if (!historyBody) { return; }
     historyBody.textContent = "";
     var h = data.history || {};
+    var rowsData = h.rows || [];
+    var thisVersion = (data.screen || {}).version;
+    var hasCurrent = rowsData.some(function (r) { return r.version === thisVersion; });
     if (h.error) { historyBody.appendChild(make("p", "ss-hist-error", "개정 이력을 읽을 수 없음: " + h.error)); }
-    if (mode === "compare") { renderUnexplained(); }
-    (h.rows || []).forEach(function (r) {
-      var box = make("section", "ss-hist-row");
-      box.appendChild(make("h3", "", r.version + " · " + r.kind + (r.bump ? " · " + BUMP[r.bump] : "") + " · " + (r.date || "")));
+    // 이 페이지 버전과 같은 행이 없으면(문서·모델 어긋남) 경고 묶음을 타임라인 위에 따로 둔다
+    if (mode === "compare" && !hasCurrent) { renderUnexplained(historyBody); }
+    if (!rowsData.length) { return; }
+    var list = make("ol", "ss-timeline");
+    rowsData.forEach(function (r) {
+      var isCur = r.version === thisVersion;
+      var box = make("li", "ss-hist-row" + (isCur ? " is-current" : ""));
+      box.setAttribute("data-version", r.version);
+      if (isCur) { box.setAttribute("aria-current", "true"); }
+      var head = make("div", "ss-hist-head");
+      head.appendChild(make("h3", "ss-hist-version", r.version));
+      head.appendChild(make("span", "ss-tag", r.kind));
+      if (r.bump) { head.appendChild(make("span", "ss-tag", BUMP[r.bump])); }
+      if (r.date) { head.appendChild(make("span", "ss-hist-date", r.date)); }
+      box.appendChild(head);
       (r.items || []).forEach(function (it) {
         var related = selected !== null && (it.ids || []).some(function (t) { return t.slice(1) === selected; });
         var line = make("div", "ss-hist-item" + (related ? " is-related" : ""));
@@ -728,16 +748,32 @@
         (it.ids || []).forEach(function (t) { line.appendChild(chip(t, t.slice(1))); });
         box.appendChild(line);
       });
-      historyBody.appendChild(box);
+      if (isCur) {
+        if (mode === "compare") {
+          renderUnexplained(box);
+        } else if (cmp && !cmpOnly) {
+          var btn = make("button", "ss-hist-compare", compareLabel((data.screen || {}).parent_version));
+          btn.type = "button";
+          btn.addEventListener("click", function () {
+            go("compare", current);
+            // 이력을 다시 그리면 이 버튼이 사라지므로 키보드 포커스를 상단 비교 모드 버튼으로 옮긴다
+            var m = document.querySelector(".ss-mode[data-mode='compare']");
+            if (m) { m.focus(); }
+          });
+          box.appendChild(btn);
+        }
+      }
+      list.appendChild(box);
     });
+    historyBody.appendChild(list);
   }
 
-  function renderUnexplained() {
-    var dv = cmp.diff, box = make("section", "ss-hist-row is-unexplained");
+  function renderUnexplained(parent) {
+    var dv = cmp.diff, box = make("div", "ss-hist-unexplained");
     box.appendChild(make("h3", "", "이력에 없는 변경 · " + (dv.from || {}).version + " → " + (dv.to || {}).version));
     if (dv.history && dv.history.available === false) {
       box.appendChild(make("div", "ss-hist-item", "판정 불가: " + show(dv.history.error)));
-      historyBody.appendChild(box);
+      parent.appendChild(box);
       return;
     }
     var n = 0;
@@ -757,7 +793,7 @@
       });
     });
     if (!n) { box.appendChild(make("div", "ss-hist-item", "없음")); }
-    historyBody.appendChild(box);
+    parent.appendChild(box);
   }
 
   setZoom(100);

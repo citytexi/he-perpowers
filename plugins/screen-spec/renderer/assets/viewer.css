@@ -304,12 +304,26 @@ a.ss-chip.is-current:hover { background: var(--ss-raise); }
 .ss-chip.is-dim { border-style: dashed; background: none; color: var(--ss-text-dim); cursor: default; }
 
 /* 이력 패널 */
-.ss-hist-row { border-top: 1px solid var(--ss-line); padding: var(--ss-space-sm) 0; margin: 0; }
-.ss-hist-row h3 { margin: 0; font-size: var(--ss-text-body); font-weight: var(--ss-weight-title); }
+.ss-timeline { list-style: none; margin: 0; padding: 0; }
+.ss-hist-row { position: relative; margin: 0; padding: 0 0 var(--ss-space-lg) var(--ss-space-xl); }
+.ss-hist-row::before { content: ""; position: absolute; left: var(--ss-space-xs); top: var(--ss-space-sm); bottom: calc(var(--ss-space-sm) * -1); border-left: 1px solid var(--ss-line); }
+.ss-hist-row:last-child { padding-bottom: 0; }
+.ss-hist-row:last-child::before { display: none; }
+.ss-hist-row::after { content: ""; position: absolute; left: 0; top: var(--ss-space-xs); box-sizing: border-box; width: var(--ss-space-sm); height: var(--ss-space-sm); border: 1px solid var(--ss-text-dim); border-radius: var(--ss-radius-full); background: var(--ss-panel); }
+.ss-hist-row.is-current::after { border-color: var(--ss-primary); background: var(--ss-primary); }
+.ss-hist-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-space-xs) var(--ss-space-sm); margin: 0 0 var(--ss-space-xs); }
+.ss-hist-version { margin: 0; font-size: var(--ss-text-body); font-weight: var(--ss-weight-title); }
+.ss-hist-row.is-current .ss-hist-version { color: var(--ss-primary); }
+.ss-tag { display: inline-block; border-radius: var(--ss-radius-full); background: var(--ss-raise); padding: 0 var(--ss-space-sm); color: var(--ss-text-dim); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-label); line-height: var(--ss-leading-caption); }
+.ss-hist-date { margin-left: auto; color: var(--ss-text-dim); font-size: var(--ss-text-label); line-height: var(--ss-leading-label); }
 .ss-hist-item { margin: var(--ss-space-xs) 0; padding: var(--ss-space-xs) var(--ss-space-xs); border-radius: var(--ss-radius-sm); font-size: var(--ss-text-label); }
 .ss-hist-item.is-related { background: var(--ss-primary-bg); }
+.ss-hist-compare { appearance: none; margin: var(--ss-space-sm) 0 0; padding: var(--ss-space-xs) var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-sm); background: none; color: var(--ss-text); font: inherit; font-size: var(--ss-text-label); cursor: pointer; }
+.ss-hist-compare:hover { background: var(--ss-raise); }
+.ss-hist-unexplained { margin: var(--ss-space-sm) 0 0; padding: var(--ss-space-sm); border: 1px solid var(--ss-warn); border-radius: var(--ss-radius-sm); }
+[data-panel-body="history"] > .ss-hist-unexplained { margin: 0 0 var(--ss-space-lg); }
+.ss-hist-unexplained h3 { margin: 0 0 var(--ss-space-xs); color: var(--ss-warn); font-size: var(--ss-text-label); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-label); }
 .ss-hist-error { color: var(--ss-del); }
-.ss-hist-row.is-unexplained h3 { color: var(--ss-warn); }
 .ss-reason { border-left: 2px solid var(--ss-add); padding-left: var(--ss-space-xs); }
 .ss-reason.is-warn { border-left-color: var(--ss-warn); }
 
