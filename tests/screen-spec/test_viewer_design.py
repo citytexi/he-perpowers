@@ -648,6 +648,20 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("border-style: dashed", rules[".ss-chip.is-dim"])
         self.assertIn("var(--ss-text-dim)", rules[".ss-chip.is-dim"])
 
+    def test_flow_targets_min_24px(self):
+        """흐름 바 노드(링크)는 최소 24px(xl)다."""
+        self.assertIn("min-height: var(--ss-space-xl)", dict(self.rules())[".ss-flow-node"])
+
+    def test_flow_bar_caps_height(self):
+        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리에서 줄어들지 않는다(#80)."""
+        rules = dict(self.rules())
+        self.assertIn("max-height: calc(var(--ss-space-xl) * 5)", rules[".ss-flow-bar"])
+        self.assertIn("overflow: auto", rules[".ss-flow-bar"])
+        self.assertIn("flex: none", rules['[data-slot="center-bottom"]'])
+
+    def test_flow_link_focus_visible(self):
+        self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])
+
     def test_index_targets_min_24px(self):
         """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
         body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]

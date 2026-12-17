@@ -136,7 +136,7 @@ def _renderable(ctx, rel, issues):
 
 def out_rel(model_rel, suffix):
     """raw/<앱>/<화면 폴더>/<모델 파일>.screen.yaml -> build/screens/<앱>/<화면 폴더>/<stem><suffix>. 조각은 모두 NFC."""
-    parts = [_nfc(p) for p in model_rel.split("/")]
+    parts = [nfc(p) for p in model_rel.split("/")]
     stem = parts[-1][:-len(MODEL_SUFFIX)] if parts[-1].endswith(MODEL_SUFFIX) else parts[-1]
     return OUT_DIR + "/".join(parts[1:-1]) + "/" + stem + suffix
 
@@ -145,7 +145,7 @@ def is_current(ctx, doc_rel):
     """위키 sources 페이지 프론트매터가 `status: current`인가. 읽을 수 없으면 아니다."""
     if doc_rel is None:
         return False
-    stem = _nfc(doc_rel.rsplit("/", 1)[-1])[:-len(".md")]
+    stem = nfc(doc_rel.rsplit("/", 1)[-1])[:-len(".md")]
     try:
         front = specdoc.parse(ctx.read_wiki_text(SOURCES_DIR + stem + ".md")).frontmatter
     except (OSError, ValueError):
@@ -153,7 +153,7 @@ def is_current(ctx, doc_rel):
     return isinstance(front, dict) and front.get("status") == "current"
 
 
-def _nfc(s):
+def nfc(s):
     return unicodedata.normalize("NFC", s)
 
 
