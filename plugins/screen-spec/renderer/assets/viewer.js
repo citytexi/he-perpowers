@@ -736,7 +736,7 @@
       box.setAttribute("data-version", r.version);
       if (isCur) { box.setAttribute("aria-current", "true"); }
       var head = make("div", "ss-hist-head");
-      head.appendChild(make("b", "ss-hist-version", r.version));
+      head.appendChild(make("h3", "ss-hist-version", r.version));
       head.appendChild(make("span", "ss-tag", r.kind));
       if (r.bump) { head.appendChild(make("span", "ss-tag", BUMP[r.bump])); }
       if (r.date) { head.appendChild(make("span", "ss-hist-date", r.date)); }
@@ -754,7 +754,12 @@
         } else if (cmp && !cmpOnly) {
           var btn = make("button", "ss-hist-compare", compareLabel((data.screen || {}).parent_version));
           btn.type = "button";
-          btn.addEventListener("click", function () { go("compare", current); });
+          btn.addEventListener("click", function () {
+            go("compare", current);
+            // 이력을 다시 그리면 이 버튼이 사라지므로 키보드 포커스를 상단 비교 모드 버튼으로 옮긴다
+            var m = document.querySelector(".ss-mode[data-mode='compare']");
+            if (m) { m.focus(); }
+          });
           box.appendChild(btn);
         }
       }

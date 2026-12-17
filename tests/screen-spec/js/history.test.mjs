@@ -123,3 +123,41 @@ test("josa fallback when parent_version is null", async () => {
   const { document } = await open("inspect.html", { data: (o) => { o.screen.parent_version = null; } });
   assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, "직전 버전과 비교");
 });
+
+test("compare button keeps keyboard focus on the compare mode button", async () => {
+  const { document, window, click } = await open("inspect.html");
+  const p = nextHash(window);
+  click(hist(document).querySelector(".ss-hist-compare"));
+  await p;
+  assert.equal(document.activeElement, document.querySelector('.ss-mode[data-mode="compare"]'));
+});
+
+test("version is a heading", async () => {
+  const { document } = await open("inspect.html");
+  const v = rows(document)[0].querySelector(".ss-hist-head .ss-hist-version");
+  assert.equal(v.tagName, "H3");
+});
+
+test("inspect mode without a matching row: no button", async () => {
+  const { document } = await open("inspect.html", { data: (o) => { o.screen.version = "v9.9.9"; } });
+  assert.equal(hist(document).querySelectorAll(".ss-hist-compare").length, 0);
+});
+
+test("compare mode: history unavailable shows 판정 불가 under current row", async () => {
+  const { document } = await open("inspect.html", { hash: "compare/", data: (o) => { o.compare.diff.history = { available: false, error: "x" }; } });
+  const box = rows(document)[0].querySelector(".ss-hist-unexplained");
+  assert.ok(box);
+  assert.ok(box.textContent.includes("판정 불가: x"));
+});
+
+test("compare mode: no unexplained shows 없음 under current row", async () => {
+  const { document } = await open("inspect.html", { hash: "compare/" });
+  const box = rows(document)[0].querySelector(".ss-hist-unexplained");
+  assert.ok(box);
+  assert.ok(box.textContent.includes("없음"));
+});
+
+test("josa fallback when parent_version does not end in a digit", async () => {
+  const { document } = await open("inspect.html", { data: (o) => { o.screen.parent_version = "draft"; } });
+  assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, "직전 버전과 비교");
+});
