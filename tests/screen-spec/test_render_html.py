@@ -260,7 +260,7 @@ class FlowBarTest(unittest.TestCase):
         self.assertEqual(bar.count('data-kind="external"'), 2)
         self.assertEqual(bar.count('data-kind="missing"'), 2)
         self.assertEqual(bar.count('aria-current="page"'), 1)
-        self.assertEqual(bar.count('<span class="ss-chip">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
         self.assertNotIn("<a ", bar)
         self.assertIn('<p class="ss-flow-head">진입</p>', bar)
         self.assertIn('<p class="ss-flow-head">다음 화면</p>', bar)
@@ -306,7 +306,8 @@ class FlowBarTest(unittest.TestCase):
 
     def test_flow_no_transition_no_chip(self):
         bar = flow_bar(render_screen(collect(with_v010()).inputs[0]))
-        self.assertNotIn("ss-chip", bar)
+        self.assertNotIn("ss-flow-tr", bar)
+        self.assertNotIn("ss-chip", flow_bar(self.out))   # 전환 방식은 누를 수 있는 칩 모양을 쓰지 않는다(critique F3)
         self.assertEqual(bar.count('data-kind="missing"'), 2)
 
     def test_flow_icons_in_sprite(self):
@@ -318,7 +319,7 @@ class FlowBarTest(unittest.TestCase):
         from screen_spec.model import diff
         result = diff.compare(old.model, new.model, new.doc.history, from_version="v0.0.1", to_version="v0.1.0", screen_id="A-001")
         bar = flow_bar(html_viewer.render_diff_page(new, old, result))
-        self.assertEqual(bar.count('<span class="ss-chip">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
 
 
 class ViewerControlsTest(unittest.TestCase):

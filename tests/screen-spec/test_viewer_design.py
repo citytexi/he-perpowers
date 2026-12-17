@@ -659,6 +659,20 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("overflow: auto", rules[".ss-flow-bar"])
         self.assertIn("flex: none", rules['[data-slot="center-bottom"]'])
 
+    def test_flow_heads_align_top(self):
+        """진입·다음 화면 칸은 위에서 시작해 두 칸 머리가 같은 줄에 있고, 이 화면 노드만 세로 가운데다(헤드리스 확인에서 찾음)."""
+        rules = dict(self.rules())
+        self.assertIn("align-items: start", rules[".ss-flow-bar"])
+        self.assertIn("align-self: center", rules[".ss-flow-node.is-current"])
+
+    def test_flow_link_hover_not_current_border(self):
+        """링크 노드 올림은 raise 바탕이다. primary 테두리는 이 화면(is-current)과 포커스만 쓴다(critique F6)."""
+        rules = dict(self.rules())
+        self.assertIn("background: var(--ss-raise)", rules["a.ss-flow-node:hover"])
+        self.assertNotIn("primary", rules["a.ss-flow-node:hover"])
+        self.assertIn("color: var(--ss-text)", rules[".ss-flow-tr"])
+        self.assertNotIn("border", rules[".ss-flow-tr"])
+
     def test_flow_link_focus_visible(self):
         self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])
 

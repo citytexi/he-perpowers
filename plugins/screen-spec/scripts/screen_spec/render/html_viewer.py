@@ -452,7 +452,7 @@ def _flow_when(when):
 
 
 def _flow_chip(transition):
-    return f'<span class="ss-chip">{esc(transition)}</span>' if transition else ""
+    return f'<span class="ss-flow-tr">{esc(transition)}</span>' if transition else ""
 
 
 def _flow_col(side, head, rows):
