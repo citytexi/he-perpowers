@@ -1,7 +1,7 @@
 """레이어 줄의 요소 종류 아이콘 표.
 
 종류를 더하면 ICONS에 한 줄을 더한다. 표에 없는 종류는 `default` 아이콘으로 그린다.
-`screen`은 화면 줄, `hidden`은 숨김 표시(눈 감김)다. 페이지마다 sprite()를 한 번 넣고, 줄은 `<use href="#ss-i-<키>">`로 가져다 쓴다.
+`screen`은 화면 줄, `hidden`은 숨김 표시(눈 감김), `external`은 흐름 바의 앱 밖 노드다. 페이지마다 sprite()를 한 번 넣고, 줄은 `<use href="#ss-i-<키>">`로 가져다 쓴다.
 모양은 16×16 viewBox에 선만 쓰고 색은 CSS(currentColor)가 준다.
 """
 
@@ -20,8 +20,9 @@ ICONS = {
     "legacy": '<rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M2.5 13.5l11-11"/>',
     "default": '<path d="M8 3l5 5-5 5-5-5z"/>',
     "hidden": '<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>',
+    "external": '<path d="M9 2.5h4.5V7M13.5 2.5L7 9"/><path d="M11.5 9.5v4h-9v-9h4"/>',
 }
-_NOT_KINDS = ("default", "hidden")
+_NOT_KINDS = ("default", "hidden", "external")
 
 
 def icon_key(kind):

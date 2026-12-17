@@ -17,7 +17,7 @@ from lintcase import DOC2, FIXTURE02, M2, MODEL_DIR, STEM02, fixture02, with_v01
 from screen_spec import render  # noqa: E402
 from screen_spec.lint.core import build_context  # noqa: E402
 from screen_spec.model.normal import normalize  # noqa: E402
-from screen_spec.render import data, panels, source, visibility  # noqa: E402
+from screen_spec.render import data, flow, panels, source, visibility  # noqa: E402
 from screen_spec.yamlio import load_text  # noqa: E402
 
 V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
@@ -176,6 +176,60 @@ class TargetsTest(unittest.TestCase):
         self.assertEqual(source.ScreenInput.__dataclass_fields__["targets"].default_factory(), {})
 
 
+EXT = {"when": None, "kind": "external", "id": "external", "name": None}
+
+
+class FlowDataTest(unittest.TestCase):
+    """흐름 바 데이터: 대상 값 하나가 줄 하나, 종류는 FLOW_KINDS 키."""
+
+    def test_example_flow(self):
+        fl = data.panel_data(fixture_input())["flow"]
+        self.assertEqual(fl["entry"], [dict(EXT, when="앱 아이콘으로 실행"), dict(EXT, when="푸시 알림이나 딥링크로 실행")])
+        self.assertEqual(fl["next"][0], {"when": "앱 버전이 지원 범위이고 로그인 토큰이 유효함", "kind": "missing", "id": "H-001",
+                                         "name": None, "transition": "replace"})
+        self.assertEqual([(r["id"], r["kind"]) for r in fl["next"]], [("H-001", "missing"), ("A-002", "missing")])
+
+    def test_next_screen_kind_when_target_renders(self):
+        row = data.panel_data(fixture_input(lintcase.with_home(with_v010())))["flow"]["next"][0]
+        self.assertEqual((row["kind"], row["id"], row["name"]), ("screen", "H-001", "홈"))
+
+    def test_folder_without_renderable_version_is_missing_with_name(self):
+        edits = lintcase.with_home(dict(with_v010(), **{lintcase.HOME_MODEL: "schema_version: [\n"}))
+        row = data.panel_data(fixture_input(edits))["flow"]["next"][0]
+        self.assertEqual((row["kind"], row["name"]), ("missing", "홈"))
+
+    def test_many_targets_make_many_rows(self):
+        path, text = fixture02("    to: [H-001]\n", "    to: [H-001, A-002]\n")
+        rows = data.panel_data(fixture_input(with_v010({path: text})))["flow"]["next"]
+        self.assertEqual([(r["id"], r["when"]) for r in rows[:2]],
+                         [("H-001", "앱 버전이 지원 범위이고 로그인 토큰이 유효함"), ("A-002", "앱 버전이 지원 범위이고 로그인 토큰이 유효함")])
+        self.assertEqual(len(rows), 3)
+
+    def test_odd_values_do_not_raise(self):
+        inp = fixture_input()
+        inp.norm.entry = ["x", {"when": "w", "from": "H-001"}, {"when": "w", "from": [1, "external"]}, {"from": ["external"]}]
+        inp.norm.next = [None, {"when": "v", "to": "A-002", "transition": 3}]
+        fl = flow.build(inp, None)
+        self.assertEqual(fl["entry"], [{"when": "w", "kind": "missing", "id": "H-001", "name": None},
+                                       dict(EXT, when="w"), EXT])
+        self.assertEqual(fl["next"], [{"when": "v", "kind": "missing", "id": "A-002", "name": None, "transition": None}])
+
+    def test_kind_lookup_is_nfc(self):
+        import unicodedata
+        targets = {unicodedata.normalize("NFC", "홈-1"): source.FlowTarget("홈", "raw/a/b/c.screen.yaml")}
+        self.assertEqual(flow.flow_kind(unicodedata.normalize("NFD", "홈-1"), targets), "screen")
+        self.assertEqual(flow.flow_kind("external", targets), "external")
+        self.assertEqual(flow.flow_kind("Z-9", targets), "missing")
+
+    def test_kinds_table_keys(self):
+        from screen_spec.render import layer_icons
+        self.assertEqual(list(flow.FLOW_KINDS), ["screen", "missing", "external"])
+        self.assertEqual(flow.FLOW_KINDS["missing"].note, "기획 없음")
+        self.assertEqual([k.link for k in flow.FLOW_KINDS.values()], [True, False, False])
+        for kind in flow.FLOW_KINDS.values():
+            self.assertIn(kind.icon, layer_icons.ICONS)
+
+
 def el(eid, vis=None, kids=()):
     d = {"id": eid, "type": "container" if kids else "text"}
     if vis is not None:
@@ -237,7 +291,7 @@ class PanelDataTest(unittest.TestCase):
         self.d = data.panel_data(fixture_input())
 
     def test_top_keys(self):
-        self.assertEqual(sorted(self.d), ["checks", "compare", "default_state", "history", "inspect", "layers",
+        self.assertEqual(sorted(self.d), ["checks", "compare", "default_state", "flow", "history", "inspect", "layers",
                                           "props", "screen", "states", "visibility"])
         self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
         self.assertEqual(self.d["default_state"], "default")
@@ -357,7 +411,7 @@ class PanelDataTest(unittest.TestCase):
     def test_panel_registry(self):
         self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],
                          [("inspect", "mode", "검사"), ("compare", "mode", "비교"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"), ("checks", "left", "검사"),
-                          ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
+                          ("flow", "center-bottom", "흐름"), ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
 
     def test_json_stable(self):
         a = json.dumps(data.panel_data(fixture_input()), sort_keys=True, ensure_ascii=False)
