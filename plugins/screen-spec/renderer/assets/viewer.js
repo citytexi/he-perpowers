@@ -646,21 +646,6 @@
     row(box, "버전", sc.version + (sc.parent_version ? " (부모 " + sc.parent_version + ")" : ""));
     row(box, "schema", sc.schema_version);
   }
-  function drawEntry(box) {
-    var entry = (data.screen || {}).entry;
-    if (empty(entry)) { return; }
-    if (!Array.isArray(entry)) { row(box, "진입", entry); return; }
-    // 모델 정규화는 객체가 아닌 항목을 그대로 넘긴다. 그런 항목은 내용을 그대로 보인다
-    entry.forEach(function (e) {
-      if (e && typeof e === "object" && !Array.isArray(e)) { row(box, show(e.from), e.when); } else { row(box, "진입", e); }
-    });
-  }
-  function drawNext(box) {
-    ((data.screen || {}).next || []).forEach(function (n) {
-      // 키는 목적지(짧다), 값은 조건과 전환 방식. 조건 문장은 길어서 키 열에 두면 여러 줄로 깨진다. 전환 방식이 없으면 괄호를 붙이지 않는다
-      row(box, show(n.to), show(n.when) + (empty(n.transition) ? "" : " (" + show(n.transition) + ")"));
-    });
-  }
   function drawSummary(box) {
     var c = (data.screen || {}).counts || {};
     row(box, "요소", c.elements);
@@ -683,8 +668,6 @@
   ];
   var SCREEN_SECTIONS = [
     { id: "basic", title: "기본", draw: drawScreenBasic },
-    { id: "entry", title: "진입", draw: drawEntry },
-    { id: "next", title: "다음 화면", draw: drawNext },
     { id: "summary", title: "요약", draw: drawSummary },
     { id: "checks", title: "검사", draw: drawScreenChecks },
     { id: "diff", title: "변경", draw: drawDiff }
