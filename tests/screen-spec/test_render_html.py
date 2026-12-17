@@ -271,7 +271,11 @@ class FlowBarTest(unittest.TestCase):
         self.assertIn('<span class="ss-flow-node is-external" data-kind="external"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-external"/></svg>external</span>', bar)
         self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
-                      '<span class="ss-flow-node is-external"', bar)
+                      '<span class="ss-flow-hop"><span class="ss-flow-node is-external"', bar)
+        # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop), 조건은 덩이 밖(좁으면 다음 줄로 내려간다)
+        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-hop"><span class="ss-flow-arrow" aria-hidden="true">→</span>'
+                      '<span class="ss-flow-node is-missing"', bar)
+        self.assertIn('<span class="ss-flow-tr">replace</span></span><span class="ss-flow-when"', bar)
         self.assertLess(bar.index('class="ss-flow-col is-in"'), bar.index('aria-current="page"'))
         self.assertLess(bar.index('aria-current="page"'), bar.index('class="ss-flow-col is-out"'))
 

@@ -465,9 +465,11 @@ def _flow_body(panel, inp, d):
     fl = d["flow"]
     if not fl["entry"] and not fl["next"]:
         return ""
-    ins = [f'<div class="ss-flow-row">{_flow_when(r["when"])}{_flow_node(inp, r)}{FLOW_ARROW}</div>' for r in fl["entry"]]
-    outs = [f'<div class="ss-flow-row">{FLOW_ARROW}{_flow_node(inp, r)}{_flow_chip(r["transition"])}{_flow_when(r["when"])}</div>'
-            for r in fl["next"]]
+    # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop)로 감기지 않는다. 좁으면 조건이 다음 줄로 내려간다
+    ins = [f'<div class="ss-flow-row">{_flow_when(r["when"])}<span class="ss-flow-hop">{_flow_node(inp, r)}{FLOW_ARROW}</span></div>'
+           for r in fl["entry"]]
+    outs = [f'<div class="ss-flow-row"><span class="ss-flow-hop">{FLOW_ARROW}{_flow_node(inp, r)}{_flow_chip(r["transition"])}</span>'
+            f'{_flow_when(r["when"])}</div>' for r in fl["next"]]
     me = (f'<span class="ss-flow-node is-current" aria-current="page">{_flow_icon("screen")}'
           f'<b>{esc(inp.screen_id)}</b> {esc(inp.screen_name)}</span>')
     return (f'<nav class="ss-flow-bar" data-panel-body="flow" aria-label="화면 흐름">'

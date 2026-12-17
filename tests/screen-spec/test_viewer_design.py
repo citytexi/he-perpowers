@@ -673,6 +673,29 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-text)", rules[".ss-flow-tr"])
         self.assertNotIn("border", rules[".ss-flow-tr"])
 
+    def test_flow_condition_never_collapses(self):
+        """좁은 폭(1100px)이나 긴 화면 이름에서도 조건이 0폭으로 사라지지 않는다(최종 리뷰).
+
+        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않고, 자리가 모자라면 조건이 다음 줄로 내려간다.
+        덩이가 칸보다 넓으면 노드가 말줄임으로 준다."""
+        rules = dict(self.rules())
+        self.assertIn("flex-wrap: wrap", rules[".ss-flow-row"])
+        self.assertIn("flex: 1 1 8em", rules[".ss-flow-when"])
+        hop = rules[".ss-flow-hop"]
+        self.assertNotIn("flex-wrap", hop)
+        self.assertIn("max-width: 100%", hop)
+        self.assertIn("min-width: 0", hop)
+        node = rules[".ss-flow-node"]
+        for decl in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"):
+            self.assertIn(decl, node)
+
+    def test_flow_current_stays_in_view(self):
+        """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
+        body = dict(self.rules())[".ss-flow-node.is-current"]
+        self.assertIn("position: sticky", body)
+        self.assertIn("top: 0", body)
+        self.assertIn("bottom: 0", body)
+
     def test_flow_link_focus_visible(self):
         self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])
 

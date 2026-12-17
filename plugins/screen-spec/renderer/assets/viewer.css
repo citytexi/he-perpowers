@@ -209,20 +209,21 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-flow-head, .ss-flow-none { margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-flow-head { font-weight: var(--ss-weight-title); }
 .ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none { text-align: right; }
-.ss-flow-row { display: flex; align-items: center; gap: var(--ss-space-xs); min-width: 0; }
+.ss-flow-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-space-xs); min-width: 0; }
+.ss-flow-hop { display: flex; align-items: center; gap: var(--ss-space-xs); flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .ss-flow-col.is-in .ss-flow-row { justify-content: flex-end; }
-.ss-flow-node { box-sizing: border-box; flex: none; display: inline-flex; align-items: center; gap: var(--ss-space-xs); min-height: var(--ss-space-xl); max-width: 100%; padding: 0 var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); background: var(--ss-panel); color: var(--ss-text); font-size: var(--ss-text-label); line-height: var(--ss-leading-label); white-space: nowrap; text-decoration: none; }
+.ss-flow-node { box-sizing: border-box; flex: 0 1 auto; display: inline-block; min-width: 0; min-height: var(--ss-space-xl); max-width: 100%; padding: 0 var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); background: var(--ss-panel); color: var(--ss-text); font-size: var(--ss-text-label); line-height: calc(var(--ss-space-xl) - 2px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
 .ss-flow-node b { font-weight: var(--ss-weight-label); }
 .ss-flow-node small { font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
-.ss-flow-icon { flex: none; width: var(--ss-space-lg); height: var(--ss-space-lg); color: var(--ss-text-dim); }
+.ss-flow-icon { display: inline-block; vertical-align: middle; width: var(--ss-space-lg); height: var(--ss-space-lg); margin-right: var(--ss-space-xs); color: var(--ss-text-dim); }
 a.ss-flow-node:hover { background: var(--ss-raise); }
 a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-offset: 1px; }
-.ss-flow-node.is-current { align-self: center; border-color: var(--ss-primary); background: var(--ss-primary-bg); }
+.ss-flow-node.is-current { align-self: center; position: sticky; top: 0; bottom: 0; border-color: var(--ss-primary); background: var(--ss-primary-bg); }
 .ss-flow-node.is-current .ss-flow-icon { color: var(--ss-primary); }
 .ss-flow-node.is-missing { border-style: dashed; background: none; color: var(--ss-text-dim); }
 .ss-flow-node.is-external { background: none; color: var(--ss-text-dim); }
 .ss-flow-arrow { flex: none; color: var(--ss-text-dim); }
-.ss-flow-when { min-width: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ss-flow-when { flex: 1 1 8em; min-width: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .ss-flow-col.is-in .ss-flow-when { text-align: right; }
 .ss-flow-tr { flex: none; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text); }
 
