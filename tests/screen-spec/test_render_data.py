@@ -141,6 +141,41 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(len(collect(with_v010(), ["A-001"]).inputs), 2)
 
 
+class TargetsTest(unittest.TestCase):
+    """흐름 바 링크 대상: 화면 ID마다 그릴 수 있는 버전 하나(현행 우선, 없으면 가장 높은 버전)."""
+
+    def test_targets_cover_all_screens_even_with_filter(self):
+        col = collect(lintcase.with_home(with_v010()), ["A-001"])
+        self.assertEqual([i.screen_id for i in col.inputs], ["A-001", "A-001"])
+        targets = col.inputs[0].targets
+        self.assertEqual(sorted(targets), ["A-001", "H-001"])
+        self.assertEqual(targets["H-001"], source.FlowTarget("홈", lintcase.HOME_MODEL))
+        self.assertIs(col.inputs[1].targets, targets)
+
+    def test_target_prefers_current(self):
+        # 예시 위키는 v0.0.1을 현행으로 둔다
+        self.assertEqual(collect(with_v010()).inputs[0].targets["A-001"], source.FlowTarget("스플래시", V001))
+
+    def test_target_falls_back_to_highest(self):
+        wiki = (lintcase.EXAMPLE / lintcase.WIKI_A001).read_text(encoding="utf-8").replace("status: current", "status: draft")
+        targets = collect(with_v010({lintcase.WIKI_A001: wiki})).inputs[0].targets
+        self.assertEqual(targets["A-001"].model_rel, M2)
+
+    def test_target_skips_invalid_versions(self):
+        wiki = (lintcase.EXAMPLE / lintcase.WIKI_A001).read_text(encoding="utf-8").replace("status: current", "status: draft")
+        path, text = fixture02("kind: offline", "kind: nope")
+        targets = collect(with_v010({lintcase.WIKI_A001: wiki, path: text})).inputs[0].targets
+        self.assertEqual(targets["A-001"].model_rel, V001)
+
+    def test_target_without_renderable_version(self):
+        broken = {lintcase.HOME_MODEL: "schema_version: [\n"}
+        targets = collect(lintcase.with_home(dict(with_v010(), **broken))).inputs[0].targets
+        self.assertEqual(targets["H-001"], source.FlowTarget("홈", None))
+
+    def test_default_targets_empty(self):
+        self.assertEqual(source.ScreenInput.__dataclass_fields__["targets"].default_factory(), {})
+
+
 def el(eid, vis=None, kids=()):
     d = {"id": eid, "type": "container" if kids else "text"}
     if vis is not None:
