@@ -1,5 +1,6 @@
 """렌더 입력 수집: 화면 폴더마다 검증을 통과한 모델과 기획 문서의 이력·미확정 사항을 모은다."""
 import os
+import unicodedata
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -13,6 +14,14 @@ MODEL_RULES = ss_model.MODEL_RULES   # 이 규칙의 오류가 있는 모델은 
 MODEL_SUFFIX = ".screen.yaml"
 DOC_WARNING = "기획 문서를 읽을 수 없어 이력과 미확정 사항을 비우고 그렸다: "
 MISSING_DOC = "파일이 없다"
+OUT_DIR = "build/screens/"
+SOURCES_DIR = "wiki/sources/"
+
+
+class FlowTarget(NamedTuple):
+    """흐름 바 링크 대상 화면. model_rel은 링크할 버전의 모델 경로이고, None이면 화면 폴더는 있지만 그릴 수 있는 버전이 없다."""
+    name: str
+    model_rel: "str | None"
 
 
 class HistoryRow(NamedTuple):
@@ -48,6 +57,7 @@ class ScreenInput:
     parent_failed: bool = False       # 바로 아래 버전이 검증 오류로 그려지지 않았다
     parent_version: str | None = None   # 같은 폴더에서 바로 아래 버전의 라벨("v0.0.1")
     custom_max_percent: int = readiness.DEFAULT_MAX_PERCENT   # 설정 lint.custom_element_max_percent
+    targets: dict = field(default_factory=dict)   # {NFC 화면 ID: FlowTarget}. 흐름 바 링크 대상(--screen과 상관없이 전체 화면)
 
 
 @dataclass
@@ -93,8 +103,58 @@ def collect(ctx, screen_ids):
             below = sf.parent(v)
             inp.parent = built.get(below)
             inp.parent_failed = below in failed
+    targets = _targets(ctx, folders, by_path)
+    for inp in out.inputs:
+        inp.targets = targets
     out.issues.sort(key=sort_key)
     return out
+
+
+def _targets(ctx, folders, by_path):
+    """{NFC 화면 ID: FlowTarget}. 그릴 수 있는 버전 중 현행의 마지막, 현행이 없으면 가장 높은 버전.
+
+    --screen으로 일부만 그려도 같은 화면 페이지가 같은 바이트가 되도록 이번 실행이 그리는지가 아니라 그릴 수 있는지로 정한다.
+    """
+    out = {}
+    for sf in folders:
+        key = ctx.nfc(sf.screen_id)
+        if key in out:
+            continue
+        ok = [(v, rel) for v in sf.sorted_versions()
+              for rel in [sf.versions[v].get("model")] if rel is not None and _renderable(ctx, rel, by_path.get(rel, []))]
+        current = [rel for v, rel in ok if is_current(ctx, sf.versions[v].get("md"))]
+        pick = current[-1] if current else (ok[-1][1] if ok else None)
+        out[key] = FlowTarget(sf.screen_name, None if pick is None else ctx.nfc(pick))
+    return out
+
+
+def _renderable(ctx, rel, issues):
+    """렌더가 이 모델을 그리는가: 읽을 수 있고 모델 규칙 오류가 없다."""
+    model, err = ss_model.load_model(ctx, rel)
+    return model is not None and err is None and not any(i.level == levels.ERROR for i in issues)
+
+
+def out_rel(model_rel, suffix):
+    """raw/<앱>/<화면 폴더>/<모델 파일>.screen.yaml -> build/screens/<앱>/<화면 폴더>/<stem><suffix>. 조각은 모두 NFC."""
+    parts = [nfc(p) for p in model_rel.split("/")]
+    stem = parts[-1][:-len(MODEL_SUFFIX)] if parts[-1].endswith(MODEL_SUFFIX) else parts[-1]
+    return OUT_DIR + "/".join(parts[1:-1]) + "/" + stem + suffix
+
+
+def is_current(ctx, doc_rel):
+    """위키 sources 페이지 프론트매터가 `status: current`인가. 읽을 수 없으면 아니다."""
+    if doc_rel is None:
+        return False
+    stem = nfc(doc_rel.rsplit("/", 1)[-1])[:-len(".md")]
+    try:
+        front = specdoc.parse(ctx.read_wiki_text(SOURCES_DIR + stem + ".md")).frontmatter
+    except (OSError, ValueError):
+        return False
+    return isinstance(front, dict) and front.get("status") == "current"
+
+
+def nfc(s):
+    return unicodedata.normalize("NFC", s)
 
 
 def _file_id(ctx, rel):
@@ -108,10 +168,10 @@ def _file_id(ctx, rel):
 
 def _one(ctx, sf, v, rel, issues, out, percent):
     out.issues.extend(issues)
-    model, err = ss_model.load_model(ctx, rel)
-    if model is None or err is not None or any(i.level == levels.ERROR for i in issues):
+    if not _renderable(ctx, rel, issues):
         out.failed.append(rel)
         return None
+    model, _ = ss_model.load_model(ctx, rel)
     norm = normalize(model)
     doc_rel = sf.versions[v].get("md")
     doc = DocInfo()

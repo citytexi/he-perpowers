@@ -132,6 +132,18 @@ class RenderCmdCase(unittest.TestCase):
         self.assertFalse(any(l.startswith("삭제\t") for l in out))
         self.assertFalse(any(INDEX in l for l in out))
 
+    def test_screen_filter_same_bytes_with_flow_link(self):
+        """흐름 바 링크는 이번 실행이 그리는지가 아니라 그릴 수 있는지로 정한다. --screen 한 화면 렌더도 전체 렌더와 같은 바이트(#80)."""
+        root, _ = make_repo(Path(self.tmp) / "flow", lintcase.with_home(with_v010()))
+        code, out = self.run_render(root=root)
+        self.assertEqual(code, 0, out)
+        full = (root / V2).read_bytes()
+        self.assertIn(b'<a class="ss-flow-node" data-kind="screen" href="../H-001_', full)
+        (root / V2).unlink()
+        code, out = self.run_render("--screen", "A-001", root=root)
+        self.assertEqual(code, 0, out)
+        self.assertEqual((root / V2).read_bytes(), full)
+
     def test_unknown_screen(self):
         code, out = self.run_render("--screen", "Z-999")
         self.assertEqual(code, 1)

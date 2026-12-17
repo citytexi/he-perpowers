@@ -288,3 +288,25 @@ def bump(version, row, *, model_sub=(), doc_sub=(), date="2026-11-26", base=None
     out[MODEL_DIR + stem_new + ".md"] = md_text
     out[MODEL_DIR + stem_new + ".screen.yaml"] = model_text
     return out
+
+
+HOME_DIR = "raw/sample/H-001_홈/"
+HOME_STEM = "H-001-홈-기획-v0.0.1"
+HOME_MODEL = HOME_DIR + HOME_STEM + ".screen.yaml"
+WIKI_A001 = "wiki/sources/A-001-스플래시-기획-v0.0.1.md"
+
+
+def with_home(edits=None):
+    """edits에 H-001 홈 화면 v0.0.1(예시 A-001 v0.0.1을 이름만 바꾼 것)을 더한다. 흐름 바 링크 대상이 그릴 수 있는 화면이 된다.
+
+    edits의 마지막 두 항목 순서(bump·with_v010이 기대한다)를 지키려고 H-001 파일을 앞에 둔다.
+    """
+    a_model = (EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
+    a_doc = (EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.md").read_text(encoding="utf-8")
+    old = "A-001-스플래시-기획-v0.0.1"
+    out = {
+        HOME_MODEL: a_model.replace("A-001", "H-001").replace("스플래시", "홈"),
+        HOME_DIR + HOME_STEM + ".md": a_doc.replace(old, HOME_STEM).replace("A-001", "H-001").replace("스플래시", "홈"),
+    }
+    out.update(edits or {})
+    return out

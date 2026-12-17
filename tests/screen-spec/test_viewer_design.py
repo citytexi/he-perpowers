@@ -648,6 +648,57 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("border-style: dashed", rules[".ss-chip.is-dim"])
         self.assertIn("var(--ss-text-dim)", rules[".ss-chip.is-dim"])
 
+    def test_flow_targets_min_24px(self):
+        """흐름 바 노드(링크)는 최소 24px(xl)다."""
+        self.assertIn("min-height: var(--ss-space-xl)", dict(self.rules())[".ss-flow-node"])
+
+    def test_flow_bar_caps_height(self):
+        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리에서 줄어들지 않는다(#80)."""
+        rules = dict(self.rules())
+        self.assertIn("max-height: calc(var(--ss-space-xl) * 5)", rules[".ss-flow-bar"])
+        self.assertIn("overflow: auto", rules[".ss-flow-bar"])
+        self.assertIn("flex: none", rules['[data-slot="center-bottom"]'])
+
+    def test_flow_heads_align_top(self):
+        """진입·다음 화면 칸은 위에서 시작해 두 칸 머리가 같은 줄에 있고, 이 화면 노드만 세로 가운데다(헤드리스 확인에서 찾음)."""
+        rules = dict(self.rules())
+        self.assertIn("align-items: start", rules[".ss-flow-bar"])
+        self.assertIn("align-self: center", rules[".ss-flow-node.is-current"])
+
+    def test_flow_link_hover_not_current_border(self):
+        """링크 노드 올림은 raise 바탕이다. primary 테두리는 이 화면(is-current)과 포커스만 쓴다(critique F6)."""
+        rules = dict(self.rules())
+        self.assertIn("background: var(--ss-raise)", rules["a.ss-flow-node:hover"])
+        self.assertNotIn("primary", rules["a.ss-flow-node:hover"])
+        self.assertIn("color: var(--ss-text)", rules[".ss-flow-tr"])
+        self.assertNotIn("border", rules[".ss-flow-tr"])
+
+    def test_flow_condition_never_collapses(self):
+        """좁은 폭(1100px)이나 긴 화면 이름에서도 조건이 0폭으로 사라지지 않는다(최종 리뷰).
+
+        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않고, 자리가 모자라면 조건이 다음 줄로 내려간다.
+        덩이가 칸보다 넓으면 노드가 말줄임으로 준다."""
+        rules = dict(self.rules())
+        self.assertIn("flex-wrap: wrap", rules[".ss-flow-row"])
+        self.assertIn("flex: 1 1 8em", rules[".ss-flow-when"])
+        hop = rules[".ss-flow-hop"]
+        self.assertNotIn("flex-wrap", hop)
+        self.assertIn("max-width: 100%", hop)
+        self.assertIn("min-width: 0", hop)
+        node = rules[".ss-flow-node"]
+        for decl in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"):
+            self.assertIn(decl, node)
+
+    def test_flow_current_stays_in_view(self):
+        """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
+        body = dict(self.rules())[".ss-flow-node.is-current"]
+        self.assertIn("position: sticky", body)
+        self.assertIn("top: 0", body)
+        self.assertIn("bottom: 0", body)
+
+    def test_flow_link_focus_visible(self):
+        self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])
+
     def test_index_targets_min_24px(self):
         """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
         body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]

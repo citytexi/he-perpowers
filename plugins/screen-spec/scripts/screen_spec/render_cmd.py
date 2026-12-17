@@ -9,38 +9,18 @@ from pathlib import Path
 
 from . import compat, fsutil, levels, outfile, render
 from .render import html_viewer, source
-from .lint import format_issue, screens, specdoc
+from .lint import format_issue, screens
 from .lint.core import build_context
 
-OUT_DIR = "build/screens/"
+OUT_DIR = source.OUT_DIR
 INDEX_REL = OUT_DIR + "index.html"
 MARKER = b'<meta name="screen-spec-renderer"'
 MARKER_WINDOW = 1024
-SOURCES_DIR = "wiki/sources/"
 DIFF_SUFFIXES = (".diff.html", ".diff.json")   # diff 명령의 산출물. 표식과 상관없이 정리하지 않는다
 
 
 def _nfc(s):
     return unicodedata.normalize("NFC", s)
-
-
-def _out_rel(model_rel, suffix):
-    """raw/<앱>/<화면 폴더>/<모델 파일>.screen.yaml -> build/screens/<앱>/<화면 폴더>/<stem><suffix>. 조각은 모두 NFC."""
-    parts = [_nfc(p) for p in model_rel.split("/")]
-    stem = parts[-1][:-len(".screen.yaml")] if parts[-1].endswith(".screen.yaml") else parts[-1]
-    return OUT_DIR + "/".join(parts[1:-1]) + "/" + stem + suffix
-
-
-def _is_current(ctx, doc_rel):
-    """위키 sources 페이지 프론트매터가 `status: current`인가. 읽을 수 없으면 아니다."""
-    if doc_rel is None:
-        return False
-    stem = _nfc(doc_rel.rsplit("/", 1)[-1])[:-len(".md")]
-    try:
-        front = specdoc.parse(ctx.read_wiki_text(SOURCES_DIR + stem + ".md")).frontmatter
-    except (OSError, ValueError):
-        return False
-    return isinstance(front, dict) and front.get("status") == "current"
 
 
 def _index_entries(ctx, suffix, rendered):
@@ -52,14 +32,14 @@ def _index_entries(ctx, suffix, rendered):
             rel = sf.versions[v].get("model")
             if rel is None:
                 continue
-            target = _out_rel(rel, suffix)
+            target = source.out_rel(rel, suffix)
             if target in listed:
                 continue
             listed.add(target)
             href = target[len(OUT_DIR):] if target in rendered else None
             out.append(html_viewer.IndexEntry(
                 app=_nfc(sf.app), screen_id=sf.screen_id, screen_name=sf.screen_name,
-                version=screens.version_label(v), href=href, current=_is_current(ctx, sf.versions[v].get("md"))))
+                version=screens.version_label(v), href=href, current=source.is_current(ctx, sf.versions[v].get("md"))))
     return out
 
 
@@ -118,9 +98,9 @@ def run(root, screen_ids, check, fmt):
 
     files = []   # (rel, 줄)
     rendered = set()
-    kept = {_out_rel(rel, backend.suffix) for rel in col.failed}   # 그리지 못해 기존 출력을 남길 경로
+    kept = {source.out_rel(rel, backend.suffix) for rel in col.failed}   # 그리지 못해 기존 출력을 남길 경로
     for inp in col.inputs:
-        rel = _out_rel(inp.model_rel, backend.suffix)
+        rel = source.out_rel(inp.model_rel, backend.suffix)
         if rel in rendered:
             files.append((rel, outfile.line("오류", rel, f"{inp.model_rel}: 같은 출력 경로를 다른 화면 모델이 이미 만들었다. 쓰지 않았다")))
             continue

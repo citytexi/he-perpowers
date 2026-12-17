@@ -26,12 +26,9 @@ function pick(v, id) {
 
 test("screen sections in inspect mode", async () => {
   const { document } = await open("inspect.html");
-  assert.deepEqual(sections(document), ["basic", "entry", "next", "summary", "checks"]);
+  // 진입·다음 화면은 캔버스 아래 흐름 바가 보인다(#80). 전환 방식 칩은 test_render_html FlowBarTest가 지킨다
+  assert.deepEqual(sections(document), ["basic", "summary", "checks"]);
   assert.deepEqual(keys(document, "basic"), ["ID", "이름", "제목", "앱", "버전", "schema"]);
-  assert.deepEqual(keys(document, "entry"), ["external", "external"]);
-  assert.equal(vals(document, "entry")[0], "앱 아이콘으로 실행");
-  assert.equal(keys(document, "next")[0], "H-001");
-  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함 (replace)");
   assert.deepEqual(keys(document, "summary"), ["요소", "상태", "미확정"]);
   assert.equal(document.querySelector(PANEL + " .ss-prop-head").textContent, "화면");
 });
@@ -41,11 +38,6 @@ test("screen sections in compare mode end with diff", async () => {
   const s = sections(document);
   assert.equal(s[s.length - 1], "diff");
   assert.equal(keys(document, "diff")[0], "버전");
-});
-
-test("first version next without transition", async () => {
-  const { document } = await open("first.html");
-  assert.equal(vals(document, "next")[0], "앱 버전이 지원 범위이고 로그인 토큰이 유효함");   // 전환 방식이 없으면 괄호를 붙이지 않는다
 });
 
 test("element sections follow table order", async () => {
@@ -108,7 +100,7 @@ test("leaving compare drops removed selection", async () => {
   const moved = nextHash(v.window);
   v.click(v.document.querySelector('.ss-mode[data-mode="inspect"]'));
   await moved;
-  assert.deepEqual(sections(v.document), ["basic", "entry", "next", "summary", "checks"]);
+  assert.deepEqual(sections(v.document), ["basic", "summary", "checks"]);
 });
 
 test("visibility chips per state", async () => {
@@ -192,8 +184,3 @@ test("chip accessible name carries visibility and current", async () => {
   assert.deepEqual(chips.map((c) => c.getAttribute("aria-current")), ["true", null, null, null]);
 });
 
-test("non-object entry item is shown as is", async () => {
-  const { document } = await open("inspect.html", { data: (d) => { d.screen.entry = ["앱 아이콘으로 실행", { from: ["external"], when: "딥링크" }]; } });
-  assert.deepEqual(keys(document, "entry"), ["진입", "external"]);
-  assert.deepEqual(vals(document, "entry"), ["앱 아이콘으로 실행", "딥링크"]);
-});

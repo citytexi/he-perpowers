@@ -13,6 +13,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
+import lintcase  # noqa: E402
 from lintcase import M2, bump, with_v010  # noqa: E402
 from screen_spec import render  # noqa: E402
 from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
@@ -157,14 +158,14 @@ class RenderScreenTest(unittest.TestCase):
         self.assertEqual(svg.count("is-outside"), 1)
 
     def test_extra_panel_is_placed_without_template_edit(self):
-        extra = panels.Panel("flow", "center-bottom", "흐름", lambda inp, vis: {"n": 1})
+        extra = panels.Panel("extra", "center-bottom", "더함", lambda inp, vis: {"n": 1})
         panels.PANELS.append(extra)
         try:
             out = render_screen(self.inp)
         finally:
             panels.PANELS.remove(extra)
-        self.assertIn('data-panel="flow"', out)
-        self.assertEqual(json.loads(extract_ss_data(out))["flow"], {"n": 1})
+        self.assertIn('data-panel="extra"', out)
+        self.assertEqual(json.loads(extract_ss_data(out))["extra"], {"n": 1})
 
     def test_same_bytes_twice(self):
         self.assertEqual(self.out, render_screen(second_input()))
@@ -230,6 +231,101 @@ class RenderScreenTest(unittest.TestCase):
         self.assertIn("&lt;/script&gt;&lt;script&gt;alert(1)", out)
 
 
+FLOW_BAR = re.compile(r'<nav class="ss-flow-bar".*?</nav>', re.S)
+
+
+def flow_bar(out):
+    m = FLOW_BAR.search(out)
+    return m.group(0) if m else None
+
+
+class FlowBarTest(unittest.TestCase):
+    """캔버스 아래 흐름 바(#80): 진입 | 이 화면 | 다음 화면."""
+
+    def setUp(self):
+        self.out = render_screen(second_input())
+        self.bar = flow_bar(self.out)
+
+    def test_flow_bar_in_center_bottom_not_stage(self):
+        out = self.out
+        at = out.index('<nav class="ss-flow-bar"')
+        self.assertLess(out.index('<div class="ss-stage">'), out.index('<div class="ss-canvasbar">'))
+        self.assertLess(out.index('<div class="ss-canvasbar">'), out.index('<div data-slot="center-bottom">'))
+        self.assertLess(out.index('<div data-slot="center-bottom">'), at)
+        self.assertLess(at, out.index("</main>"))
+        self.assertIn('<div class="ss-panel" data-panel="flow"><nav class="ss-flow-bar" data-panel-body="flow" aria-label="화면 흐름">', out)
+
+    def test_flow_bar_nodes(self):
+        bar = self.bar
+        self.assertEqual(bar.count('data-kind="external"'), 2)
+        self.assertEqual(bar.count('data-kind="missing"'), 2)
+        self.assertEqual(bar.count('aria-current="page"'), 1)
+        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+        self.assertNotIn("<a ", bar)
+        self.assertIn('<p class="ss-flow-head">진입</p>', bar)
+        self.assertIn('<p class="ss-flow-head">다음 화면</p>', bar)
+        self.assertIn('<span class="ss-flow-node is-current" aria-current="page"><svg class="ss-flow-icon" aria-hidden="true">'
+                      '<use href="#ss-i-screen"/></svg><b>A-001</b> 스플래시</span>', bar)
+        self.assertIn('<span class="ss-flow-node is-missing" data-kind="missing"><svg class="ss-flow-icon" aria-hidden="true">'
+                      '<use href="#ss-i-screen"/></svg><b>A-002</b> <small>기획 없음</small></span>', bar)
+        self.assertIn('<span class="ss-flow-node is-external" data-kind="external"><svg class="ss-flow-icon" aria-hidden="true">'
+                      '<use href="#ss-i-external"/></svg>external</span>', bar)
+        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
+                      '<span class="ss-flow-hop"><span class="ss-flow-node is-external"', bar)
+        # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop), 조건은 덩이 밖(좁으면 다음 줄로 내려간다)
+        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-hop"><span class="ss-flow-arrow" aria-hidden="true">→</span>'
+                      '<span class="ss-flow-node is-missing"', bar)
+        self.assertIn('<span class="ss-flow-tr">replace</span></span><span class="ss-flow-when"', bar)
+        self.assertLess(bar.index('class="ss-flow-col is-in"'), bar.index('aria-current="page"'))
+        self.assertLess(bar.index('aria-current="page"'), bar.index('class="ss-flow-col is-out"'))
+
+    def test_flow_link_href(self):
+        bar = flow_bar(render_screen(second_input(lintcase.with_home())))
+        self.assertIn('<a class="ss-flow-node" data-kind="screen" '
+                      'href="../H-001_%ED%99%88/H-001-%ED%99%88-%EA%B8%B0%ED%9A%8D-v0.0.1.html"><svg class="ss-flow-icon" '
+                      'aria-hidden="true"><use href="#ss-i-screen"/></svg><b>H-001</b> 홈</a>', bar)
+        self.assertEqual(bar.count("<a "), 1)
+
+    def test_flow_escapes(self):
+        inp = second_input()
+        inp.norm.next = [{"when": '<b>"&', "to": ['H<"&>'], "transition": "<x>"}]
+        bar = flow_bar(render_screen(inp))
+        self.assertNotIn('<b>"', bar)
+        self.assertNotIn("<x>", bar)
+        self.assertIn("&lt;b&gt;&quot;&amp;", bar)
+        self.assertIn("<b>H&lt;&quot;&amp;&gt;</b>", bar)
+
+    def test_flow_empty(self):
+        inp = second_input()
+        inp.norm.entry, inp.norm.next = [], []
+        out = render_screen(inp)
+        self.assertNotIn('<nav class="ss-flow-bar"', out)   # CSS에는 .ss-flow-bar가 있다
+        self.assertIn('<div class="ss-panel" data-panel="flow"></div>', out)
+
+    def test_flow_one_side_empty(self):
+        inp = second_input()
+        inp.norm.entry = []
+        bar = flow_bar(render_screen(inp))
+        self.assertIn('<div class="ss-flow-col is-in"><p class="ss-flow-head">진입</p><p class="ss-flow-none">없음</p></div>', bar)
+
+    def test_flow_no_transition_no_chip(self):
+        bar = flow_bar(render_screen(collect(with_v010()).inputs[0]))
+        self.assertNotIn("ss-flow-tr", bar)
+        self.assertNotIn("ss-chip", flow_bar(self.out))   # 전환 방식은 누를 수 있는 칩 모양을 쓰지 않는다(critique F3)
+        self.assertEqual(bar.count('data-kind="missing"'), 2)
+
+    def test_flow_icons_in_sprite(self):
+        self.assertEqual(self.out.count('<symbol id="ss-i-external"'), 1)
+        self.assertEqual(self.out.count('<symbol id="ss-i-screen"'), 1)
+
+    def test_compare_page_shows_to_be_flow(self):
+        new, old = second_input(), collect(with_v010()).inputs[0]
+        from screen_spec.model import diff
+        result = diff.compare(old.model, new.model, new.doc.history, from_version="v0.0.1", to_version="v0.1.0", screen_id="A-001")
+        bar = flow_bar(html_viewer.render_diff_page(new, old, result))
+        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+
+
 class ViewerControlsTest(unittest.TestCase):
     """뷰어 컨트롤은 컴포넌트 클래스를 갖는다(브라우저 기본 버튼 모양을 쓰지 않는다)."""
 
@@ -248,7 +344,7 @@ class ViewerControlsTest(unittest.TestCase):
         self.assertIn('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
         o = self.out
         self.assertLess(o.index('class="ss-stage"'), o.index('class="ss-canvasbar"'))
-        self.assertLess(o.index('class="ss-canvasbar"'), o.index('data-slot="center-bottom"'))
+        self.assertLess(o.index('class="ss-canvasbar"'), o.index('<div data-slot="center-bottom"'))   # CSS의 [data-slot="center-bottom"]이 아니라 마크업
 
     def test_top_controls_have_component_classes(self):
         self.assertIn('<label class="ss-toggle"><input type="checkbox" id="ss-pin"> ID 핀</label>', self.out)
@@ -602,7 +698,7 @@ class LayerRowTest(unittest.TestCase):
     def test_icon_key(self):
         from screen_spec.render import layer_icons
         for key in layer_icons.ICONS:
-            expect = "default" if key in ("hidden", "default") else key
+            expect = "default" if key in ("hidden", "default", "external") else key
             self.assertEqual(layer_icons.icon_key(key), expect)
         for kind in (None, "", "future_x", 3, ["text"]):
             self.assertEqual(layer_icons.icon_key(kind), "default")
@@ -610,8 +706,8 @@ class LayerRowTest(unittest.TestCase):
     def test_sprite_has_all_keys_in_order(self):
         from screen_spec.render import layer_icons
         self.assertEqual(list(layer_icons.ICONS)[:3], ["screen", "container", "text"])
-        self.assertEqual(list(layer_icons.ICONS)[-2:], ["default", "hidden"])
-        self.assertEqual(set(layer_icons.ICONS) - {"screen", "default", "hidden"},
+        self.assertEqual(list(layer_icons.ICONS)[-3:], ["default", "hidden", "external"])
+        self.assertEqual(set(layer_icons.ICONS) - {"screen", "default", "hidden", "external"},
                          {"container", "text", "button", "link", "input", "image", "list", "loading", "icon", "custom", "legacy"})
         from screen_spec.render import elements
         self.assertLessEqual(set(elements.DRAWERS), set(layer_icons.ICONS), "와이어프레임 종류마다 레이어 아이콘이 있어야 한다")

@@ -1,6 +1,6 @@
 """뷰어 패널 등록 목록. 패널마다 데이터 키 하나(키 이름은 바꾸지 않는다)와 화면 자리 하나를 가진다.
 
-#9·#10은 이 목록에 Panel을 더한다. `center-bottom` 자리는 이 PR에서 비어 있다.
+#9·#10은 이 목록에 Panel을 더한다. `center-bottom` 자리에는 흐름 바(`flow`, render/flow.py)가 있다.
 """
 import re
 from typing import Callable, NamedTuple
@@ -8,7 +8,7 @@ from typing import Callable, NamedTuple
 from ..lint import ss_model
 from ..model import diff, readiness
 from .. import outfile
-from . import visibility
+from . import flow, visibility
 
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
 ELEMENT_FIELDS = ("name", "type", "legacy_type", "parent", "visible_in", "a11y", "props", "layout", "scroll", "description")
@@ -141,6 +141,7 @@ PANELS = [
     Panel("layers", "left", "레이어", _layers),
     Panel("states", "left", "상태 전이", _states),
     Panel("checks", "left", "검사", _checks),
+    Panel("flow", "center-bottom", "흐름", flow.build),
     Panel("props", "right-tab", "속성", _props),
     Panel("history", "right-tab", "이력", _history),
 ]

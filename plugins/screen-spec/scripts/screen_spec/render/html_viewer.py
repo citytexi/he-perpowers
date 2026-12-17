@@ -6,12 +6,13 @@
 """
 import dataclasses
 import json
+import posixpath
 from typing import NamedTuple
 from urllib.parse import quote
 
 from ..lint.specdoc import STATE_LABELS
 from ..model.schema import PLUGIN_ROOT
-from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, layer_icons, panels
+from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, flow, layer_icons, panels, source
 from .elements import esc
 
 ASSET_DIR = PLUGIN_ROOT / "renderer" / "assets"
@@ -26,6 +27,7 @@ PROP_LABELS = {
 # 뷰어가 바깥 자원을 하나도 불러오지 않게 한다(설계 2). custom 요소의 srcdoc iframe도 이 정책을 물려받는다.
 CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
 CSP_META = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+SUFFIX = ".html"
 DEVICES = (("phone", "폰"), ("small", "작은 폰"), ("tablet", "태블릿"), ("font200", "폰트 200%"), ("dark", "다크"))
 
 
@@ -417,7 +419,64 @@ def _states_body(panel, inp, d):
     return "".join(out)
 
 
-PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body}
+def _flow_icon(key):
+    return f'<svg class="ss-flow-icon" aria-hidden="true"><use href="#ss-i-{esc(key)}"/></svg>'
+
+
+def _flow_href(inp, target_id):
+    """대상 화면 뷰어의 이 페이지 기준 상대 경로. 출력 경로 규칙은 목록과 같은 source.out_rel이다."""
+    target = inp.targets[source.nfc(target_id)]
+    here = posixpath.dirname(source.out_rel(inp.model_rel, SUFFIX))
+    return esc(quote(posixpath.relpath(source.out_rel(target.model_rel, SUFFIX), here), safe="/"))
+
+
+def _flow_node(inp, row):
+    """흐름 노드 하나. 아이콘·링크·덧붙임은 FLOW_KINDS 줄에서 읽는다."""
+    kind = flow.FLOW_KINDS[row["kind"]]
+    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(row["id"]))
+    if kind.note:
+        label += f" <small>{esc(kind.note)}</small>"
+    elif row["name"] and row["kind"] != flow.EXTERNAL:
+        label += f' {esc(row["name"])}'
+    body = _flow_icon(kind.icon) + label
+    if kind.link:
+        return f'<a class="ss-flow-node" data-kind="{esc(row["kind"])}" href="{_flow_href(inp, row["id"])}">{body}</a>'
+    return f'<span class="ss-flow-node is-{esc(row["kind"])}" data-kind="{esc(row["kind"])}">{body}</span>'
+
+
+FLOW_ARROW = '<span class="ss-flow-arrow" aria-hidden="true">→</span>'
+
+
+def _flow_when(when):
+    return f'<span class="ss-flow-when" title="{esc(when)}">{esc(when)}</span>' if when else ""
+
+
+def _flow_chip(transition):
+    return f'<span class="ss-flow-tr">{esc(transition)}</span>' if transition else ""
+
+
+def _flow_col(side, head, rows):
+    body = "".join(rows) or '<p class="ss-flow-none">없음</p>'
+    return f'<div class="ss-flow-col is-{side}"><p class="ss-flow-head">{head}</p>{body}</div>'
+
+
+def _flow_body(panel, inp, d):
+    """흐름 바(#80): 진입 | 이 화면 | 다음 화면. 진입·다음이 모두 비면 그리지 않는다."""
+    fl = d["flow"]
+    if not fl["entry"] and not fl["next"]:
+        return ""
+    # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop)로 감기지 않는다. 좁으면 조건이 다음 줄로 내려간다
+    ins = [f'<div class="ss-flow-row">{_flow_when(r["when"])}<span class="ss-flow-hop">{_flow_node(inp, r)}{FLOW_ARROW}</span></div>'
+           for r in fl["entry"]]
+    outs = [f'<div class="ss-flow-row"><span class="ss-flow-hop">{FLOW_ARROW}{_flow_node(inp, r)}{_flow_chip(r["transition"])}</span>'
+            f'{_flow_when(r["when"])}</div>' for r in fl["next"]]
+    me = (f'<span class="ss-flow-node is-current" aria-current="page">{_flow_icon("screen")}'
+          f'<b>{esc(inp.screen_id)}</b> {esc(inp.screen_name)}</span>')
+    return (f'<nav class="ss-flow-bar" data-panel-body="flow" aria-label="화면 흐름">'
+            f'{_flow_col("in", "진입", ins)}{me}{_flow_col("out", "다음 화면", outs)}</nav>')
+
+
+PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body, "flow": _flow_body}
 
 
 def _href(e):
@@ -501,4 +560,4 @@ def render_index(entries):
     return "\n".join(parts) + "\n"
 
 
-BACKENDS["html-viewer"] = Backend(name="html-viewer", suffix=".html", screen=render_screen, index=render_index)
+BACKENDS["html-viewer"] = Backend(name="html-viewer", suffix=SUFFIX, screen=render_screen, index=render_index)
