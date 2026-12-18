@@ -434,6 +434,21 @@ class ViewerCssTest(unittest.TestCase):
     def rules(self):
         return css_rules(CSS.read_text(encoding="utf-8"))
 
+    def test_flow_when_column_aligned(self):
+        r = dict(self.rules())
+        self.assertIn("display: contents", r[".ss-flow-row"])
+        self.assertIn("grid-template-columns: minmax(0, 1fr) auto", r[".ss-flow-col.is-in"])
+        self.assertIn("grid-template-columns: auto minmax(0, 1fr)", r[".ss-flow-col.is-out"])
+
+    def test_flow_when_expands_on_focus(self):
+        r = dict(self.rules())
+        self.assertIn("-webkit-line-clamp: unset", r[".ss-flow-when:focus, .ss-flow-when:hover"])
+
+    def test_stage_min_height(self):
+        r = dict(self.rules())
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", r[".ss-stage"])
+        self.assertIn("flex: 0 1 auto", r['[data-slot="center-bottom"]'])
+
     def test_wire_markers_fixed(self):
         self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item"))
 
@@ -653,11 +668,11 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("min-height: var(--ss-space-xl)", dict(self.rules())[".ss-flow-node"])
 
     def test_flow_bar_caps_height(self):
-        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리에서 줄어들지 않는다(#80)."""
+        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리는 창이 낮으면 줄어든다(#84, 캔버스는 최소 높이를 지킨다)."""
         rules = dict(self.rules())
         self.assertIn("max-height: calc(var(--ss-space-xl) * 5)", rules[".ss-flow-bar"])
         self.assertIn("overflow: auto", rules[".ss-flow-bar"])
-        self.assertIn("flex: none", rules['[data-slot="center-bottom"]'])
+        self.assertIn("flex: 0 1 auto", rules['[data-slot="center-bottom"]'])
 
     def test_flow_heads_align_top(self):
         """진입·다음 화면 칸은 위에서 시작해 두 칸 머리가 같은 줄에 있고, 이 화면 노드만 세로 가운데다(헤드리스 확인에서 찾음)."""
@@ -676,11 +691,11 @@ class ViewerCssTest(unittest.TestCase):
     def test_flow_condition_never_collapses(self):
         """좁은 폭(1100px)이나 긴 화면 이름에서도 조건이 0폭으로 사라지지 않는다(최종 리뷰).
 
-        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않고, 자리가 모자라면 조건이 다음 줄로 내려간다.
-        덩이가 칸보다 넓으면 노드가 말줄임으로 준다."""
+        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않는다. 조건은 격자의 1fr 열(minmax(0, 1fr))에 들고,
+        덩이가 칸보다 넓으면 노드가 말줄임으로 준다(#84에서 줄바꿈 대신 열 정렬로 바뀜)."""
         rules = dict(self.rules())
-        self.assertIn("flex-wrap: wrap", rules[".ss-flow-row"])
-        self.assertIn("flex: 1 1 8em", rules[".ss-flow-when"])
+        self.assertIn("display: contents", rules[".ss-flow-row"])
+        self.assertIn("min-width: 0", rules[".ss-flow-when"])
         hop = rules[".ss-flow-hop"]
         self.assertNotIn("flex-wrap", hop)
         self.assertIn("max-width: 100%", hop)
