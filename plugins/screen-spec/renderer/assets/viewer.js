@@ -214,14 +214,20 @@
   }
   function canSelect(id) { return !!(id && ((data.props && data.props[id]) || removedEntry(id))); }
   function markAncestors(row) {
-    // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-parent 사슬을 쓴다
+    // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-chain(직전 버전 사슬)을 쓴다
     each(document.querySelectorAll(".ss-layer.is-ancestor"), function (n) { n.classList.remove("is-ancestor"); });
     if (!row) { return; }
-    var p = row.getAttribute("data-parent");
-    while (p) {
-      each(allLayerRows, function (r) { if (r.getAttribute("data-el") === p) { r.classList.add("is-ancestor"); } });
-      p = parentOf(p);
+    var chain = row.getAttribute("data-chain");
+    var ids = [], p;
+    if (chain) {
+      ids = chain.split(" ");
+    } else {
+      p = row.getAttribute("data-parent");
+      while (p) { ids.push(p); p = parentOf(p); }
     }
+    each(ids, function (id) {
+      each(allLayerRows, function (r) { if (r.getAttribute("data-el") === id) { r.classList.add("is-ancestor"); } });
+    });
     var screen = document.querySelector(".ss-layer.is-screen");
     if (screen) { screen.classList.add("is-ancestor"); }
   }

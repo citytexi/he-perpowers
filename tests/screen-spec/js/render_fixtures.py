@@ -7,6 +7,7 @@ diff.html     비교 전용 페이지(screen-spec diff CLI가 쓴 .diff.html)
 list.html     inspect.html 모델에 목록 요소 하나를 더한 버전(비교 가능)
 index.html    화면 목록(test_render_html.ENTRIES: 앱 둘, 현행, 그리지 못함, 버전 셋)
 removed.html  v0.1.0에서 status-message를 지운 버전(비교 모드에 삭제된 요소가 있다)
+moved.html    직전 버전 outer > feedback-area > status-message, 지금 버전은 status-message와 outer를 지우고 feedback-area를 brand-area 아래로 옮긴 버전
 """
 import os
 import subprocess
@@ -63,6 +64,23 @@ def removed_input():
     return collect(removed).inputs[-1]
 
 
+def moved_input():
+    """옛 사슬(feedback-area, outer)과 지금 부모(brand-area)가 다른 삭제 요소 status-message."""
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    start, end = model.index("  - id: feedback-area\n"), model.index("states:\n")
+    feedback = model[start:end]
+    indent = lambda text, n: "".join(" " * n + line if line.strip() else line for line in text.splitlines(True))
+    outer = "  - id: outer\n    type: container\n    children:\n" + indent(feedback, 4)
+    s_start, s_end = feedback.index("      - id: status-message\n"), feedback.index("      - id: retry-button\n")
+    moved = indent(feedback[:s_start] + feedback[s_end:], 4)
+    logo_end = "          animation: {kind: lottie, duration_ms: 3500, loop: false}\n"
+    nested = bump("v0.1.1", "| v0.1.1 | 2026-11-28 | 피드백 영역을 감쌈 | `+outer` |",
+                  model_sub=[(feedback, outer)], base=with_v010())
+    moved_up = bump("v0.1.2", "| v0.1.2 | 2026-11-29 | 피드백 영역 이동 | `-status-message` `-outer` |",
+                    model_sub=[(outer, ""), (logo_end, logo_end + moved)], base=nested)
+    return collect(moved_up).inputs[-1]
+
+
 def diff_html():
     with tempfile.TemporaryDirectory(prefix="ss-js-diff-") as tmp:
         root, _ = make_repo(Path(tmp) / "r", with_v010())
@@ -83,6 +101,7 @@ def main(out):
         "list.html": render_screen(list_input()),
         "index.html": render_index(ENTRIES),
         "removed.html": render_screen(removed_input()),
+        "moved.html": render_screen(moved_input()),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")

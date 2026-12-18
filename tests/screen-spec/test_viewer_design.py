@@ -450,6 +450,29 @@ class ViewerCssTest(unittest.TestCase):
         r = dict(self.rules())
         self.assertIn("-webkit-line-clamp: unset", r[".ss-flow-when:focus, .ss-flow-when:hover"])
 
+    def test_box_gap_clears_pin(self):
+        self.assertIn("gap: var(--ss-space-xl)", dict(self.rules())[".ss-box"])
+
+    def test_horizontal_wraps_and_custom_grows(self):
+        r = dict(self.rules())
+        self.assertIn("flex-wrap: wrap", r[".ss-box.direction-horizontal"])
+        self.assertIn("flex: 1 1 0", r[".ss-box.direction-horizontal > .ss-el.ss-custom"])
+
+    def test_pin_position_declared_once(self):
+        hits = [s for s, b in self.rules() if "bottom: calc(100% + 4px)" in b]
+        self.assertEqual(hits, [".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"])
+
+    def test_icon_loading_pin_centered(self):
+        self.assertIn("left: 50%", dict(self.rules())[".ss-el.ss-icon::before, .ss-el.ss-loading::before"])
+
+    def test_index_table_scrolls(self):
+        r = dict(self.rules())
+        self.assertIn("overflow-x: auto", r[".ss-index-table"])
+        index_js = (PLUGIN_DIR / "renderer/assets/index.js").read_text(encoding="utf-8")
+        body = re.search(r"MIN_EM\s*=\s*\{([^}]*)\}", index_js).group(1)
+        em = sum(int(x) for x in re.findall(r"\d+", body))
+        self.assertIn(f"min-width: {em}em", r[".ss-index-table table"])
+
     def test_stage_min_height(self):
         r = dict(self.rules())
         self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", r[".ss-stage"])
@@ -538,10 +561,11 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-text)", body)
 
     def test_id_pin_uses_wire_pin(self):
-        body = dict(self.rules())["body.show-ids .ss-el[data-el]::before"]
-        self.assertIn("background: var(--ss-wire-pin)", body)
-        self.assertIn("bottom: calc(100% + 4px)", body)
-        self.assertIn("pointer-events: none", body)
+        rules = dict(self.rules())
+        self.assertIn("background: var(--ss-wire-pin)", rules["body.show-ids .ss-el[data-el]::before"])
+        shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
+        self.assertIn("bottom: calc(100% + 4px)", shared)
+        self.assertIn("pointer-events: none", shared)
 
     def test_no_depth_pin_hacks(self):
         self.assertFalse([s for s, _ in self.rules() if ".ss-el .ss-el::before" in s])
@@ -573,9 +597,9 @@ class ViewerCssTest(unittest.TestCase):
     def test_pin_width_capped_and_revealed(self):
         """핀과 글자표는 요소 폭을 넘지 않고(가로 줄에서 서로 겹침 방지), 선택·마우스 때 전체를 보인다."""
         rules = dict(self.rules())
-        for sel in (".ss-el.is-unspecified::before", "body.show-ids .ss-el[data-el]::before"):
-            for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
-                self.assertIn(decl, rules[sel], sel)
+        shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
+        for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
+            self.assertIn(decl, shared)
         reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s]
         self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
 
@@ -641,10 +665,10 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("width: 40%", rules[".ss-index-table col.is-name"])
 
     def test_index_table_wrap_not_clipping(self):
-        """마지막 줄 메뉴 목록이 잘리지 않게 표 감싸개는 overflow를 두지 않는다."""
+        """표 감싸개는 가로로만 스크롤하고(좁은 폭에서 열 최소 폭 보장), 세로 overflow는 따로 두지 않는다."""
         body = dict(self.rules())[".ss-index-table"]
         self.assertIn("position: relative", body)
-        self.assertNotIn("overflow", body)
+        self.assertNotIn("overflow-y", body)
 
     def test_index_long_names_wrap(self):
         body = [b for s, b in self.rules() if ".ss-index-row td" in s and "overflow-wrap" in b]

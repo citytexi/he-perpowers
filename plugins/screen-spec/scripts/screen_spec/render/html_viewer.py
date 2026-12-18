@@ -263,7 +263,7 @@ def _removed_after(d):
 LAYER_GUIDE = '<span class="ss-layer-guide"></span>'
 
 
-def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
+def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=()):
     """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
 
     지금 버전 줄, 삭제된 요소 줄, 화면 줄이 모두 이 구조다. 숨김 표시는 CSS가 흐림(is-dim) 줄에서만 보인다.
@@ -272,6 +272,7 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
     cls = "ss-layer is-removed" if removed else ("ss-layer" if el_id else "ss-layer is-screen")
     attrs = f' data-el="{esc(el_id)}"' if el_id else ""
     attrs += f' data-parent="{esc(parent)}"' if parent else ""
+    attrs += f' data-chain="{esc(" ".join(chain))}"' if chain else ""
     attrs += f' data-depth="{depth}"' + (" hidden" if removed else "")
     button = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
               if fold else "")
@@ -281,11 +282,24 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
     return (f'<li class="{cls}"{attrs}>{LAYER_GUIDE * depth}'
             f'<span class="ss-layer-fold">{button}</span>'
             f'<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-{icon}"/></svg>'
-            f'<span class="ss-layer-label"><span class="ss-layer-name">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
+            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
 
 
-def _removed_row(layer):
-    return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True)
+def _before_chain(before_layers, el_id):
+    """직전 버전 트리에서 el_id의 부모 ID들을 가까운 순으로. 부모가 없으면 빈 목록. 순환 입력에도 멈춘다."""
+    parent_of = {layer["id"]: layer.get("parent") for layer in before_layers}
+    chain, seen = [], {el_id}
+    p = parent_of.get(el_id)
+    while p and p not in seen:
+        chain.append(p)
+        seen.add(p)
+        p = parent_of.get(p)
+    return chain
+
+
+def _removed_row(layer, before_layers):
+    return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True,
+                      _before_chain(before_layers, layer["id"]))
 
 
 def layer_rows(d):
@@ -295,11 +309,13 @@ def layer_rows(d):
     """
     screen_fails, el_fails = _fail_counts(d)
     after = _removed_after(d)
+    cmp = _compare_value(d)
+    before_layers = cmp["before"]["layers"] if cmp else []
     rows = [_layer_row(None, None, None, None, 0, False, screen_fails, False)]
 
     def removed(anchor):
         for layer in after.get(anchor, []):
-            rows.append(_removed_row(layer))
+            rows.append(_removed_row(layer, before_layers))
             removed(layer["id"])
 
     removed(None)

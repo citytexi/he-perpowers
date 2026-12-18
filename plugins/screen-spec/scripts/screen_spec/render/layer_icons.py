@@ -22,7 +22,7 @@ ICONS = {
     "hidden": '<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>',
     "external": '<path d="M9 2.5h4.5V7M13.5 2.5L7 9"/><path d="M11.5 9.5v4h-9v-9h4"/>',
 }
-_NOT_KINDS = ("default", "hidden", "external")
+_NOT_KINDS = ("screen", "default", "hidden", "external")
 
 
 def icon_key(kind):

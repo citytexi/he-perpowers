@@ -704,11 +704,11 @@ class LayerRowTest(unittest.TestCase):
     def test_name_and_id_rules(self):
         label = lambda **kw: re.search(r'<span class="ss-layer-label">.*?</span>(?=<svg class="ss-layer-vis")',
                                        layer_row(html_viewer.layer_rows(fake_panel_data(**kw)), 'data-el="login"')).group(0)
-        self.assertEqual(label(name="로그인"), '<span class="ss-layer-label"><span class="ss-layer-name">로그인</span><small>login</small></span>')
-        self.assertEqual(label(name=None), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertEqual(label(name=""), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertIn('<span class="ss-layer-name">&lt;b&gt;</span>', label(name="<b>"))
+        self.assertEqual(label(name="로그인"), '<span class="ss-layer-label"><span class="ss-layer-name" title="로그인">로그인</span><small>login</small></span>')
+        self.assertEqual(label(name=None), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertEqual(label(name=""), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertIn('<span class="ss-layer-name" title="&lt;b&gt;">&lt;b&gt;</span>', label(name="<b>"))
 
     def test_left_section_toggle_markup(self):
         out = render_screen(second_input())
@@ -723,10 +723,23 @@ class LayerRowTest(unittest.TestCase):
     def test_icon_key(self):
         from screen_spec.render import layer_icons
         for key in layer_icons.ICONS:
-            expect = "default" if key in ("hidden", "default", "external") else key
+            expect = "default" if key in ("screen", "hidden", "default", "external") else key
             self.assertEqual(layer_icons.icon_key(key), expect)
         for kind in (None, "", "future_x", 3, ["text"]):
             self.assertEqual(layer_icons.icon_key(kind), "default")
+
+    def test_screen_kind_gets_default_icon(self):
+        from screen_spec.render import layer_icons
+        self.assertEqual(layer_icons.icon_key("screen"), "default")
+
+    def test_layer_name_title_escaped(self):
+        row = layer_row(html_viewer.layer_rows(fake_panel_data(name='a"<b')), 'data-el="login"')
+        self.assertIn('<span class="ss-layer-name" title="a&quot;&lt;b">a&quot;&lt;b</span>', row)
+
+    def test_before_chain(self):
+        layers = [{"id": "outer", "parent": None}, {"id": "mid", "parent": "outer"}, {"id": "gone", "parent": "mid"}]
+        self.assertEqual(html_viewer._before_chain(layers, "gone"), ["mid", "outer"])
+        self.assertEqual(html_viewer._before_chain(layers, "outer"), [])
 
     def test_sprite_has_all_keys_in_order(self):
         from screen_spec.render import layer_icons

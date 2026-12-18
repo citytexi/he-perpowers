@@ -126,7 +126,7 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 .ss-el .ss-missing { display: inline-block; padding: 0 var(--ss-space-xs); border: 1px dashed var(--ss-wire-error); border-radius: var(--ss-radius-sm); background: var(--ss-wire-bg); color: var(--ss-wire-error); font-size: 0.857em; font-style: normal; font-weight: var(--ss-weight-wire-body); }
 
 /* 배치: align은 가로 정렬. 세로 배치에서 입력·버튼·이미지·목록·컨테이너·예외는 폭을 채운다 */
-.ss-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ss-space-lg); padding: var(--ss-space-lg); border: 1px dashed var(--ss-wire-border); border-radius: var(--ss-radius-md); }
+.ss-box { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ss-space-xl); padding: var(--ss-space-lg); border: 1px dashed var(--ss-wire-border); border-radius: var(--ss-radius-md); }
 .ss-box.align-start { align-items: flex-start; text-align: start; }
 .ss-box.align-center { align-items: center; text-align: center; }
 .ss-box.align-end { align-items: flex-end; text-align: end; }
@@ -137,7 +137,7 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 .ss-box:not(.direction-horizontal) > .ss-el.ss-container { align-self: stretch; }
 .ss-box:not(.direction-horizontal) > .ss-el.ss-custom { align-self: stretch; }
 /* 가로 배치: 글자·입력·이미지·목록·컨테이너는 남는 폭을 고르게 나누고, 버튼·링크·아이콘·로딩은 내용 폭. align은 묶음의 가로 위치 */
-.ss-box.direction-horizontal { flex-direction: row; align-items: center; text-align: start; }
+.ss-box.direction-horizontal { flex-direction: row; flex-wrap: wrap; align-items: center; text-align: start; }
 .ss-box.direction-horizontal.align-start { justify-content: flex-start; align-items: center; text-align: start; }
 .ss-box.direction-horizontal.align-center { justify-content: center; align-items: center; text-align: start; }
 .ss-box.direction-horizontal.align-end { justify-content: flex-end; align-items: center; text-align: start; }
@@ -146,6 +146,7 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 .ss-box.direction-horizontal > .ss-el.ss-image { flex: 1 1 0; }
 .ss-box.direction-horizontal > .ss-el.ss-list { flex: 1 1 0; }
 .ss-box.direction-horizontal > .ss-el.ss-container { flex: 1 1 0; }
+.ss-box.direction-horizontal > .ss-el.ss-custom { flex: 1 1 0; }
 .ss-box.direction-horizontal > .ss-el.ss-button { flex: none; }
 .ss-box.direction-horizontal > .ss-el.ss-link { flex: none; }
 .ss-box.direction-horizontal > .ss-el.ss-icon { flex: none; }
@@ -190,10 +191,13 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 /* 숨은 요소 보기, 노출 미지정, ID 핀. 글자표와 핀은 같은 자리(요소 위 바깥 4px부터)이고, 핀을 켜면 하나로 합친다 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
 .ss-el.ss-container.is-unspecified > .ss-box { border-color: var(--ss-wire-line); }
-.ss-el.is-unspecified::before { content: "노출 미지정"; position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-block); color: var(--ss-wire-text); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.ss-el.is-unspecified::before { content: "노출 미지정"; background: var(--ss-wire-block); color: var(--ss-wire-text); }
 .ss-el.is-unspecified > .ss-badge { display: none; }
-body.show-ids .ss-el[data-el]::before { content: attr(data-el); position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); background: var(--ss-wire-pin); color: var(--ss-wire-bg); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+body.show-ids .ss-el[data-el]::before { content: attr(data-el); background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
 body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " · 노출 미지정"; background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
+/* 아이콘·로딩은 내용 폭이라 핀이 가운데 놓인다(내용보다 좁은 폭에 왼쪽 맞춤이면 어색하다) */
+.ss-el.ss-icon::before, .ss-el.ss-loading::before { left: 50%; transform: translateX(-50%); }
 /* 핀·글자표는 요소 폭에서 줄임표로 잘린다(가로 줄에서 이웃 핀과 겹치지 않게). 선택·마우스 때 전체를 위에 보인다 */
 .ss-el.is-unspecified.is-hover::before, .ss-el.is-unspecified.is-selected::before, body.show-ids .ss-el.is-hover[data-el]::before, body.show-ids .ss-el.is-selected[data-el]::before { max-width: none; z-index: 2; }
 
@@ -341,8 +345,8 @@ body.ss-index { display: block; height: auto; padding: var(--ss-space-xl); }
 .ss-index-title { margin: 0 0 var(--ss-space-lg); font-size: var(--ss-text-title); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-title); }
 .ss-app-group + .ss-app-group { margin-top: var(--ss-space-xl); }
 .ss-app-group h2 { margin: 0 0 var(--ss-space-sm); font-size: var(--ss-text-label); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-label); color: var(--ss-text); }
-.ss-index-table { position: relative; }
-.ss-index-table table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.ss-index-table { position: relative; overflow-x: auto; }
+.ss-index-table table { width: 100%; min-width: 18em; table-layout: fixed; border-collapse: collapse; }
 .ss-index-table col.is-id { width: 6em; }
 .ss-index-table col.is-name { width: 40%; }
 .ss-index-table th { padding: 0 var(--ss-space-sm) var(--ss-space-xs); border-bottom: 1px solid var(--ss-line); text-align: left; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }

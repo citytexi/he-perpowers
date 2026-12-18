@@ -34,6 +34,12 @@ test("removed row ancestors", async () => {
   assert.deepEqual(ancestors(document), ["(screen)", "feedback-area"]);
 });
 
+test("removed row uses old chain", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  click(document.querySelector('.ss-layer.is-removed[data-el="status-message"]'));
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "feedback-area", "outer"].sort());
+});
+
 test("layer fold button still collapses children", async () => {
   const { document, click } = await open("inspect.html");
   const before = document.querySelector(".ss-layer.is-selected");
