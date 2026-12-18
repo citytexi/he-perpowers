@@ -111,7 +111,7 @@ body.font-200 .ss-frame { font-size: calc(var(--ss-text-wire-body) * 2); }
 /* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다 */
 body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
 /* 와이어 영역(배치 상자). 요소 간격과 컨테이너 여백이 늘 lg라 ID 핀(요소 위 4~16px)이 들어갈 자리가 있다 */
-.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-lg); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
+.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-xl); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
 .ss-wire:not(.is-missing)::before, .ss-wire-before:not(.is-missing)::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--ss-space-xl); border-bottom: 1px solid var(--ss-wire-block); }
 .ss-wire:not(.is-missing)::after, .ss-wire-before:not(.is-missing)::after { content: ""; position: absolute; bottom: var(--ss-space-sm); left: 50%; width: 120px; height: 4px; margin-left: -60px; border-radius: var(--ss-radius-full); background: var(--ss-wire-border); }
 
@@ -197,7 +197,7 @@ body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
 body.show-ids .ss-el[data-el]::before { content: attr(data-el); background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
 body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " · 노출 미지정"; background: var(--ss-wire-pin); color: var(--ss-wire-bg); }
 /* 아이콘·로딩은 내용 폭이라 핀이 가운데 놓인다(내용보다 좁은 폭에 왼쪽 맞춤이면 어색하다) */
-.ss-el.ss-icon::before, .ss-el.ss-loading::before { left: 50%; transform: translateX(-50%); }
+.ss-el.ss-icon::before, .ss-el.ss-loading::before, body.show-ids .ss-el.ss-icon[data-el]::before, body.show-ids .ss-el.ss-loading[data-el]::before { left: 50%; transform: translateX(-50%); }
 /* 핀·글자표는 요소 폭에서 줄임표로 잘린다(가로 줄에서 이웃 핀과 겹치지 않게). 선택·마우스 때 전체를 위에 보인다 */
 .ss-el.is-unspecified.is-hover::before, .ss-el.is-unspecified.is-selected::before, body.show-ids .ss-el.is-hover[data-el]::before, body.show-ids .ss-el.is-selected[data-el]::before { max-width: none; z-index: 2; }
 
@@ -345,7 +345,7 @@ body.ss-index { display: block; height: auto; padding: var(--ss-space-xl); }
 .ss-index-title { margin: 0 0 var(--ss-space-lg); font-size: var(--ss-text-title); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-title); }
 .ss-app-group + .ss-app-group { margin-top: var(--ss-space-xl); }
 .ss-app-group h2 { margin: 0 0 var(--ss-space-sm); font-size: var(--ss-text-label); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-label); color: var(--ss-text); }
-.ss-index-table { position: relative; overflow-x: auto; }
+.ss-index-table { position: relative; }
 .ss-index-table table { width: 100%; min-width: 18em; table-layout: fixed; border-collapse: collapse; }
 .ss-index-table col.is-id { width: 6em; }
 .ss-index-table col.is-name { width: 40%; }

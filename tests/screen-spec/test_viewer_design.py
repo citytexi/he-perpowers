@@ -451,7 +451,9 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("-webkit-line-clamp: unset", r[".ss-flow-when:focus, .ss-flow-when:hover"])
 
     def test_box_gap_clears_pin(self):
-        self.assertIn("gap: var(--ss-space-xl)", dict(self.rules())[".ss-box"])
+        r = dict(self.rules())
+        self.assertIn("gap: var(--ss-space-xl)", r[".ss-box"])
+        self.assertIn("gap: var(--ss-space-xl)", r[".ss-wire, .ss-wire-before"])
 
     def test_horizontal_wraps_and_custom_grows(self):
         r = dict(self.rules())
@@ -463,11 +465,17 @@ class ViewerCssTest(unittest.TestCase):
         self.assertEqual(hits, [".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"])
 
     def test_icon_loading_pin_centered(self):
-        self.assertIn("left: 50%", dict(self.rules())[".ss-el.ss-icon::before, .ss-el.ss-loading::before"])
+        centered = [(sel, b) for sel, b in self.rules() if "left: 50%" in b and ".ss-icon" in sel and ".ss-loading" in sel]
+        self.assertEqual(len(centered), 1)
+        parts = [p.strip() for p in centered[0][0].split(",")]
+        shared = [p.strip() for p in ".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before".split(",")]
+        for kind in (".ss-icon", ".ss-loading"):
+            mine = max(specificity(p) for p in parts if kind in p)
+            self.assertGreaterEqual(mine, max(specificity(p) for p in shared if "show-ids" in p), kind)
+            self.assertTrue(any("show-ids" in p and kind in p for p in parts), kind)
 
-    def test_index_table_scrolls(self):
+    def test_index_table_min_width(self):
         r = dict(self.rules())
-        self.assertIn("overflow-x: auto", r[".ss-index-table"])
         index_js = (PLUGIN_DIR / "renderer/assets/index.js").read_text(encoding="utf-8")
         body = re.search(r"MIN_EM\s*=\s*\{([^}]*)\}", index_js).group(1)
         em = sum(int(x) for x in re.findall(r"\d+", body))
@@ -665,10 +673,10 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("width: 40%", rules[".ss-index-table col.is-name"])
 
     def test_index_table_wrap_not_clipping(self):
-        """표 감싸개는 가로로만 스크롤하고(좁은 폭에서 열 최소 폭 보장), 세로 overflow는 따로 두지 않는다."""
+        """마지막 줄 메뉴 목록이 잘리지 않게 표 감싸개는 overflow를 두지 않는다."""
         body = dict(self.rules())[".ss-index-table"]
         self.assertIn("position: relative", body)
-        self.assertNotIn("overflow-y", body)
+        self.assertNotIn("overflow", body)
 
     def test_index_long_names_wrap(self):
         body = [b for s, b in self.rules() if ".ss-index-row td" in s and "overflow-wrap" in b]
