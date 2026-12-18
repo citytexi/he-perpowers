@@ -484,11 +484,18 @@ class ViewerCssTest(unittest.TestCase):
             self.assertTrue(any("show-ids" in p and kind in p for p in parts), kind)
 
     def test_index_table_min_width(self):
+        """표 최소 폭은 CSS 기본 열 폭(ID 고정 em, 화면 %)에서 버전 열이 MIN_EM.versions를 받는 폭이다.
+        (ID + 버전 최소) / (1 - 화면 비율). 이 값 이상이고 1em 미만으로 넘는다."""
         r = dict(self.rules())
         index_js = (PLUGIN_DIR / "renderer/assets/index.js").read_text(encoding="utf-8")
         body = re.search(r"MIN_EM\s*=\s*\{([^}]*)\}", index_js).group(1)
-        em = sum(int(x) for x in re.findall(r"\d+", body))
-        self.assertIn(f"min-width: {em}em", r[".ss-index-table table"])
+        versions = float(re.search(r"versions:\s*(\d+(?:\.\d+)?)", body).group(1))
+        id_em = float(re.search(r"width:\s*(\d+(?:\.\d+)?)em", r[".ss-index-table col.is-id"]).group(1))
+        name_pct = float(re.search(r"width:\s*(\d+(?:\.\d+)?)%", r[".ss-index-table col.is-name"]).group(1)) / 100
+        need = (id_em + versions) / (1 - name_pct)
+        got = float(re.search(r"min-width:\s*(\d+(?:\.\d+)?)em", r[".ss-index-table table"]).group(1))
+        self.assertGreaterEqual(got, need)
+        self.assertLess(got, need + 1)
 
     def test_stage_min_height(self):
         r = dict(self.rules())
