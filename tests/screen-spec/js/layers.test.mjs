@@ -40,6 +40,25 @@ test("removed row uses old chain", async () => {
   assert.deepEqual(ancestors(document).sort(), ["(screen)", "feedback-area", "outer"].sort());
 });
 
+test("chain is a JSON array: IDs with spaces stay whole", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  row(document, "logo").setAttribute("data-el", "logo with space");
+  removed.setAttribute("data-chain", JSON.stringify(["logo with space"]));
+  click(removed);
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "logo with space"].sort());
+});
+
+test("unparsable chain falls back to the parent walk", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  removed.setAttribute("data-chain", "feedback-area outer");
+  removed.setAttribute("data-parent", "logo");
+  click(removed);
+  // logo의 지금 부모 사슬(brand-area)을 따라간다. 공백으로 나눈 옛 형식은 읽지 않는다
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "brand-area", "logo"].sort());
+});
+
 test("layer fold button still collapses children", async () => {
   const { document, click } = await open("inspect.html");
   const before = document.querySelector(".ss-layer.is-selected");

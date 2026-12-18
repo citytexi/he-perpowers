@@ -272,7 +272,8 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=())
     cls = "ss-layer is-removed" if removed else ("ss-layer" if el_id else "ss-layer is-screen")
     attrs = f' data-el="{esc(el_id)}"' if el_id else ""
     attrs += f' data-parent="{esc(parent)}"' if parent else ""
-    attrs += f' data-chain="{esc(" ".join(chain))}"' if chain else ""
+    # 옛 사슬(부모부터)은 JSON 배열이다. ID에 공백이 있어도 나뉘지 않는다
+    attrs += f' data-chain="{esc(json.dumps(list(chain), ensure_ascii=False, separators=(",", ":")))}"' if chain else ""
     attrs += f' data-depth="{depth}"' + (" hidden" if removed else "")
     button = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
               if fold else "")

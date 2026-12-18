@@ -194,7 +194,7 @@ class CompareTest(SnapshotCase):
         d = data.panel_data(third)
         self.assertTrue(d["compare"]["available"])
         rows = html_viewer.layer_rows(d)
-        removed = '<li class="ss-layer is-removed" data-el="status-message" data-parent="feedback-area" data-chain="feedback-area" data-depth="2" hidden>'
+        removed = '<li class="ss-layer is-removed" data-el="status-message" data-parent="feedback-area" data-chain="[&quot;feedback-area&quot;]" data-depth="2" hidden>'
         self.assertIn(removed, rows)
         row = re.search(re.escape(removed) + r'.*?</li>', rows).group(0)
         self.assertEqual(row.count('<span class="ss-layer-guide"></span>'), 2)
@@ -217,8 +217,14 @@ class CompareTest(SnapshotCase):
                          "diff": {"elements": [{"id": i, "change": "removed"} for i in gone]}}}
         rows = html_viewer.layer_rows(d)
         self.assertEqual(re.findall(r'data-el="([^"]+)"', rows), ["a", "a1", "b", "c", "c1", "x"])
-        self.assertIn('data-el="a1" data-parent="a" data-chain="a" data-depth="2" hidden', rows)
+        self.assertIn('data-el="a1" data-parent="a" data-chain="[&quot;a&quot;]" data-depth="2" hidden', rows)
         self.assertIn('data-el="c" data-depth="1" hidden', rows)
+
+    def test_chain_is_json_array(self):
+        """data-chain은 옛 사슬(부모부터)의 JSON 배열이다. ID에 공백이 있어도 나뉘지 않는다."""
+        row = html_viewer._layer_row("x", None, "text", "mid", 3, False, 0, True, chain=("mid", "outer box"))
+        self.assertIn('data-chain="[&quot;mid&quot;,&quot;outer box&quot;]"', row)
+        self.assertNotIn("data-chain", html_viewer._layer_row("x", None, "text", None, 1, False, 0, True))
 
     def test_no_removed_rows_without_removals(self):
         second = collect(with_v010()).inputs[1]

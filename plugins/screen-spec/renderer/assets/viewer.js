@@ -217,11 +217,15 @@
     // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-chain(직전 버전 사슬)을 쓴다
     each(document.querySelectorAll(".ss-layer.is-ancestor"), function (n) { n.classList.remove("is-ancestor"); });
     if (!row) { return; }
+    // data-chain은 JSON 배열이다. 읽지 못하면 data-parent에서 지금 버전 부모를 따라간다
     var chain = row.getAttribute("data-chain");
-    var ids = [], p;
+    var ids = null, p;
     if (chain) {
-      ids = chain.split(" ");
-    } else {
+      try { ids = JSON.parse(chain); } catch (err) { ids = null; }
+      if (!Array.isArray(ids)) { ids = null; }
+    }
+    if (!ids) {
+      ids = [];
       p = row.getAttribute("data-parent");
       while (p) { ids.push(p); p = parentOf(p); }
     }
