@@ -434,6 +434,12 @@ class ViewerCssTest(unittest.TestCase):
     def rules(self):
         return css_rules(CSS.read_text(encoding="utf-8"))
 
+    def test_help_readable(self):
+        self.assertNotIn("pointer-events", dict(self.rules())[".ss-help"])
+
+    def test_hist_line_centered(self):
+        self.assertIn("left: calc(var(--ss-space-xs) - 0.5px)", dict(self.rules())[".ss-hist-row::before"])
+
     def test_flow_when_column_aligned(self):
         r = dict(self.rules())
         self.assertIn("display: contents", r[".ss-flow-row"])

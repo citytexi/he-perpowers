@@ -131,7 +131,8 @@ class CompareTest(SnapshotCase):
 
     def test_mode_tabs_from_panels(self):
         html = html_of(collect(with_v010()).inputs[1])
-        self.assertEqual(re.findall(r'data-mode="(\w+)"', html), ["inspect", "compare"])
+        markup = re.sub(r"<script\b.*?</script>", "", html, flags=re.S)
+        self.assertEqual(re.findall(r'data-mode="(\w+)"', markup), ["inspect", "compare"])
         self.assertNotIn('data-mode="compare" disabled>비교', html)
 
     def test_screen_filter_still_links_parent(self):

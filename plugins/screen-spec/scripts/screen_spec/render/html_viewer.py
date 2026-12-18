@@ -162,7 +162,7 @@ def _center(inp, d):
     after = _row("after", version, "to-be", True, cells)
     before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
     legend = LEGEND if cmp else ""
-    canvasbar = ('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>'
+    canvasbar = (f'<div class="ss-canvasbar"><p class="ss-help" title="{HELP_TEXT}">{HELP_TEXT}</p>'
                 '<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
             '<button type="button" class="ss-tool" data-zoom="in">+</button>'
             '<button type="button" class="ss-tool" data-zoom="fit">맞춤</button><button type="button" class="ss-tool" data-zoom="100">100%</button>'
@@ -179,6 +179,7 @@ def _center(inp, d):
     ])
 
 
+HELP_TEXT = "클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택"
 MISSING_STATE = "이 버전에 없는 상태"
 
 

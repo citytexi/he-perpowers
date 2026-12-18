@@ -355,6 +355,9 @@ class ViewerControlsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.out = render_screen(second_input())
 
+    def test_help_has_title(self):
+        self.assertRegex(self.out, r'<p class="ss-help" title="([^"]+)">\1</p>')
+
     def test_no_bare_buttons(self):
         head = self.out[:self.out.index('<div class="ss-stage">')]
         tail = self.out[self.out.index('<div class="ss-canvasbar">'):]
@@ -363,7 +366,7 @@ class ViewerControlsTest(unittest.TestCase):
                 self.assertRegex(tag, r'class="ss-', tag)
 
     def test_canvasbar_markup(self):
-        self.assertIn('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
+        self.assertIn('<div class="ss-canvasbar"><p class="ss-help" title="클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
         o = self.out
         self.assertLess(o.index('class="ss-stage"'), o.index('class="ss-canvasbar"'))
         self.assertLess(o.index('class="ss-canvasbar"'), o.index('<div data-slot="center-bottom"'))   # CSS의 [data-slot="center-bottom"]이 아니라 마크업

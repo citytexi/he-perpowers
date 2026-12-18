@@ -737,7 +737,7 @@
       if (isCur) { box.setAttribute("aria-current", "true"); }
       var head = make("div", "ss-hist-head");
       head.appendChild(make("h3", "ss-hist-version", r.version));
-      head.appendChild(make("span", "ss-tag", r.kind));
+      if (r.kind) { head.appendChild(make("span", "ss-tag", r.kind)); }
       if (r.bump) { head.appendChild(make("span", "ss-tag", BUMP[r.bump])); }
       if (r.date) { head.appendChild(make("span", "ss-hist-date", r.date)); }
       box.appendChild(head);

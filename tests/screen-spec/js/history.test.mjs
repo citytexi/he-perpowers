@@ -161,3 +161,10 @@ test("josa fallback when parent_version does not end in a digit", async () => {
   const { document } = await open("inspect.html", { data: (o) => { o.screen.parent_version = "draft"; } });
   assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, "직전 버전과 비교");
 });
+
+test("row without kind has no empty tag", async () => {
+  const { document } = await open("inspect.html", { data: (o) => { delete o.history.rows[0].kind; } });
+  const head = rows(document)[0].querySelector(".ss-hist-head");
+  assert.ok(head.querySelector(".ss-tag"));
+  assert.ok([...head.querySelectorAll(".ss-tag")].every((t) => t.textContent !== ""));
+});
