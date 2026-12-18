@@ -450,7 +450,7 @@ def _flow_href(inp, target_id):
 def _flow_node(inp, row):
     """흐름 노드 하나. 아이콘·링크·덧붙임은 FLOW_KINDS 줄에서 읽는다."""
     kind = flow.FLOW_KINDS[row["kind"]]
-    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(flow.label(flow.EXTERNAL)))
+    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(flow.target_label(flow.EXTERNAL)))
     if kind.note:
         label += f" <small>{esc(kind.note)}</small>"
     elif row["name"] and row["kind"] != flow.EXTERNAL:
@@ -469,7 +469,7 @@ def _flow_when(when):
 
 
 def _flow_chip(transition):
-    return (f'<span class="ss-flow-tr" data-transition="{esc(transition)}">{esc(flow.label(transition))}</span>'
+    return (f'<span class="ss-flow-tr" data-transition="{esc(transition)}">{esc(flow.transition_label(transition))}</span>'
             if transition else "")
 
 

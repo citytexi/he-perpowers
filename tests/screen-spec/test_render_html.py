@@ -345,7 +345,30 @@ class FlowBarTest(unittest.TestCase):
         self.assertIsNone(flow._rows({"when": ["x"], "to": "A-002"}, "to", {}, True)[0]["when"])
 
     def test_flow_unknown_transition_as_is(self):
-        self.assertEqual(flow.label("fade"), "fade")
+        self.assertEqual(flow.transition_label("fade"), "fade")
+        self.assertEqual(flow.transition_label("push"), "쌓기")
+
+    def test_flow_unknown_target_as_is(self):
+        self.assertEqual(flow.target_label("external"), "앱 밖")
+        self.assertEqual(flow.target_label("elsewhere"), "elsewhere")
+
+    def test_flow_label_tables_split(self):
+        """대상 값과 전환 방식 값은 표가 따로다. 값이 겹쳐도 한 표의 모양을 바꾸지 않는다."""
+        self.assertEqual(set(flow.TARGET_LABELS), {"external"})
+        self.assertEqual(set(flow.TRANSITION_LABELS), {"push", "replace", "modal", "reset"})
+        self.assertFalse(hasattr(flow, "LABELS"))
+
+    def test_flow_row_without_when_has_no_when_cell(self):
+        """조건 없는 줄은 조건 칸을 만들지 않는다. 칸 위치는 CSS(grid-column)가 정한다."""
+        inp = second_input()
+        inp.norm.entry = [{"from": "external"}]
+        inp.norm.next = [{"to": ["H-001"], "transition": "push"}]
+        bar = flow_bar(render_screen(inp))
+        rows = re.findall(r'<div class="ss-flow-row">.*?</div>', bar)
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertNotIn("ss-flow-when", row)
+            self.assertEqual(row.count("ss-flow-hop"), 1)
 
 
 class ViewerControlsTest(unittest.TestCase):

@@ -1,7 +1,8 @@
 """흐름 바 데이터: 화면 모델의 entry·next를 노드 줄로 바꾼다. 노드 종류는 FLOW_KINDS 표 한 줄씩이다.
 
 종류를 더하면 FLOW_KINDS에 한 줄을 더하고 flow_kind에 판정을 더한다. 기존 키의 뜻은 바꾸지 않는다.
-표시 이름은 LABELS 표 한 줄씩이다. 값을 더하면 LABELS에 한 줄을 더한다. 표에 없는 값은 모델 값 그대로 보인다.
+표시 이름은 종류별 표(TARGET_LABELS는 대상 값, TRANSITION_LABELS는 전환 방식 값) 한 줄씩이다. 값을 더하면 그 표에 한 줄을 더한다.
+표에 없는 값은 모델 값 그대로 보인다.
 줄 하나는 대상 값 하나다. 한 항목에 대상이 여럿이면 같은 조건으로 줄이 여럿 생긴다. 순서는 모델 순서다.
 """
 from typing import NamedTuple
@@ -24,9 +25,12 @@ FLOW_KINDS = {
 }
 
 
-# 모델 값 -> 표시 이름. 값 하나에 줄 하나. 기존 키의 뜻은 바꾸지 않는다.
-LABELS = {
+# 모델 값 -> 표시 이름. 종류마다 표가 따로다(값이 겹쳐도 한 표의 모양을 바꾸지 않는다). 값 하나에 줄 하나.
+TARGET_LABELS = {
     "external": "앱 밖",
+}
+
+TRANSITION_LABELS = {
     "push": "쌓기",
     "replace": "바꾸기",
     "modal": "모달",
@@ -34,9 +38,14 @@ LABELS = {
 }
 
 
-def label(value):
-    """모델 값의 표시 이름. 표에 없으면 값 그대로."""
-    return LABELS.get(value, value)
+def target_label(value):
+    """대상 값의 표시 이름. 표에 없으면 값 그대로."""
+    return TARGET_LABELS.get(value, value)
+
+
+def transition_label(value):
+    """전환 방식 값의 표시 이름. 표에 없으면 값 그대로."""
+    return TRANSITION_LABELS.get(value, value)
 
 
 def flow_kind(value, targets):

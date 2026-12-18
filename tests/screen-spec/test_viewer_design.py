@@ -782,11 +782,22 @@ class ViewerCssTest(unittest.TestCase):
         self.assertEqual(css.count("@container"), 1)
 
     def test_flow_current_stays_in_view(self):
-        """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
-        body = dict(self.rules())[".ss-flow-node.is-current"]
-        self.assertIn("position: sticky", body)
-        self.assertIn("top: 0", body)
-        self.assertIn("bottom: 0", body)
+        """줄이 많아 흐름 바가 스크롤해도 이 화면 칸은 보이는 곳에 남는다(최종 리뷰). 노드는 칸 안에서 칸 높이만큼만
+        자라므로 sticky는 바 격자 칸(.ss-flow-col.is-me)에 둔다. 쌓은 배치에서는 풀어 줄 위에 겹치지 않게 한다."""
+        rules = dict(self.rules())
+        body = rules[".ss-flow-col.is-me"]
+        for decl in ("position: sticky", "top: 0", "bottom: 0"):
+            self.assertIn(decl, body)
+        self.assertNotIn("sticky", rules[".ss-flow-node.is-current"])
+        self.assertIn("position: static", rules["@container (max-width: 57em) .ss-flow-col.is-me"])
+
+    def test_flow_cells_placed_by_column(self):
+        """조건 없는 줄이 뒤 칸을 밀지 않도록 조건·덩이는 격자 열을 명시한다(최종 리뷰)."""
+        rules = dict(self.rules())
+        first = rules[".ss-flow-col.is-in .ss-flow-when, .ss-flow-col.is-out .ss-flow-hop"]
+        second = rules[".ss-flow-col.is-in .ss-flow-hop, .ss-flow-col.is-out .ss-flow-when"]
+        self.assertIn("grid-column: 1", first)
+        self.assertIn("grid-column: 2", second)
 
     def test_flow_link_focus_visible(self):
         self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])

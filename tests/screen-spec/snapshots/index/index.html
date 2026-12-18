@@ -227,6 +227,11 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-flow-col.is-out { grid-template-columns: minmax(0, auto) minmax(8em, 1fr); }
 .ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-out .ss-flow-head, .ss-flow-col.is-out .ss-flow-none { grid-column: 1 / -1; }
 .ss-flow-row { display: contents; }
+/* 줄은 격자에 녹아 있어 조건이 없는 줄이 뒤 칸을 밀지 않도록 열을 명시한다: 진입은 조건 | 덩이, 다음은 덩이 | 조건 */
+.ss-flow-col.is-in .ss-flow-when, .ss-flow-col.is-out .ss-flow-hop { grid-column: 1; }
+.ss-flow-col.is-in .ss-flow-hop, .ss-flow-col.is-out .ss-flow-when { grid-column: 2; }
+/* 이 화면 칸은 바 격자 칸 높이(가장 긴 칸)만큼 움직일 수 있어 바가 스크롤해도 보인다. 노드만 sticky면 칸 높이가 노드뿐이라 듣지 않는다 */
+.ss-flow-col.is-me { position: sticky; top: 0; bottom: 0; }
 .ss-flow-count { color: var(--ss-text-dim); font-variant-numeric: tabular-nums; }
 .ss-flow-hop { display: flex; align-items: center; gap: var(--ss-space-xs); flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .ss-flow-node { box-sizing: border-box; flex: 0 1 auto; display: inline-block; min-width: 0; min-height: var(--ss-space-xl); max-width: 100%; padding: 0 var(--ss-space-sm); border: 1px solid var(--ss-line); border-radius: var(--ss-radius-md); background: var(--ss-panel); color: var(--ss-text); font-size: var(--ss-text-label); line-height: calc(var(--ss-space-xl) - 2px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
@@ -235,7 +240,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-flow-icon { display: inline-block; vertical-align: middle; width: var(--ss-space-lg); height: var(--ss-space-lg); margin-right: var(--ss-space-xs); color: var(--ss-text-dim); }
 a.ss-flow-node:hover { background: var(--ss-raise); }
 a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-offset: 1px; }
-.ss-flow-node.is-current { align-self: center; position: sticky; top: 0; bottom: 0; border-color: var(--ss-primary); background: var(--ss-primary-bg); }
+.ss-flow-node.is-current { align-self: center; border-color: var(--ss-primary); background: var(--ss-primary-bg); }
 .ss-flow-node.is-current .ss-flow-icon { color: var(--ss-primary); }
 .ss-flow-node.is-missing { border-style: dashed; background: none; color: var(--ss-text-dim); }
 .ss-flow-node.is-external { background: none; color: var(--ss-text-dim); }
@@ -253,6 +258,7 @@ a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-off
   .ss-flow-col.is-in { grid-template-columns: minmax(8em, max-content) minmax(0, auto); justify-content: start; }
   .ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-in .ss-flow-when { text-align: left; }
   .ss-flow-node.is-current { align-self: start; }
+  .ss-flow-col.is-me { position: static; }
 }
 
 /* 상태 전이도: Python이 넣은 SVG 색 속성을 CSS로 덮는다 */
