@@ -212,7 +212,7 @@ class FlowDataTest(unittest.TestCase):
         fl = flow.build(inp, None)
         self.assertEqual(fl["entry"], [{"when": "w", "kind": "missing", "id": "H-001", "name": None},
                                        dict(EXT, when="w"), EXT])
-        self.assertEqual(fl["next"], [{"when": "v", "kind": "missing", "id": "A-002", "name": None, "transition": None}])
+        self.assertEqual(fl["next"], [{"when": "v", "kind": "missing", "id": "A-002", "name": None, "transition": "3"}])
 
     def test_kind_lookup_is_nfc(self):
         import unicodedata

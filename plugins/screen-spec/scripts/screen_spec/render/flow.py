@@ -1,6 +1,7 @@
 """흐름 바 데이터: 화면 모델의 entry·next를 노드 줄로 바꾼다. 노드 종류는 FLOW_KINDS 표 한 줄씩이다.
 
 종류를 더하면 FLOW_KINDS에 한 줄을 더하고 flow_kind에 판정을 더한다. 기존 키의 뜻은 바꾸지 않는다.
+표시 이름은 LABELS 표 한 줄씩이다. 값을 더하면 LABELS에 한 줄을 더한다. 표에 없는 값은 모델 값 그대로 보인다.
 줄 하나는 대상 값 하나다. 한 항목에 대상이 여럿이면 같은 조건으로 줄이 여럿 생긴다. 순서는 모델 순서다.
 """
 import unicodedata
@@ -20,6 +21,21 @@ FLOW_KINDS = {
     "missing": FlowKind("screen", False, "기획 없음"),  # 그릴 수 있는 버전이 없다(점선)
     "external": FlowKind("external", False, None),     # 앱 밖. 표시만 한다
 }
+
+
+# 모델 값 -> 표시 이름. 값 하나에 줄 하나. 기존 키의 뜻은 바꾸지 않는다.
+LABELS = {
+    "external": "앱 밖",
+    "push": "쌓기",
+    "replace": "바꾸기",
+    "modal": "모달",
+    "reset": "처음부터",
+}
+
+
+def label(value):
+    """모델 값의 표시 이름. 표에 없으면 값 그대로."""
+    return LABELS.get(value, value)
 
 
 def flow_kind(value, targets):
@@ -56,4 +72,11 @@ def _rows(item, key, targets, with_transition):
 
 
 def _text(value):
-    return value if isinstance(value, str) else None
+    """문자열은 그대로, bool·숫자는 글자로. 그 밖은 None. bool은 int의 하위 형이라 먼저 본다."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return None

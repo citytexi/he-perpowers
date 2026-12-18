@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 import lintcase  # noqa: E402
 from lintcase import M2, bump, with_v010  # noqa: E402
 from screen_spec import render  # noqa: E402
-from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
+from screen_spec.render import RENDERER_VERSION, flow, html_viewer, panels  # noqa: E402
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
 from test_render_data import M2_MODEL, collect  # noqa: E402
 from test_render_elements import SnapshotCase  # noqa: E402
@@ -260,22 +260,20 @@ class FlowBarTest(unittest.TestCase):
         self.assertEqual(bar.count('data-kind="external"'), 2)
         self.assertEqual(bar.count('data-kind="missing"'), 2)
         self.assertEqual(bar.count('aria-current="page"'), 1)
-        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
         self.assertNotIn("<a ", bar)
-        self.assertIn('<p class="ss-flow-head">진입</p>', bar)
-        self.assertIn('<p class="ss-flow-head">다음 화면</p>', bar)
         self.assertIn('<span class="ss-flow-node is-current" aria-current="page"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-screen"/></svg><b>A-001</b> 스플래시</span>', bar)
         self.assertIn('<span class="ss-flow-node is-missing" data-kind="missing"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-screen"/></svg><b>A-002</b> <small>기획 없음</small></span>', bar)
         self.assertIn('<span class="ss-flow-node is-external" data-kind="external"><svg class="ss-flow-icon" aria-hidden="true">'
-                      '<use href="#ss-i-external"/></svg>external</span>', bar)
-        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
+                      '<use href="#ss-i-external"/></svg>앱 밖</span>', bar)
+        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" tabindex="0" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
                       '<span class="ss-flow-hop"><span class="ss-flow-node is-external"', bar)
         # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop), 조건은 덩이 밖(좁으면 다음 줄로 내려간다)
         self.assertIn('<div class="ss-flow-row"><span class="ss-flow-hop"><span class="ss-flow-arrow" aria-hidden="true">→</span>'
                       '<span class="ss-flow-node is-missing"', bar)
-        self.assertIn('<span class="ss-flow-tr">replace</span></span><span class="ss-flow-when"', bar)
+        self.assertIn('<span class="ss-flow-tr" data-transition="replace">바꾸기</span></span><span class="ss-flow-when"', bar)
         self.assertLess(bar.index('class="ss-flow-col is-in"'), bar.index('aria-current="page"'))
         self.assertLess(bar.index('aria-current="page"'), bar.index('class="ss-flow-col is-out"'))
 
@@ -323,7 +321,31 @@ class FlowBarTest(unittest.TestCase):
         from screen_spec.model import diff
         result = diff.compare(old.model, new.model, new.doc.history, from_version="v0.0.1", to_version="v0.1.0", screen_id="A-001")
         bar = flow_bar(html_viewer.render_diff_page(new, old, result))
-        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
+
+    def test_flow_labels(self):
+        bar = self.bar
+        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
+        self.assertIn('data-kind="external">', bar)
+        self.assertNotIn('>external<', bar)
+        self.assertIn('앱 밖', bar)
+
+    def test_flow_heads_count_and_me(self):
+        self.assertRegex(self.bar, r'<p class="ss-flow-head">진입 <span class="ss-flow-count">\d+</span></p>')
+        self.assertRegex(self.bar, r'<p class="ss-flow-head">다음 화면 <span class="ss-flow-count">\d+</span></p>')
+        self.assertIn('<div class="ss-flow-col is-me"><p class="ss-flow-head">이 화면</p><span class="ss-flow-node is-current"', self.bar)
+
+    def test_flow_when_focusable(self):
+        self.assertIn('<span class="ss-flow-when" tabindex="0" title="앱 아이콘으로 실행">', self.bar)
+
+    def test_flow_scalar_when(self):
+        rows = flow._rows({"when": 0, "to": "A-002"}, "to", {}, True)
+        self.assertEqual(rows[0]["when"], "0")
+        self.assertEqual(flow._rows({"when": False, "to": "A-002"}, "to", {}, True)[0]["when"], "false")
+        self.assertIsNone(flow._rows({"when": ["x"], "to": "A-002"}, "to", {}, True)[0]["when"])
+
+    def test_flow_unknown_transition_as_is(self):
+        self.assertEqual(flow.label("fade"), "fade")
 
 
 class ViewerControlsTest(unittest.TestCase):

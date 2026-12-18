@@ -433,7 +433,7 @@ def _flow_href(inp, target_id):
 def _flow_node(inp, row):
     """흐름 노드 하나. 아이콘·링크·덧붙임은 FLOW_KINDS 줄에서 읽는다."""
     kind = flow.FLOW_KINDS[row["kind"]]
-    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(row["id"]))
+    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(flow.label(flow.EXTERNAL)))
     if kind.note:
         label += f" <small>{esc(kind.note)}</small>"
     elif row["name"] and row["kind"] != flow.EXTERNAL:
@@ -448,16 +448,18 @@ FLOW_ARROW = '<span class="ss-flow-arrow" aria-hidden="true">→</span>'
 
 
 def _flow_when(when):
-    return f'<span class="ss-flow-when" title="{esc(when)}">{esc(when)}</span>' if when else ""
+    return f'<span class="ss-flow-when" tabindex="0" title="{esc(when)}">{esc(when)}</span>' if when else ""
 
 
 def _flow_chip(transition):
-    return f'<span class="ss-flow-tr">{esc(transition)}</span>' if transition else ""
+    return (f'<span class="ss-flow-tr" data-transition="{esc(transition)}">{esc(flow.label(transition))}</span>'
+            if transition else "")
 
 
 def _flow_col(side, head, rows):
     body = "".join(rows) or '<p class="ss-flow-none">없음</p>'
-    return f'<div class="ss-flow-col is-{side}"><p class="ss-flow-head">{head}</p>{body}</div>'
+    count = f' <span class="ss-flow-count">{len(rows)}</span>' if rows else ""
+    return f'<div class="ss-flow-col is-{side}"><p class="ss-flow-head">{head}{count}</p>{body}</div>'
 
 
 def _flow_body(panel, inp, d):
@@ -473,7 +475,8 @@ def _flow_body(panel, inp, d):
     me = (f'<span class="ss-flow-node is-current" aria-current="page">{_flow_icon("screen")}'
           f'<b>{esc(inp.screen_id)}</b> {esc(inp.screen_name)}</span>')
     return (f'<nav class="ss-flow-bar" data-panel-body="flow" aria-label="화면 흐름">'
-            f'{_flow_col("in", "진입", ins)}{me}{_flow_col("out", "다음 화면", outs)}</nav>')
+            f'{_flow_col("in", "진입", ins)}<div class="ss-flow-col is-me"><p class="ss-flow-head">이 화면</p>{me}</div>'
+            f'{_flow_col("out", "다음 화면", outs)}</nav>')
 
 
 PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body, "flow": _flow_body}
