@@ -1,10 +1,9 @@
 """렌더 입력 수집: 화면 폴더마다 검증을 통과한 모델과 기획 문서의 이력·미확정 사항을 모은다."""
 import os
-import unicodedata
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from .. import compat, levels
+from .. import compat, fsutil, levels
 from ..lint import screens, specdoc, ss_model, ss_refs
 from ..lint.core import sort_key
 from ..model import readiness
@@ -153,8 +152,12 @@ def is_current(ctx, doc_rel):
     return isinstance(front, dict) and front.get("status") == "current"
 
 
-def nfc(s):
-    return unicodedata.normalize("NFC", s)
+nfc = fsutil.nfc   # 옛 호출(source.nfc)을 위한 별칭. 정의는 fsutil 한 곳이다
+
+
+def target_of(targets, value):
+    """흐름 바 링크 대상. targets는 ScreenInput.targets({NFC 화면 ID: FlowTarget}). 없으면 None."""
+    return targets.get(nfc(value))
 
 
 def _file_id(ctx, rel):

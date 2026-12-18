@@ -7,7 +7,6 @@
 """
 import os
 import subprocess
-import unicodedata
 from pathlib import Path
 
 from . import compat, fsutil, manifest, wikigen
@@ -190,7 +189,7 @@ def run(root, dry_run=False, force=False):
         line(kind, rel, msg)
 
     for raw in wikigen.retired():
-        rel = unicodedata.normalize("NFC", raw)
+        rel = fsutil.nfc(raw)
         entry = files.get(rel)
         if entry is None or rel in generated or manifest.is_tombstone(entry):
             continue

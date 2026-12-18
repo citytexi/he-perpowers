@@ -11,7 +11,6 @@
 """
 import os
 import stat
-import unicodedata
 from pathlib import Path
 
 from . import draft_cmd, draft_folder, fsutil, josa, levels, outfile
@@ -142,10 +141,6 @@ def _discard(path):
         pass
 
 
-def _nfc(s):
-    return unicodedata.normalize("NFC", s)
-
-
 def _names(path):
     try:
         return sorted(os.listdir(path))
@@ -169,7 +164,7 @@ def _ensure_dirs(root, rel_dir, made):
     path, done = Path(root), []
     for part in rel_dir.strip("/").split("/"):
         done.append(part)
-        hit = next((e for e in _names(path) if _nfc(e) == part), None)
+        hit = next((e for e in _names(path) if fsutil.nfc(e) == part), None)
         path = path / (hit or part)
         if hit is None:
             try:
@@ -203,7 +198,7 @@ def _rollback(root, files, dirs):
 
 
 def _rel(root, path):
-    return _nfc(Path(path).relative_to(root).as_posix())
+    return fsutil.nfc(Path(path).relative_to(root).as_posix())
 
 
 def _read_one(root, src):

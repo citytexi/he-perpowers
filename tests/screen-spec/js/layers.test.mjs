@@ -34,6 +34,38 @@ test("removed row ancestors", async () => {
   assert.deepEqual(ancestors(document), ["(screen)", "feedback-area"]);
 });
 
+test("removed row uses old chain", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  // 옛 조부모 outer는 지금 버전에도 있지만 brand-area 아래로 옮겼다. 지금 부모 사슬을 따라가면 brand-area까지 칠한다
+  assert.equal(row(document, "outer").getAttribute("data-parent"), "brand-area");
+  assert.equal(row(document, "feedback-area").getAttribute("data-parent"), "outer");
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  assert.deepEqual(JSON.parse(removed.getAttribute("data-chain")), ["feedback-area", "outer"]);
+  click(removed);
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "feedback-area", "outer"].sort());
+  assert.ok(!row(document, "brand-area").classList.contains("is-ancestor"));
+  assert.ok(row(document, "outer").classList.contains("is-ancestor"));
+});
+
+test("chain is a JSON array: IDs with spaces stay whole", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  row(document, "logo").setAttribute("data-el", "logo with space");
+  removed.setAttribute("data-chain", JSON.stringify(["logo with space"]));
+  click(removed);
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "logo with space"].sort());
+});
+
+test("unparsable chain falls back to the parent walk", async () => {
+  const { document, click } = await open("moved.html", { hash: "compare/default" });
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  removed.setAttribute("data-chain", "feedback-area outer");
+  removed.setAttribute("data-parent", "logo");
+  click(removed);
+  // logo의 지금 부모 사슬(brand-area)을 따라간다. 공백으로 나눈 옛 형식은 읽지 않는다
+  assert.deepEqual(ancestors(document).sort(), ["(screen)", "brand-area", "logo"].sort());
+});
+
 test("layer fold button still collapses children", async () => {
   const { document, click } = await open("inspect.html");
   const before = document.querySelector(".ss-layer.is-selected");

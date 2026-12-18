@@ -14,6 +14,12 @@ test("back to inspect normalizes hash", async () => {
   assert.equal(window.location.hash, "#default");
 });
 
+test("first version page reads compare hash as inspect", async () => {
+  const { window } = await open("first.html", { hash: "compare/x" });
+  await tick();
+  assert.equal(window.location.hash, "#default");
+});
+
 test("unknown state hash normalized", async () => {
   const { window } = await open("inspect.html", { hash: "nope" });
   await tick();

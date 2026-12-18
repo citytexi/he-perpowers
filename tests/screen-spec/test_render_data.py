@@ -50,7 +50,7 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 class CollectTest(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.13.0", "html-viewer", ["html-viewer"]))
+        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.14.0", "html-viewer", ["html-viewer"]))
 
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
@@ -212,7 +212,7 @@ class FlowDataTest(unittest.TestCase):
         fl = flow.build(inp, None)
         self.assertEqual(fl["entry"], [{"when": "w", "kind": "missing", "id": "H-001", "name": None},
                                        dict(EXT, when="w"), EXT])
-        self.assertEqual(fl["next"], [{"when": "v", "kind": "missing", "id": "A-002", "name": None, "transition": None}])
+        self.assertEqual(fl["next"], [{"when": "v", "kind": "missing", "id": "A-002", "name": None, "transition": "3"}])
 
     def test_kind_lookup_is_nfc(self):
         import unicodedata

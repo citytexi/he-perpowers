@@ -161,3 +161,13 @@ test("josa fallback when parent_version does not end in a digit", async () => {
   const { document } = await open("inspect.html", { data: (o) => { o.screen.parent_version = "draft"; } });
   assert.equal(hist(document).querySelector(".ss-hist-compare").textContent, "직전 버전과 비교");
 });
+
+test("row without kind has no empty tag", async () => {
+  let row = null;
+  const { document } = await open("inspect.html", { data: (o) => { row = o.history.rows[0]; delete row.kind; } });
+  const head = rows(document).find((x) => x.getAttribute("data-version") === row.version).querySelector(".ss-hist-head");
+  const all = [...head.querySelectorAll(".ss-tag")];
+  // 종류가 없으면 종류 꼬리표가 없다. 남는 꼬리표는 버전 올림(bump)뿐이고, 픽스처에 bump가 있든 없든 맞다
+  assert.equal(all.length, row.bump ? 1 : 0);
+  assert.ok(all.every((t) => t.textContent !== ""));
+});

@@ -8,9 +8,9 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import levels, lint, outfile, yamlio
+from . import fsutil, levels, lint, outfile, yamlio
 from .model import flowmap
-from .draft_folder import (DRAFTS, RAW, DraftError, _entries, _error, _nfc, _saved,
+from .draft_folder import (DRAFTS, RAW, DraftError, _entries, _error, _saved,
                            _schema_error, ensure_dir, listed_files, load_draft, parent_of, real)
 
 # 격리 사본에 옮기는 대상 저장소 항목. 없으면 건너뛴다
@@ -29,7 +29,7 @@ def _target(base, rel):
     """rel 파일의 실제 Path. 있으면 NFC가 같은 기존 항목, 없으면 부모 폴더를 만들고 NFC 이름."""
     folder, _, name = rel.rpartition("/")
     parent = ensure_dir(base, folder)
-    hit = next((e for e in _entries(parent) if _nfc(e) == name), None)
+    hit = next((e for e in _entries(parent) if fsutil.nfc(e) == name), None)
     return parent / (hit or name)
 
 
@@ -81,7 +81,7 @@ def _skip_unlisted(root, files):
         skip = set(_skip_links(directory, names))
         base = os.path.relpath(directory, root).replace(os.sep, "/")
         for n in names:
-            rel = _nfc(f"{base}/{n}")
+            rel = fsutil.nfc(f"{base}/{n}")
             if n not in skip and not any(p.startswith(".") for p in rel.split("/")) \
                     and not os.path.isdir(os.path.join(directory, n)) and rel not in files:
                 skip.add(n)
@@ -108,7 +108,7 @@ def overlay(root, draft, dest, files=None):
             shutil.copy2(src, dest / name)
     raw_dir = ensure_dir(dest, draft.raw_dir)
     for name in (draft.md, draft.model):
-        target = next((raw_dir / e for e in _entries(raw_dir) if _nfc(e) == name), raw_dir / name)
+        target = next((raw_dir / e for e in _entries(raw_dir) if fsutil.nfc(e) == name), raw_dir / name)
         shutil.copyfile(real(root, draft.rel + name), target)
     stem = draft.md[:-len(".md")]
     parent_stem = _supersede_parent(root, draft, dest, stem, files)
@@ -161,7 +161,7 @@ def _root_relative(root, filename):
     path = Path(os.path.abspath(os.fsdecode(filename)))
     for base in (Path(os.path.abspath(root)), Path(root).resolve()):
         try:
-            return _nfc(path.relative_to(base).as_posix())
+            return fsutil.nfc(path.relative_to(base).as_posix())
         except ValueError:
             continue
     return None
@@ -206,7 +206,7 @@ def check(root, arg):
             fm = flowmap.build(lint.build_context(dest, None))
     out = []
     for issue in issues:
-        path = _nfc(issue.path)
+        path = fsutil.nfc(issue.path)
         if issue.rule == lint.core.INTERNAL:
             out.append(dataclasses.replace(issue, path=remap.get(path, issue.path)))
         elif path in remap and issue.rule not in GIT_ONLY_RULES:
@@ -214,6 +214,6 @@ def check(root, arg):
     for alert in (fm.alerts if fm is not None else ()):
         if _involves(alert, draft.screen_id):
             issue = flowmap.to_issue(alert)
-            out.append(dataclasses.replace(issue, path=remap.get(_nfc(issue.path), issue.path)))
+            out.append(dataclasses.replace(issue, path=remap.get(fsutil.nfc(issue.path), issue.path)))
     out = sorted(dict.fromkeys(out), key=lint.sort_key)
     return [lint.format_issue(i) for i in out], 1 if any(i.level == levels.ERROR for i in out) else 0
