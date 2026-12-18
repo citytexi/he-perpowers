@@ -7,7 +7,6 @@ import hashlib
 import json
 import math
 import re
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -142,7 +141,7 @@ def load(root):
     for key, entry in files.items():
         if not isinstance(key, str) or not isinstance(entry, dict):
             raise ManifestError("files 항목이 `경로: 매핑` 형식이 아니다")
-        nfc = unicodedata.normalize("NFC", key)
+        nfc = fsutil.nfc(key)
         if nfc in out:
             raise ManifestError(f"files에 같은 경로가 두 번 있다(NFC 기준): {nfc!r}")
         out[nfc] = entry
@@ -154,7 +153,7 @@ def _readable_paths(files):
     """더 새 형식의 files에서 경로로 읽히는 키만 NFC로 모은다(값은 빈 매핑). lint가 생성 파일 분류에 쓴다."""
     if not isinstance(files, dict):
         return {}
-    return {unicodedata.normalize("NFC", k): {} for k in files if isinstance(k, str)}
+    return {fsutil.nfc(k): {} for k in files if isinstance(k, str)}
 
 
 def _json_values(value):
@@ -192,7 +191,7 @@ def _key(key):
 def dumps(m):
     """결정적으로 직렬화한다. 항목은 NFC 경로 순, 모르는 최상위 키는 files 뒤에 키 순."""
     lines = [HEADER, f"manifest_version: {m.version}", "files:"]
-    files = {unicodedata.normalize("NFC", k): v for k, v in m.files.items()}
+    files = {fsutil.nfc(k): v for k, v in m.files.items()}
     for key in sorted(files):
         lines.append(f"  {_key(key)}: {_json(files[key])}")
     if not files:

@@ -1,10 +1,9 @@
 """기획 문서(.md) 해석: 프론트매터, `##` 섹션, 표 (storage-rules §8)."""
 import re
-import unicodedata
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from .. import yamlio
+from .. import fsutil, yamlio
 
 SECTIONS = ("개정 이력", "확정 스펙", "상태", "화면 구성 요소", "이동과 중단", "개발자 메모", "미확정 사항")
 HEADERS = {"개정 이력": ["버전", "날짜", "내용", "바뀐 ID"],
@@ -101,7 +100,7 @@ def heading(line):
     if not m:
         return None
     title = _CLOSING_HASHES.sub("", m.group(1) or "").strip()
-    return unicodedata.normalize("NFC", title)
+    return fsutil.nfc(title)
 
 
 def parse(text):
@@ -126,7 +125,7 @@ def _cells(line):
         s = s[1:]
     if s.endswith("|") and not s.endswith("\\|"):
         s = s[:-1]
-    return [unicodedata.normalize("NFC", c.replace("\\|", "|").strip()) for c in _PIPE.split(s)]
+    return [fsutil.nfc(c.replace("\\|", "|").strip()) for c in _PIPE.split(s)]
 
 
 def first_table(body):

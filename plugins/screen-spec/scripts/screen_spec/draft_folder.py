@@ -1,10 +1,9 @@
 """초안 폴더 해석: 폴더 모양 검사, 초안 파일 쌍과 raw/ 부모 찾기, 모델 읽기."""
 import contextlib
-import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import levels, outfile, yamlio
+from . import fsutil, levels, outfile, yamlio
 from .model.schema import SCHEMA_VERSION
 from .lint import screens
 from .lint import core as lint_core
@@ -12,10 +11,6 @@ from .model.normal import normalize
 
 DRAFTS = "drafts"
 RAW = "raw"
-
-
-def _nfc(s):
-    return unicodedata.normalize("NFC", s)
 
 
 class DraftError(Exception):
@@ -64,7 +59,7 @@ def real(root, rel):
     for part in rel.split("/"):
         if not part:
             continue
-        hit = next((e for e in _entries(path) if _nfc(e) == part), None)
+        hit = next((e for e in _entries(path) if fsutil.nfc(e) == part), None)
         if hit is None:
             return None
         path = path / hit
@@ -85,8 +80,8 @@ def _relative(root, arg):
         try:
             p = p.resolve().relative_to(Path(root).resolve())
         except ValueError:
-            return _nfc(arg)
-    return _nfc(p.as_posix())
+            return fsutil.nfc(arg)
+    return fsutil.nfc(p.as_posix())
 
 
 def resolve_folder(root, arg):
@@ -110,9 +105,9 @@ def load_draft(root, arg):
     screen_id, name = screens.parse_folder(folder)
     found = {}   # 버전 -> {kind: 파일명}
     for entry in _entries(folder_path):
-        parsed = screens.parse_file(_nfc(entry))
+        parsed = screens.parse_file(fsutil.nfc(entry))
         if parsed and parsed[0] == screen_id and parsed[1] == name:
-            found.setdefault(parsed[2], {})[parsed[3]] = _nfc(entry)
+            found.setdefault(parsed[2], {})[parsed[3]] = fsutil.nfc(entry)
     if len(found) != 1:
         raise DraftError(rel, "화면 파일이 정확히 한 버전이어야 한다" +
                          (f" (찾은 버전 {len(found)}개)" if found else " (없다)"))
@@ -147,7 +142,7 @@ def listed_files(root):
     key = Path(root).resolve() if _listing is not None else None
     if key is not None and _listing[0] == key and _listing[1] is not None:
         return _listing[1]
-    files = frozenset(_nfc(n) for n in lint_core.collect_files(root))
+    files = frozenset(fsutil.nfc(n) for n in lint_core.collect_files(root))
     if key is not None and _listing[0] == key:
         _listing = (key, files)
     return files
@@ -160,7 +155,7 @@ def _listed_entries(root, draft, files):
         return None
     if files is None:
         files = listed_files(root)
-    return [e for e in _entries(raw_path) if _nfc(draft.raw_dir + e) in files]
+    return [e for e in _entries(raw_path) if fsutil.nfc(draft.raw_dir + e) in files]
 
 
 def parent_of(root, draft, files=None):
@@ -175,9 +170,9 @@ def parent_of(root, draft, files=None):
         return None, None
     found = {}   # 버전 -> {kind: 경로}
     for entry in entries:
-        parsed = screens.parse_file(_nfc(entry))
+        parsed = screens.parse_file(fsutil.nfc(entry))
         if parsed and parsed[0] == draft.screen_id and parsed[1] == draft.name:
-            found.setdefault(parsed[2], {})[parsed[3]] = draft.raw_dir + _nfc(entry)
+            found.setdefault(parsed[2], {})[parsed[3]] = draft.raw_dir + fsutil.nfc(entry)
     if not found:
         return None, None
     version = max(found)
@@ -192,7 +187,7 @@ def _saved(root, draft, files=None):
     entries = _listed_entries(root, draft, files)
     if entries is None:
         return
-    names = {_nfc(e) for e in entries}
+    names = {fsutil.nfc(e) for e in entries}
     if {draft.md, draft.model} & names:
         raise DraftError(draft.rel, f"{screens.version_label(draft.version)}은 이미 {draft.raw_dir}에 저장돼 있다")
 
@@ -230,7 +225,7 @@ def ensure_dir(base, rel):
     for part in rel.split("/"):
         if not part:
             continue
-        hit = next((e for e in _entries(path) if _nfc(e) == part), None)
+        hit = next((e for e in _entries(path) if fsutil.nfc(e) == part), None)
         path = path / (hit or part)
         if hit is None:
             path.mkdir()

@@ -8,7 +8,6 @@ WK-09는 현재 플러그인의 생성 파일마다 설계 5.3 "WK-09 상세" �
 설정이 바뀌었어도 "sync 실행"이 아니라 "*.local로 옮기기"를 먼저 안내한다. 목록에만 있는 모르는 항목은 더 새 플러그인의 것이면 보지 않고, 아니면 경고만 더한다.
 """
 import os
-import unicodedata
 
 from .. import compat, fsutil, manifest, wikigen
 from . import core, wiki
@@ -53,7 +52,7 @@ def _generated(ctx, s):
         msg = _judge(ctx, rel, data, man.files.get(rel), version, fp)
         if msg is not None:
             yield Issue("WK-09", msg[0], rel, msg[1])
-    retired = {unicodedata.normalize("NFC", r) for r in wikigen.retired()}
+    retired = {fsutil.nfc(r) for r in wikigen.retired()}
     for rel in sorted(man.files):
         entry = man.files[rel]
         if rel in generated or rel in retired or manifest.is_tombstone(entry) or manifest.written_by_newer(entry, version):

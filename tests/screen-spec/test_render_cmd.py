@@ -43,6 +43,24 @@ class SingleSourceCase(unittest.TestCase):
             self.assertFalse(hasattr(mod, "OUT_DIR"), mod.__name__)
             self.assertFalse(hasattr(mod, "unicodedata"), mod.__name__)
 
+    def test_draft_and_save_have_no_nfc_copies(self):
+        from screen_spec import draft_check, draft_folder, fsutil, save_cmd
+        for mod in (draft_folder, draft_check, save_cmd):
+            self.assertFalse(hasattr(mod, "_nfc"), mod.__name__)
+            self.assertFalse(hasattr(mod, "unicodedata"), mod.__name__)
+        self.assertIs(source.nfc, fsutil.nfc)
+
+    # 배포된 버전 해시(지도 map-versions.txt 0.1.2, 생성 generated-versions.txt 0.1.1)가 덮는 원본이라 지금은 손대지 않는다.
+    # 고치면 그 버전을 올려야 해 대상 저장소의 지도·생성 결과가 바뀐다. 다음에 그 버전을 올릴 때 fsutil.nfc로 옮기고 여기서 뺀다
+    NFC_FROZEN = ["lint/core.py", "lint/wiki.py", "model/flowmap.py", "wikigen.py", "yamlio.py"]
+
+    def test_one_nfc_function_in_package(self):
+        # NFC 정규화는 fsutil.nfc 한 곳에서만 한다. 다른 모듈에 normalize("NFC", ...) 사본이 생기면 실패한다
+        pkg = lintcase.PLUGIN / "scripts" / "screen_spec"
+        found = [p.relative_to(pkg).as_posix() for p in sorted(pkg.rglob("*.py"))
+                 if p.name != "fsutil.py" and re.search(r"normalize\(\s*[\"']NFC", p.read_text(encoding="utf-8"))]
+        self.assertEqual(found, self.NFC_FROZEN)
+
     def test_target_of_is_nfc_lookup(self):
         t = source.FlowTarget("이름", "raw/a/b.screen.yaml")
         nfd = unicodedata.normalize("NFD", "홈-01")
