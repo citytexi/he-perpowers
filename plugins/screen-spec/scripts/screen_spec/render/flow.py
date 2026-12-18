@@ -4,8 +4,9 @@
 표시 이름은 LABELS 표 한 줄씩이다. 값을 더하면 LABELS에 한 줄을 더한다. 표에 없는 값은 모델 값 그대로 보인다.
 줄 하나는 대상 값 하나다. 한 항목에 대상이 여럿이면 같은 조건으로 줄이 여럿 생긴다. 순서는 모델 순서다.
 """
-import unicodedata
 from typing import NamedTuple
+
+from . import source
 
 EXTERNAL = "external"
 
@@ -42,7 +43,7 @@ def flow_kind(value, targets):
     """대상 값의 FLOW_KINDS 키. targets는 source.ScreenInput.targets({NFC 화면 ID: FlowTarget})."""
     if value == EXTERNAL:
         return "external"
-    target = targets.get(unicodedata.normalize("NFC", value))
+    target = source.target_of(targets, value)
     return "screen" if target is not None and target.model_rel is not None else "missing"
 
 
@@ -63,7 +64,7 @@ def _rows(item, key, targets, with_transition):
         if not isinstance(value, str):
             continue
         kind = flow_kind(value, targets)
-        target = targets.get(unicodedata.normalize("NFC", value)) if kind != "external" else None
+        target = source.target_of(targets, value) if kind != "external" else None
         row = {"when": when, "kind": kind, "id": value, "name": target.name if target is not None else None}
         if with_transition:
             row["transition"] = _text(item.get("transition"))

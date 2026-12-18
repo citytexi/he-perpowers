@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
 from lintcase import CLI, DOC2, M2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
-from screen_spec import render, render_cmd  # noqa: E402
+from screen_spec import diff_cmd, render, render_cmd  # noqa: E402
 from screen_spec.render import source  # noqa: E402
 
 OUT = "build/screens/"
@@ -34,6 +34,20 @@ def cli(root, *args, cwd=None, env=None):
 
 def tree_bytes(base):
     return {p.relative_to(base).as_posix(): p.read_bytes() for p in sorted(Path(base).rglob("*")) if p.is_file()}
+
+
+class SingleSourceCase(unittest.TestCase):
+    def test_no_out_dir_or_nfc_copies(self):
+        for mod in (diff_cmd, render_cmd):
+            self.assertFalse(hasattr(mod, "_nfc"), mod.__name__)
+            self.assertFalse(hasattr(mod, "OUT_DIR"), mod.__name__)
+            self.assertFalse(hasattr(mod, "unicodedata"), mod.__name__)
+
+    def test_target_of_is_nfc_lookup(self):
+        t = source.FlowTarget("이름", "raw/a/b.screen.yaml")
+        nfd = unicodedata.normalize("NFD", "홈-01")
+        self.assertIs(source.target_of({"홈-01": t}, nfd), t)
+        self.assertIsNone(source.target_of({}, "x"))
 
 
 class RenderCmdCase(unittest.TestCase):

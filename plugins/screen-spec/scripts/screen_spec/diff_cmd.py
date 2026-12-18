@@ -5,7 +5,6 @@
 이 명령은 파일을 지우지 않는다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다.
 이유 없는 변경(참고)과 이력을 읽지 못한 경고는 종료 코드에 세지 않는다.
 """
-import unicodedata
 from pathlib import Path
 
 from . import compat, levels, outfile
@@ -14,19 +13,14 @@ from .lint.core import build_context
 from .model import diff
 from .render import html_viewer, source
 
-OUT_DIR = "build/screens/"
 JSON_SUFFIX = ".diff.json"
 HTML_SUFFIX = ".diff.html"
 
 
-def _nfc(s):
-    return unicodedata.normalize("NFC", s)
-
-
 def out_stem(model_rel_to, screen_id, v_from, v_to):
     """raw/<앱>/<화면 폴더>/<모델 파일> -> build/screens/<앱>/<화면 폴더>/<화면ID>-비교-<vA>-<vB>. 조각은 모두 NFC."""
-    parts = [_nfc(p) for p in model_rel_to.split("/")]
-    return OUT_DIR + "/".join(parts[1:-1]) + "/" + f"{_nfc(screen_id)}-비교-{v_from}-{v_to}"
+    parts = [source.nfc(p) for p in model_rel_to.split("/")]
+    return source.OUT_DIR + "/".join(parts[1:-1]) + "/" + f"{source.nfc(screen_id)}-비교-{v_from}-{v_to}"
 
 
 def _error(where, message):
@@ -44,8 +38,8 @@ def _write_html(ctx, root, rels, keys, screen_id, v_from, v_to, result, check):
     """비교 전용 페이지 한 줄. 입력은 뷰어와 같은 source.collect로 만들고 두 버전을 모델 경로로 고른다."""
     html_rel = out_stem(rels[1], screen_id, v_from, v_to) + HTML_SUFFIX
     try:
-        by_rel = {_nfc(i.model_rel): i for i in source.collect(ctx, [_nfc(screen_id)]).inputs}
-        old_inp, new_inp = (by_rel.get(_nfc(r)) for r in rels)
+        by_rel = {source.nfc(i.model_rel): i for i in source.collect(ctx, [source.nfc(screen_id)]).inputs}
+        old_inp, new_inp = (by_rel.get(source.nfc(r)) for r in rels)
         if old_inp is None or new_inp is None:
             return [outfile.line(levels.ERROR, html_rel, "비교 페이지에 쓸 화면 입력을 만들 수 없다")]
         page = html_viewer.render_diff_page(new_inp, old_inp, result)
@@ -66,7 +60,7 @@ def run(root, screen_id, v_from, v_to, check):
         if bad:
             return _error(flag, bad)
         keys.append(key)
-    folders = sorted((sf for sf in screens.scan(ctx) if sf.screen_id == _nfc(screen_id)), key=lambda sf: (sf.app, sf.rel))
+    folders = sorted((sf for sf in screens.scan(ctx) if sf.screen_id == source.nfc(screen_id)), key=lambda sf: (sf.app, sf.rel))
     if not folders:
         return _error("<화면ID>", f"{screen_id}는 raw/에 없는 화면 ID다")
     sf = folders[0]
@@ -99,10 +93,10 @@ def run(root, screen_id, v_from, v_to, check):
         info, _reason = source._doc_info(ctx, doc_rel)
     warned = info.history is None
     if warned:   # 미확정 사항만 못 읽은 경우는 비교에 쓰지 않으므로 알리지 않는다
-        lines.append(outfile.line(levels.WARNING, _nfc(doc_path), info.history_error or "개정 이력을 읽을 수 없다"))
+        lines.append(outfile.line(levels.WARNING, source.nfc(doc_path), info.history_error or "개정 이력을 읽을 수 없다"))
     try:
         result = diff.compare(models[0], models[1], info.history, from_version=v_from, to_version=v_to,
-                              screen_id=_nfc(screen_id))
+                              screen_id=source.nfc(screen_id))
     except diff.DiffRefused as exc:
         return lines + [outfile.line(levels.ERROR, rels[1], f"비교할 수 없다: {exc.reason}")], 1
     except Exception as exc:   # 비교의 내부 오류로 다른 출력을 잃지 않는다
@@ -110,7 +104,7 @@ def run(root, screen_id, v_from, v_to, check):
 
     hist = result["history"]
     if hist["available"] is False and not warned:   # 이력은 읽었지만 from 행이 없다(갈라진 체인 등)
-        lines.append(outfile.line(levels.WARNING, _nfc(doc_path), hist["error"]))
+        lines.append(outfile.line(levels.WARNING, source.nfc(doc_path), hist["error"]))
 
     json_rel = out_stem(rels[1], screen_id, v_from, v_to) + JSON_SUFFIX
     lines.append(outfile.write(root, json_rel, diff.to_json(result).encode("utf-8"), check))

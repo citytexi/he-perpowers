@@ -425,7 +425,7 @@ def _flow_icon(key):
 
 def _flow_href(inp, target_id):
     """대상 화면 뷰어의 이 페이지 기준 상대 경로. 출력 경로 규칙은 목록과 같은 source.out_rel이다."""
-    target = inp.targets[source.nfc(target_id)]
+    target = source.target_of(inp.targets, target_id)
     here = posixpath.dirname(source.out_rel(inp.model_rel, SUFFIX))
     return esc(quote(posixpath.relpath(source.out_rel(target.model_rel, SUFFIX), here), safe="/"))
 

@@ -157,6 +157,11 @@ def nfc(s):
     return unicodedata.normalize("NFC", s)
 
 
+def target_of(targets, value):
+    """흐름 바 링크 대상. targets는 ScreenInput.targets({NFC 화면 ID: FlowTarget}). 없으면 None."""
+    return targets.get(nfc(value))
+
+
 def _file_id(ctx, rel):
     """(장치, inode, NFC 경로). 같은 파일의 NFC·NFD 두 표기는 같은 값이고, 하드링크로 둔 다른 경로는 다른 값이다."""
     try:
