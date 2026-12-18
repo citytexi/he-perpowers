@@ -483,6 +483,25 @@ class ViewerCssTest(unittest.TestCase):
             self.assertGreaterEqual(mine, max(specificity(p) for p in shared if "show-ids" in p), kind)
             self.assertTrue(any("show-ids" in p and kind in p for p in parts), kind)
 
+    def test_expanded_icon_loading_pin_left(self):
+        """가운데 놓인 아이콘·로딩 핀도 펼치면(선택·마우스, max-width: none) 왼쪽 맞춤으로 돌아간다. 가운데에서 양쪽으로
+        자라면 프레임 왼쪽 끝(overflow: hidden)을 넘어 잘린다. 핀 끈 것·켠 것 모두, 가운데 규칙보다 특이도가 높다."""
+        rules = self.rules()
+        centered = [s for s, b in rules if "left: 50%" in b and ".ss-icon" in s and ".ss-loading" in s]
+        self.assertEqual(len(centered), 1)
+        centered_parts = [p.strip() for p in centered[0].split(",")]
+        back = [s for s, b in rules if "left: 0" in b and "transform: none" in b and ".ss-icon" in s and ".ss-loading" in s]
+        self.assertEqual(len(back), 1)
+        parts = [p.strip() for p in back[0].split(",")]
+        for kind in (".ss-icon", ".ss-loading"):
+            for state in (".is-hover", ".is-selected"):
+                for ids in (False, True):
+                    # 핀 끈 변형은 핀 끈 가운데 규칙을, 켠 변형은 가운데 규칙 모두를 이긴다
+                    beat = max(specificity(p) for p in centered_parts if kind in p and (ids or "show-ids" not in p))
+                    hit = [p for p in parts if kind in p and state in p and ("show-ids" in p) == ids]
+                    self.assertTrue(hit, (kind, state, ids))
+                    self.assertGreater(min(specificity(p) for p in hit), beat, (kind, state, ids))
+
     def test_index_table_min_width(self):
         """표 최소 폭은 CSS 기본 열 폭(ID 고정 em, 화면 %)에서 버전 열이 MIN_EM.versions를 받는 폭이다.
         (ID + 버전 최소) / (1 - 화면 비율). 이 값 이상이고 1em 미만으로 넘는다."""
@@ -639,7 +658,8 @@ class ViewerCssTest(unittest.TestCase):
         shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
         for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
             self.assertIn(decl, shared)
-        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s]
+        # 아이콘·로딩 핀을 펼칠 때 왼쪽으로 돌리는 규칙(test_expanded_icon_loading_pin_left)은 폭을 다루지 않는다
+        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s and ".ss-icon" not in s]
         self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
 
     def test_icon_mark_scales_with_text(self):

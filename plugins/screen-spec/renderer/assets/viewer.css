@@ -200,6 +200,8 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-el.ss-icon::before, .ss-el.ss-loading::before, body.show-ids .ss-el.ss-icon[data-el]::before, body.show-ids .ss-el.ss-loading[data-el]::before { left: 50%; transform: translateX(-50%); }
 /* 핀·글자표는 요소 폭에서 줄임표로 잘린다(가로 줄에서 이웃 핀과 겹치지 않게). 선택·마우스 때 전체를 위에 보인다 */
 .ss-el.is-unspecified.is-hover::before, .ss-el.is-unspecified.is-selected::before, body.show-ids .ss-el.is-hover[data-el]::before, body.show-ids .ss-el.is-selected[data-el]::before { max-width: none; z-index: 2; }
+/* 펼친 아이콘·로딩 핀은 왼쪽 맞춤으로 돌아간다. 가운데에서 양쪽으로 자라면 프레임 왼쪽 끝(overflow: hidden)에서 잘린다 */
+.ss-el.ss-icon.is-unspecified.is-hover::before, .ss-el.ss-icon.is-unspecified.is-selected::before, .ss-el.ss-loading.is-unspecified.is-hover::before, .ss-el.ss-loading.is-unspecified.is-selected::before, body.show-ids .ss-el.ss-icon.is-hover[data-el]::before, body.show-ids .ss-el.ss-icon.is-selected[data-el]::before, body.show-ids .ss-el.ss-loading.is-hover[data-el]::before, body.show-ids .ss-el.ss-loading.is-selected[data-el]::before { left: 0; transform: none; }
 
 /* 캔버스 바닥 줄(canvasbar): 캔버스 아래에 붙는다. 왼쪽 조작 안내, 오른쪽 확대 막대(zoom) */
 .ss-canvasbar { flex: none; display: flex; align-items: center; gap: var(--ss-space-md); padding: var(--ss-space-xs) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
