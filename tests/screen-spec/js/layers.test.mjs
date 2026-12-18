@@ -36,8 +36,15 @@ test("removed row ancestors", async () => {
 
 test("removed row uses old chain", async () => {
   const { document, click } = await open("moved.html", { hash: "compare/default" });
-  click(document.querySelector('.ss-layer.is-removed[data-el="status-message"]'));
+  // 옛 조부모 outer는 지금 버전에도 있지만 brand-area 아래로 옮겼다. 지금 부모 사슬을 따라가면 brand-area까지 칠한다
+  assert.equal(row(document, "outer").getAttribute("data-parent"), "brand-area");
+  assert.equal(row(document, "feedback-area").getAttribute("data-parent"), "outer");
+  const removed = document.querySelector('.ss-layer.is-removed[data-el="status-message"]');
+  assert.deepEqual(JSON.parse(removed.getAttribute("data-chain")), ["feedback-area", "outer"]);
+  click(removed);
   assert.deepEqual(ancestors(document).sort(), ["(screen)", "feedback-area", "outer"].sort());
+  assert.ok(!row(document, "brand-area").classList.contains("is-ancestor"));
+  assert.ok(row(document, "outer").classList.contains("is-ancestor"));
 });
 
 test("chain is a JSON array: IDs with spaces stay whole", async () => {

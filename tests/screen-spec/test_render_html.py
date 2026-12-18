@@ -324,11 +324,14 @@ class FlowBarTest(unittest.TestCase):
         self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
 
     def test_flow_labels(self):
-        bar = self.bar
-        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
-        self.assertIn('data-kind="external">', bar)
-        self.assertNotIn('>external<', bar)
-        self.assertIn('앱 밖', bar)
+        """노드는 모델 값(external)을 글자로 보이지 않는다. 표시 이름·전환 방식 글자는 test_flow_bar_nodes가 본다."""
+        self.assertNotIn('>external<', self.bar)
+
+    def test_flow_unknown_transition_rendered(self):
+        """표에 없는 전환 방식은 모델 값 그대로 글자와 data-transition에 남는다."""
+        inp = second_input()
+        inp.norm.next = [{"to": ["A-002"], "transition": "fade"}]
+        self.assertIn('<span class="ss-flow-tr" data-transition="fade">fade</span>', flow_bar(render_screen(inp)))
 
     def test_flow_heads_count_and_me(self):
         self.assertRegex(self.bar, r'<p class="ss-flow-head">진입 <span class="ss-flow-count">\d+</span></p>')
@@ -345,6 +348,11 @@ class FlowBarTest(unittest.TestCase):
         self.assertEqual(rows[0]["when"], "0")
         self.assertEqual(flow._rows({"when": False, "to": "A-002"}, "to", {}, True)[0]["when"], "false")
         self.assertIsNone(flow._rows({"when": ["x"], "to": "A-002"}, "to", {}, True)[0]["when"])
+
+    def test_flow_text_scalars(self):
+        self.assertEqual(flow._text(True), "true")
+        self.assertEqual(flow._text(1.5), "1.5")
+        self.assertEqual(flow._rows({"to": "A-002", "transition": True}, "to", {}, True)[0]["transition"], "true")
 
     def test_flow_unknown_transition_as_is(self):
         self.assertEqual(flow.transition_label("fade"), "fade")

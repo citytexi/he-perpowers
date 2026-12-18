@@ -477,7 +477,10 @@ class ViewerCssTest(unittest.TestCase):
         centered = [(sel, b) for sel, b in self.rules() if "left: 50%" in b and ".ss-icon" in sel and ".ss-loading" in sel]
         self.assertEqual(len(centered), 1)
         parts = [p.strip() for p in centered[0][0].split(",")]
-        shared = [p.strip() for p in ".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before".split(",")]
+        # 공유 핀 규칙은 핀 자리(bottom: calc(100% + 4px))를 정한 규칙이다(test_pin_position_declared_once)
+        pin = [sel for sel, b in self.rules() if "bottom: calc(100% + 4px)" in b]
+        self.assertEqual(len(pin), 1)
+        shared = [p.strip() for p in pin[0].split(",")]
         for kind in (".ss-icon", ".ss-loading"):
             mine = max(specificity(p) for p in parts if kind in p)
             self.assertGreaterEqual(mine, max(specificity(p) for p in shared if "show-ids" in p), kind)
