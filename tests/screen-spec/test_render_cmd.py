@@ -51,14 +51,52 @@ class SingleSourceCase(unittest.TestCase):
         self.assertIs(source.nfc, fsutil.nfc)
 
     # 배포된 버전 해시(지도 map-versions.txt 0.1.2, 생성 generated-versions.txt 0.1.1)가 덮는 원본이라 지금은 손대지 않는다.
-    # 고치면 그 버전을 올려야 해 대상 저장소의 지도·생성 결과가 바뀐다. 다음에 그 버전을 올릴 때 fsutil.nfc로 옮기고 여기서 뺀다
-    NFC_FROZEN = ["lint/core.py", "lint/wiki.py", "model/flowmap.py", "wikigen.py", "yamlio.py"]
+    # 고치면 그 버전을 올려야 해 대상 저장소의 지도·생성 결과가 바뀐다. 다음에 그 버전을 올릴 때 fsutil.nfc로 옮기고 여기서 뺀다.
+    # 값은 파일마다 unicodedata 가져오기와 unicodedata 정규화 호출 수다(사본이 늘면 수가 바뀌어 실패한다)
+    NFC_FROZEN = {"lint/core.py": 4, "lint/wiki.py": 2, "model/flowmap.py": 2, "wikigen.py": 2, "yamlio.py": 2}
+
+    @staticmethod
+    def unicodedata_uses(text):
+        """unicodedata를 가져오는 문장과 unicodedata.normalize 호출(별칭·`from unicodedata import normalize` 포함) 수."""
+        import ast
+        tree = ast.parse(text)
+        modules, funcs, n = set(), set(), 0
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    if a.name == "unicodedata":
+                        modules.add(a.asname or a.name)
+                        n += 1
+            elif isinstance(node, ast.ImportFrom) and node.module == "unicodedata":
+                n += 1
+                funcs.update(a.asname or a.name for a in node.names if a.name == "normalize")
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                f = node.func
+                if isinstance(f, ast.Attribute) and f.attr == "normalize" and isinstance(f.value, ast.Name) and f.value.id in modules:
+                    n += 1
+                elif isinstance(f, ast.Name) and f.id in funcs:
+                    n += 1
+        return n
+
+    def test_unicodedata_uses_counter(self):
+        count = self.unicodedata_uses
+        self.assertEqual(count("import unicodedata\nunicodedata.normalize(form, s)\n"), 2)
+        self.assertEqual(count("import unicodedata as u\nu.normalize('NFC', s)\n"), 2)
+        self.assertEqual(count("from unicodedata import normalize\nnormalize(form, s)\n"), 2)
+        self.assertEqual(count("from unicodedata import normalize as n\nn('NFC', s)\n"), 2)
+        self.assertEqual(count("from .model.normal import normalize\nnormalize(model)\n"), 0)
 
     def test_one_nfc_function_in_package(self):
-        # NFC 정규화는 fsutil.nfc 한 곳에서만 한다. 다른 모듈에 normalize("NFC", ...) 사본이 생기면 실패한다
+        # NFC 정규화는 fsutil.nfc 한 곳에서만 한다. 다른 모듈에 unicodedata 가져오기나 정규화 사본이 생기면 실패한다
         pkg = lintcase.PLUGIN / "scripts" / "screen_spec"
-        found = [p.relative_to(pkg).as_posix() for p in sorted(pkg.rglob("*.py"))
-                 if p.name != "fsutil.py" and re.search(r"normalize\(\s*[\"']NFC", p.read_text(encoding="utf-8"))]
+        found = {}
+        for p in sorted(pkg.rglob("*.py")):
+            if p.name == "fsutil.py":
+                continue
+            n = self.unicodedata_uses(p.read_text(encoding="utf-8"))
+            if n:
+                found[p.relative_to(pkg).as_posix()] = n
         self.assertEqual(found, self.NFC_FROZEN)
 
     def test_target_of_is_nfc_lookup(self):

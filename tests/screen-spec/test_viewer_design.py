@@ -527,18 +527,16 @@ class ViewerCssTest(unittest.TestCase):
             self.assertIn(decl, slot)
 
     def test_low_window_center_scrolls(self):
-        """창이 500px보다 낮으면 캔버스 최소 높이와 흐름 바가 가운데 열에 다 들어가지 않는다. 그때만 가운데 열 전체가
-        세로로 스크롤해 흐름 바 끝 줄까지 닿는다(헤드리스 350·400·450px 확인). 500px 이상은 지금 배치 그대로다."""
+        """캔버스 최소 높이와 흐름 바가 가운데 열에 다 들어가지 않으면 가운데 열 전체가 세로로 스크롤해 흐름 바 끝 줄까지
+        닿는다. 창 높이 조건을 두지 않는다: 쌓은 흐름 바(1100px)는 약 604px까지 넘친다. 넘치지 않으면 hidden과 같은 배치다."""
         css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
-        head = "@media (max-height: 499px)"
-        self.assertEqual(css.count(head), 1)
-        start = css.index("{", css.index(head))
-        inner = dict(css_rules(css[start + 1:_block_end(css, start)], nested=True))
-        self.assertEqual(list(inner), [".ss-main > .ss-center"])
-        self.assertIn("overflow-y: auto", inner[".ss-main > .ss-center"])
-        base = [b for s, b in css_rules(css[:css.index(head)]) if s == ".ss-main > .ss-center"]
-        self.assertEqual(len(base), 1)
-        self.assertIn("overflow: hidden", base[0])   # 넓은·높은 창에서는 가운데 열이 스크롤하지 않는다
+        self.assertNotIn("max-height: 499px", css)
+        self.assertNotIn("@media (max-height", css)
+        hits = [b for s, b in css_rules(css) if s == ".ss-main > .ss-center"]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("overflow-x: hidden", hits[0])
+        self.assertIn("overflow-y: auto", hits[0])
+        self.assertNotIn("overflow: hidden", hits[0])
         self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", dict(self.rules())[".ss-stage"])
 
     def test_wire_markers_fixed(self):
@@ -661,8 +659,9 @@ class ViewerCssTest(unittest.TestCase):
         shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
         for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
             self.assertIn(decl, shared)
-        # 아이콘·로딩 핀을 펼칠 때 왼쪽으로 돌리는 규칙(test_expanded_icon_loading_pin_left)은 폭을 다루지 않는다
-        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s and ".ss-icon" not in s]
+        # 펼친 아이콘·로딩 핀을 왼쪽으로 돌리는 규칙(left: 0; transform: none, test_expanded_icon_loading_pin_left)은 폭을 다루지 않는다
+        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s
+                  and not ("left: 0" in b and "transform: none" in b)]
         self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
 
     def test_icon_mark_scales_with_text(self):
