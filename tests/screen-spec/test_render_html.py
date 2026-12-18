@@ -268,7 +268,7 @@ class FlowBarTest(unittest.TestCase):
                       '<use href="#ss-i-screen"/></svg><b>A-002</b> <small>기획 없음</small></span>', bar)
         self.assertIn('<span class="ss-flow-node is-external" data-kind="external"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-external"/></svg>앱 밖</span>', bar)
-        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" tabindex="0" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
+        self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
                       '<span class="ss-flow-hop"><span class="ss-flow-node is-external"', bar)
         # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop), 조건은 덩이 밖(좁으면 다음 줄로 내려간다)
         self.assertIn('<div class="ss-flow-row"><span class="ss-flow-hop"><span class="ss-flow-arrow" aria-hidden="true">→</span>'
@@ -335,8 +335,10 @@ class FlowBarTest(unittest.TestCase):
         self.assertRegex(self.bar, r'<p class="ss-flow-head">다음 화면 <span class="ss-flow-count">\d+</span></p>')
         self.assertIn('<div class="ss-flow-col is-me"><p class="ss-flow-head">이 화면</p><span class="ss-flow-node is-current"', self.bar)
 
-    def test_flow_when_focusable(self):
-        self.assertIn('<span class="ss-flow-when" tabindex="0" title="앱 아이콘으로 실행">', self.bar)
+    def test_flow_when_no_static_tabindex(self):
+        """조건은 잘렸을 때만 탭으로 닿는다. 잘림은 배치 뒤에야 알 수 있어 tabindex는 viewer.js가 붙인다."""
+        self.assertIn('<span class="ss-flow-when" title="앱 아이콘으로 실행">', self.bar)
+        self.assertNotIn("tabindex", self.bar)
 
     def test_flow_scalar_when(self):
         rows = flow._rows({"when": 0, "to": "A-002"}, "to", {}, True)

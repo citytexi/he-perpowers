@@ -465,7 +465,7 @@ FLOW_ARROW = '<span class="ss-flow-arrow" aria-hidden="true">→</span>'
 
 
 def _flow_when(when):
-    return f'<span class="ss-flow-when" tabindex="0" title="{esc(when)}">{esc(when)}</span>' if when else ""
+    return f'<span class="ss-flow-when" title="{esc(when)}">{esc(when)}</span>' if when else ""
 
 
 def _flow_chip(transition):

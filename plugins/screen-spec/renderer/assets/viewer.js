@@ -802,7 +802,25 @@
     parent.appendChild(box);
   }
 
+  /* 흐름 바 조건: 두 줄을 넘쳐 잘린 조건만 탭으로 닿게 한다(펼쳐 볼 것이 있을 때만 탭 정지).
+     포커스하면 펼쳐져 안 잘린 것으로 재지므로 포커스 중인 조건은 건드리지 않고, 포커스를 잃으면 다시 잰다 */
+  function syncWhenTab(w) {
+    if (w.scrollHeight > w.clientHeight) { w.setAttribute("tabindex", "0"); } else { w.removeAttribute("tabindex"); }
+  }
+  function syncWhenTabs() {
+    each(document.querySelectorAll(".ss-flow-when"), function (w) {
+      if (w !== document.activeElement) { syncWhenTab(w); }
+    });
+  }
+  document.addEventListener("focusout", function (e) {
+    var w = e.target;
+    if (w && w.classList && w.classList.contains("ss-flow-when")) { syncWhenTab(w); }
+  });
+  window.addEventListener("load", syncWhenTabs);
+  window.addEventListener("resize", syncWhenTabs);
+
   setZoom(100);
   select(null);
   applyHash();
+  syncWhenTabs();
 })();
