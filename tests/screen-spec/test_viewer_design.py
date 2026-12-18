@@ -748,6 +748,14 @@ class ViewerCssTest(unittest.TestCase):
         for decl in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"):
             self.assertIn(decl, node)
 
+    def test_flow_side_columns_keep_node_room(self):
+        """진입·다음 칸은 조건 8em과 덩이 12em이 들어갈 폭 밑으로 줄지 않는다. 좁은 창(1100px)에서 노드가 아이콘
+        만 남던 것을 막는다(헤드리스 확인에서 찾음). 이 화면 칸도 10em 밑으로 줄지 않는다. 모자라면 흐름 바가 가로로 스크롤한다."""
+        rules = dict(self.rules())
+        side = "minmax(calc(20em + var(--ss-space-sm)), 1fr)"
+        self.assertIn("grid-template-columns: %s minmax(10em, auto) %s" % (side, side), rules[".ss-flow-bar"])
+        self.assertIn("overflow: auto", rules[".ss-flow-bar"])
+
     def test_flow_current_stays_in_view(self):
         """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
         body = dict(self.rules())[".ss-flow-node.is-current"]
@@ -762,6 +770,12 @@ class ViewerCssTest(unittest.TestCase):
         """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
         body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
         self.assertTrue(body and "min-height: var(--ss-space-xl)" in body[0])
+
+    def test_index_chips_do_not_break(self):
+        """좁은 창에서 버전 열이 좁아도 칩·메뉴 단추 글자는 한 줄로 둔다. 칸의 overflow-wrap: anywhere를 받아
+        "v0 .1. 0"처럼 글자마다 끊기던 것을 막는다(헤드리스 240px 확인에서 찾음). 넘치면 페이지가 가로로 스크롤한다."""
+        body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
+        self.assertTrue(body and "white-space: nowrap" in body[0])
 
     def test_current_chip_hover(self):
         """현행 칩(가장 자주 누르는 링크)도 올림 모양이 있다. .ss-chip:hover 바탕은 is-current 바탕에 진다."""

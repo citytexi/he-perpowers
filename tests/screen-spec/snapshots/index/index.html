@@ -217,7 +217,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-help { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 /* 흐름 바(#80): 캔버스 바닥 줄 아래 center-bottom 자리. 캔버스(.ss-stage) 밖이라 끌 여유·맞춤 계산에 섞이지 않는다 */
 [data-slot="center-bottom"] { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
-.ss-flow-bar { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: var(--ss-space-xs) var(--ss-space-md); max-height: calc(var(--ss-space-xl) * 5); overflow: auto; padding: var(--ss-space-sm) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
+.ss-flow-bar { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(calc(20em + var(--ss-space-sm)), 1fr) minmax(10em, auto) minmax(calc(20em + var(--ss-space-sm)), 1fr); align-items: start; gap: var(--ss-space-xs) var(--ss-space-md); max-height: calc(var(--ss-space-xl) * 5); overflow: auto; padding: var(--ss-space-sm) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
 .ss-flow-col { display: flex; flex-direction: column; gap: var(--ss-space-xs); min-width: 0; }
 .ss-flow-head, .ss-flow-none { margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-flow-head { font-weight: var(--ss-weight-title); }
@@ -363,7 +363,7 @@ body.ss-index { display: block; height: auto; padding: var(--ss-space-xl); }
 .ss-index-row .ss-index-id { font-size: var(--ss-text-label); font-weight: var(--ss-weight-label); color: var(--ss-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ss-index-versions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-space-xs); }
 /* 누르는 크기: 칩과 메뉴 단추는 최소 24px(xl). WCAG 2.5.8, 칩 간격이 xs라 간격 예외에 들지 않는다 */
-.ss-index-versions .ss-chip, .ss-index-versions .ss-menu > summary { box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ss-space-xs); min-height: var(--ss-space-xl); margin: 0; }
+.ss-index-versions .ss-chip, .ss-index-versions .ss-menu > summary { box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ss-space-xs); min-height: var(--ss-space-xl); margin: 0; white-space: nowrap; }
 .ss-index-none { font-size: var(--ss-text-caption); color: var(--ss-text-dim); }
 .ss-index-empty { margin: 0; color: var(--ss-text-dim); }
 /* 열 경계 손잡이: index.js가 만든다. 평소 안 보이고, 올리면 회색 선, 끄는 중·포커스는 파랑 2px */
