@@ -261,6 +261,7 @@ a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-off
   .ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-in .ss-flow-when { text-align: left; }
   .ss-flow-node.is-current { align-self: start; }
   .ss-flow-col.is-me { position: static; }
+  .ss-flow-arrow { display: inline-block; transform: rotate(90deg); }   /* 위에서 아래로 이어지므로 화살표도 아래를 향한다 */
 }
 
 /* 상태 전이도: Python이 넣은 SVG 색 속성을 CSS로 덮는다 */

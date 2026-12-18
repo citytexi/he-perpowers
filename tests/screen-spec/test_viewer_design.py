@@ -823,6 +823,14 @@ class ViewerCssTest(unittest.TestCase):
         css = CSS.read_text(encoding="utf-8")
         self.assertEqual(css.count("@container"), 1)
 
+    def test_flow_arrows_point_down_when_stacked(self):
+        """쌓은 흐름 바는 진입 · 이 화면 · 다음이 위에서 아래로 이어지므로 화살표(→)를 아래로 돌린다."""
+        rules = dict(self.rules())
+        self.assertNotIn("transform", rules[".ss-flow-arrow"])
+        body = rules["@container (max-width: 57em) .ss-flow-arrow"]
+        self.assertIn("transform: rotate(90deg)", body)
+        self.assertIn("display: inline-block", body)   # 인라인 상자는 transform이 듣지 않는다
+
     def test_flow_current_stays_in_view(self):
         """줄이 많아 흐름 바가 스크롤해도 이 화면 칸은 보이는 곳에 남는다(최종 리뷰). 노드는 칸 안에서 칸 높이만큼만
         자라므로 sticky는 바 격자 칸(.ss-flow-col.is-me)에 둔다. 쌓은 배치에서는 풀어 줄 위에 겹치지 않게 한다."""
