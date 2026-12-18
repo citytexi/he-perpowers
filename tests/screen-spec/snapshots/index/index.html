@@ -216,7 +216,7 @@ body.show-ids .ss-el.is-unspecified[data-el]::before { content: attr(data-el) " 
 .ss-zoom output { min-width: 4em; text-align: center; color: var(--ss-text-dim); font-size: var(--ss-text-label); }
 .ss-help { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 /* 흐름 바(#80): 캔버스 바닥 줄 아래 center-bottom 자리. 캔버스(.ss-stage) 밖이라 끌 여유·맞춤 계산에 섞이지 않는다 */
-[data-slot="center-bottom"] { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
+[data-slot="center-bottom"] { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; container-type: inline-size; }
 .ss-flow-bar { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(calc(20em + var(--ss-space-sm)), 1fr) minmax(10em, auto) minmax(calc(20em + var(--ss-space-sm)), 1fr); align-items: start; gap: var(--ss-space-xs) var(--ss-space-md); max-height: calc(var(--ss-space-xl) * 5); overflow: auto; padding: var(--ss-space-sm) var(--ss-space-md); background: var(--ss-bg); border-top: 1px solid var(--ss-line); }
 .ss-flow-col { display: flex; flex-direction: column; gap: var(--ss-space-xs); min-width: 0; }
 .ss-flow-head, .ss-flow-none { margin: 0; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
@@ -245,6 +245,15 @@ a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-off
 .ss-flow-when:focus, .ss-flow-when:hover { -webkit-line-clamp: unset; }
 .ss-flow-when:focus-visible { outline: 2px solid var(--ss-primary); outline-offset: 1px; }
 .ss-flow-tr { flex: none; font-size: var(--ss-text-caption); line-height: var(--ss-leading-caption); color: var(--ss-text); }
+/* 좁은 캔버스: 세 칸 최소 폭(진입·다음 20em + sm 둘, 이 화면 10em, 열 간격 md 둘, 좌우 여백 md 둘 = 714px, 약 55em)에
+   세로 스크롤 막대 몫 2em을 더한 57em보다 좁으면 가로 스크롤 대신 진입 · 이 화면 · 다음을 한 열로 쌓는다. 모두 왼쪽 맞춤.
+   쌓으면 줄이 늘어 최대 높이를 xl 열 줄로 둔다(창이 낮으면 흐름 바가 먼저 줄고 스크롤한다) */
+@container (max-width: 57em) {
+  .ss-flow-bar { grid-template-columns: 1fr; max-height: calc(var(--ss-space-xl) * 10); }
+  .ss-flow-col.is-in { grid-template-columns: minmax(8em, max-content) minmax(0, auto); justify-content: start; }
+  .ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-in .ss-flow-when { text-align: left; }
+  .ss-flow-node.is-current { align-self: start; }
+}
 
 /* 상태 전이도: Python이 넣은 SVG 색 속성을 CSS로 덮는다 */
 .ss-flow { display: block; width: 100%; height: auto; max-width: 100%; }

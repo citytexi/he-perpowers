@@ -46,7 +46,7 @@ def expected_vars():
     return out
 
 
-AT_RULES = {"@media": "expand", "@keyframes": "frames"}   # 이 밖의 @ 규칙은 파서가 모르므로 실패한다
+AT_RULES = {"@media": "expand", "@keyframes": "frames", "@container": "scoped"}   # 이 밖의 @ 규칙은 파서가 모르므로 실패한다
 
 
 def _block_end(text, start):
@@ -75,6 +75,7 @@ def css_rules(text, nested=False):
     """주석을 지운 CSS의 (선택자, 선언 본문) 목록.
 
     @media는 안쪽 규칙을 펼치고, @keyframes는 "@keyframes <이름> <블록 머리>"를 선택자로 펼친다.
+    @container는 "@container <조건> <선택자>"로 펼친다(넓은 창 규칙과 같은 선택자라도 dict에서 덮어쓰지 않게).
     그 밖의 @ 규칙, 블록 안의 @ 규칙, 짝 안 맞는 괄호는 ValueError.
     """
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -98,6 +99,8 @@ def css_rules(text, nested=False):
             elif kind == "frames":
                 name = head[len(word):].strip()
                 out += [("@keyframes %s %s" % (name, sel), body) for sel, body in css_rules(inner, nested=True)]
+            elif kind == "scoped":
+                out += [("%s %s" % (head, sel), body) for sel, body in css_rules(inner, nested=True)]
             else:
                 raise ValueError(head)
         else:
@@ -402,6 +405,12 @@ class CssParserTest(unittest.TestCase):
     def test_keyframes_expanded(self):
         self.assertEqual(css_rules("@keyframes spin { from { opacity: 0; } 50% { opacity: 1; } }"),
                          [("@keyframes spin from", "opacity: 0;"), ("@keyframes spin 50%", "opacity: 1;")])
+
+    def test_container_scoped(self):
+        self.assertEqual(css_rules("@container (max-width: 5em) { .a { b: c; } } .a { b: d; }"),
+                         [("@container (max-width: 5em) .a", "b: c;"), (".a", "b: d;")])
+        with self.assertRaises(ValueError):
+            css_rules("@container (x) { @media (y) { .a {} } }")
 
     def test_unknown_at_rule_fails(self):
         for text in ("@supports (x) { .a { b: c; } }", '@import "x.css"; .a { b: c; }',
@@ -750,11 +759,27 @@ class ViewerCssTest(unittest.TestCase):
 
     def test_flow_side_columns_keep_node_room(self):
         """진입·다음 칸은 조건 8em과 덩이 12em이 들어갈 폭 밑으로 줄지 않는다. 좁은 창(1100px)에서 노드가 아이콘
-        만 남던 것을 막는다(헤드리스 확인에서 찾음). 이 화면 칸도 10em 밑으로 줄지 않는다. 모자라면 흐름 바가 가로로 스크롤한다."""
+        만 남던 것을 막는다(헤드리스 확인에서 찾음). 이 화면 칸도 10em 밑으로 줄지 않는다. 세 칸이 안 들어가면
+        가로 스크롤 대신 세로로 쌓는다(test_flow_stacks_when_narrow)."""
         rules = dict(self.rules())
         side = "minmax(calc(20em + var(--ss-space-sm)), 1fr)"
         self.assertIn("grid-template-columns: %s minmax(10em, auto) %s" % (side, side), rules[".ss-flow-bar"])
-        self.assertIn("overflow: auto", rules[".ss-flow-bar"])
+
+    def test_flow_stacks_when_narrow(self):
+        """흐름 바 자리(center-bottom)가 세 칸 최소 폭(714px = 약 55em)보다 좁으면 진입 · 이 화면 · 다음을 한 열로 쌓는다.
+        1100px 창(패널 열림)에서 다음 화면 칸이 가로 스크롤 뒤에 숨던 것을 막는다(Task 6 리뷰)."""
+        rules = dict(self.rules())
+        self.assertIn("container-type: inline-size", rules['[data-slot="center-bottom"]'])
+        q = "@container (max-width: 57em) "
+        self.assertIn("grid-template-columns: 1fr", rules[q + ".ss-flow-bar"])
+        self.assertIn("max-height: calc(var(--ss-space-xl) * 10)", rules[q + ".ss-flow-bar"])   # 쌓으면 다음 화면 칸까지 처음부터 보인다
+        self.assertIn("align-self: start", rules[q + ".ss-flow-node.is-current"])
+        stacked_in = rules[q + ".ss-flow-col.is-in"]
+        self.assertIn("grid-template-columns: minmax(8em, max-content) minmax(0, auto)", stacked_in)
+        self.assertIn("justify-content: start", stacked_in)
+        self.assertIn("text-align: left", rules[q + ".ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-in .ss-flow-when"])
+        css = CSS.read_text(encoding="utf-8")
+        self.assertEqual(css.count("@container"), 1)
 
     def test_flow_current_stays_in_view(self):
         """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
