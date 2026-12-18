@@ -442,6 +442,12 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
   body.is-panels-open .ss-left { display: flex; left: 0; width: 260px; }
   body.is-panels-open .ss-right { right: 0; width: 320px; }
 }
+
+/* 낮은 창: 상단 막대·칩 줄·캔버스 최소 높이(xl × 8)·바닥 줄·흐름 바가 가운데 열에 다 들어가지 않으면 흐름 바 끝 줄에
+   닿지 못한다. 500px보다 낮을 때만 가운데 열 전체를 세로로 스크롤한다. 그보다 높은 창의 배치는 바꾸지 않는다 */
+@media (max-height: 499px) {
+  .ss-main > .ss-center { overflow-y: auto; }
+}
 </style>
 </head>
 <body class="ss-index">

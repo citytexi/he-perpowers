@@ -504,6 +504,21 @@ class ViewerCssTest(unittest.TestCase):
         for decl in ("flex: 0 1 auto", "display: flex", "flex-direction: column", "min-height: 0"):
             self.assertIn(decl, slot)
 
+    def test_low_window_center_scrolls(self):
+        """창이 500px보다 낮으면 캔버스 최소 높이와 흐름 바가 가운데 열에 다 들어가지 않는다. 그때만 가운데 열 전체가
+        세로로 스크롤해 흐름 바 끝 줄까지 닿는다(헤드리스 350·400·450px 확인). 500px 이상은 지금 배치 그대로다."""
+        css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
+        head = "@media (max-height: 499px)"
+        self.assertEqual(css.count(head), 1)
+        start = css.index("{", css.index(head))
+        inner = dict(css_rules(css[start + 1:_block_end(css, start)], nested=True))
+        self.assertEqual(list(inner), [".ss-main > .ss-center"])
+        self.assertIn("overflow-y: auto", inner[".ss-main > .ss-center"])
+        base = [b for s, b in css_rules(css[:css.index(head)]) if s == ".ss-main > .ss-center"]
+        self.assertEqual(len(base), 1)
+        self.assertIn("overflow: hidden", base[0])   # 넓은·높은 창에서는 가운데 열이 스크롤하지 않는다
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", dict(self.rules())[".ss-stage"])
+
     def test_wire_markers_fixed(self):
         self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item"))
 
