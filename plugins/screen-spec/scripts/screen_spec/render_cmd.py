@@ -4,7 +4,6 @@
 `--screen`을 주면 목록(index)을 쓰지 않고 지우지도 않는다.
 """
 import os
-import unicodedata
 from pathlib import Path
 
 from . import compat, fsutil, levels, outfile, render
@@ -12,15 +11,10 @@ from .render import html_viewer, source
 from .lint import format_issue, screens
 from .lint.core import build_context
 
-OUT_DIR = source.OUT_DIR
-INDEX_REL = OUT_DIR + "index.html"
+INDEX_REL = source.OUT_DIR + "index.html"
 MARKER = b'<meta name="screen-spec-renderer"'
 MARKER_WINDOW = 1024
 DIFF_SUFFIXES = (".diff.html", ".diff.json")   # diff 명령의 산출물. 표식과 상관없이 정리하지 않는다
-
-
-def _nfc(s):
-    return unicodedata.normalize("NFC", s)
 
 
 def _index_entries(ctx, suffix, rendered):
@@ -36,17 +30,17 @@ def _index_entries(ctx, suffix, rendered):
             if target in listed:
                 continue
             listed.add(target)
-            href = target[len(OUT_DIR):] if target in rendered else None
+            href = target[len(source.OUT_DIR):] if target in rendered else None
             out.append(html_viewer.IndexEntry(
-                app=_nfc(sf.app), screen_id=sf.screen_id, screen_name=sf.screen_name,
+                app=source.nfc(sf.app), screen_id=sf.screen_id, screen_name=sf.screen_name,
                 version=screens.version_label(v), href=href, current=source.is_current(ctx, sf.versions[v].get("md"))))
     return out
 
 
 def _stale(root, known, suffix, check):
     """build/screens/ 아래에서 이 렌더러가 만들었고 이번 실행이 모르는 파일을 지운다(--check면 갱신 필요로 알린다)."""
-    base = Path(root) / OUT_DIR.rstrip("/")
-    if fsutil.bad_parent(root, OUT_DIR + "x") is not None or not base.is_dir() or base.is_symlink():
+    base = Path(root) / source.OUT_DIR.rstrip("/")
+    if fsutil.bad_parent(root, source.OUT_DIR + "x") is not None or not base.is_dir() or base.is_symlink():
         return []
     lines = []
     for dirpath, _dirs, files in os.walk(base, followlinks=False):
@@ -54,7 +48,7 @@ def _stale(root, known, suffix, check):
             if not name.endswith(suffix) or name.endswith(DIFF_SUFFIXES):
                 continue
             path = Path(dirpath) / name
-            rel = _nfc(path.relative_to(root).as_posix())
+            rel = source.nfc(path.relative_to(root).as_posix())
             if rel in known or path.is_symlink() or not path.is_file():
                 continue
             try:

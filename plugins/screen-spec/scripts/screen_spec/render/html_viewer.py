@@ -162,7 +162,7 @@ def _center(inp, d):
     after = _row("after", version, "to-be", True, cells)
     before = compare_center(inp, d) + "\n" if cmp and inp.parent is not None else ""
     legend = LEGEND if cmp else ""
-    canvasbar = ('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p>'
+    canvasbar = (f'<div class="ss-canvasbar"><p class="ss-help" title="{HELP_TEXT}">{HELP_TEXT}</p>'
                 '<div class="ss-zoom"><button type="button" class="ss-tool" data-zoom="out">−</button>'
             '<button type="button" class="ss-tool" data-zoom="in">+</button>'
             '<button type="button" class="ss-tool" data-zoom="fit">맞춤</button><button type="button" class="ss-tool" data-zoom="100">100%</button>'
@@ -179,6 +179,7 @@ def _center(inp, d):
     ])
 
 
+HELP_TEXT = "클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택"
 MISSING_STATE = "이 버전에 없는 상태"
 
 
@@ -262,7 +263,7 @@ def _removed_after(d):
 LAYER_GUIDE = '<span class="ss-layer-guide"></span>'
 
 
-def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
+def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=()):
     """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
 
     지금 버전 줄, 삭제된 요소 줄, 화면 줄이 모두 이 구조다. 숨김 표시는 CSS가 흐림(is-dim) 줄에서만 보인다.
@@ -271,6 +272,8 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
     cls = "ss-layer is-removed" if removed else ("ss-layer" if el_id else "ss-layer is-screen")
     attrs = f' data-el="{esc(el_id)}"' if el_id else ""
     attrs += f' data-parent="{esc(parent)}"' if parent else ""
+    # 옛 사슬(부모부터)은 JSON 배열이다. ID에 공백이 있어도 나뉘지 않는다
+    attrs += f' data-chain="{esc(json.dumps(list(chain), ensure_ascii=False, separators=(",", ":")))}"' if chain else ""
     attrs += f' data-depth="{depth}"' + (" hidden" if removed else "")
     button = ('<button type="button" class="ss-fold" aria-expanded="true" aria-label="접기·펼치기">▾</button>'
               if fold else "")
@@ -280,11 +283,24 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed):
     return (f'<li class="{cls}"{attrs}>{LAYER_GUIDE * depth}'
             f'<span class="ss-layer-fold">{button}</span>'
             f'<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-{icon}"/></svg>'
-            f'<span class="ss-layer-label"><span class="ss-layer-name">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
+            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
 
 
-def _removed_row(layer):
-    return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True)
+def _before_chain(before_layers, el_id):
+    """직전 버전 트리에서 el_id의 부모 ID들을 가까운 순으로. 부모가 없으면 빈 목록. 순환 입력에도 멈춘다."""
+    parent_of = {layer["id"]: layer.get("parent") for layer in before_layers}
+    chain, seen = [], {el_id}
+    p = parent_of.get(el_id)
+    while p and p not in seen:
+        chain.append(p)
+        seen.add(p)
+        p = parent_of.get(p)
+    return chain
+
+
+def _removed_row(layer, before_layers):
+    return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True,
+                      _before_chain(before_layers, layer["id"]))
 
 
 def layer_rows(d):
@@ -294,11 +310,13 @@ def layer_rows(d):
     """
     screen_fails, el_fails = _fail_counts(d)
     after = _removed_after(d)
+    cmp = _compare_value(d)
+    before_layers = cmp["before"]["layers"] if cmp else []
     rows = [_layer_row(None, None, None, None, 0, False, screen_fails, False)]
 
     def removed(anchor):
         for layer in after.get(anchor, []):
-            rows.append(_removed_row(layer))
+            rows.append(_removed_row(layer, before_layers))
             removed(layer["id"])
 
     removed(None)
@@ -425,7 +443,7 @@ def _flow_icon(key):
 
 def _flow_href(inp, target_id):
     """대상 화면 뷰어의 이 페이지 기준 상대 경로. 출력 경로 규칙은 목록과 같은 source.out_rel이다."""
-    target = inp.targets[source.nfc(target_id)]
+    target = source.target_of(inp.targets, target_id)
     here = posixpath.dirname(source.out_rel(inp.model_rel, SUFFIX))
     return esc(quote(posixpath.relpath(source.out_rel(target.model_rel, SUFFIX), here), safe="/"))
 
@@ -433,7 +451,7 @@ def _flow_href(inp, target_id):
 def _flow_node(inp, row):
     """흐름 노드 하나. 아이콘·링크·덧붙임은 FLOW_KINDS 줄에서 읽는다."""
     kind = flow.FLOW_KINDS[row["kind"]]
-    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(row["id"]))
+    label = (f'<b>{esc(row["id"])}</b>' if row["kind"] != flow.EXTERNAL else esc(flow.target_label(flow.EXTERNAL)))
     if kind.note:
         label += f" <small>{esc(kind.note)}</small>"
     elif row["name"] and row["kind"] != flow.EXTERNAL:
@@ -452,12 +470,14 @@ def _flow_when(when):
 
 
 def _flow_chip(transition):
-    return f'<span class="ss-flow-tr">{esc(transition)}</span>' if transition else ""
+    return (f'<span class="ss-flow-tr" data-transition="{esc(transition)}">{esc(flow.transition_label(transition))}</span>'
+            if transition else "")
 
 
 def _flow_col(side, head, rows):
     body = "".join(rows) or '<p class="ss-flow-none">없음</p>'
-    return f'<div class="ss-flow-col is-{side}"><p class="ss-flow-head">{head}</p>{body}</div>'
+    count = f' <span class="ss-flow-count">{len(rows)}</span>' if rows else ""
+    return f'<div class="ss-flow-col is-{side}"><p class="ss-flow-head">{head}{count}</p>{body}</div>'
 
 
 def _flow_body(panel, inp, d):
@@ -473,7 +493,8 @@ def _flow_body(panel, inp, d):
     me = (f'<span class="ss-flow-node is-current" aria-current="page">{_flow_icon("screen")}'
           f'<b>{esc(inp.screen_id)}</b> {esc(inp.screen_name)}</span>')
     return (f'<nav class="ss-flow-bar" data-panel-body="flow" aria-label="화면 흐름">'
-            f'{_flow_col("in", "진입", ins)}{me}{_flow_col("out", "다음 화면", outs)}</nav>')
+            f'{_flow_col("in", "진입", ins)}<div class="ss-flow-col is-me"><p class="ss-flow-head">이 화면</p>{me}</div>'
+            f'{_flow_col("out", "다음 화면", outs)}</nav>')
 
 
 PANEL_BODIES = {"layers": _layers_body, "states": _states_body, "checks": _checks_body, "props": _props_body, "flow": _flow_body}

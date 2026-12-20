@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 import lintcase  # noqa: E402
 from lintcase import M2, bump, with_v010  # noqa: E402
 from screen_spec import render  # noqa: E402
-from screen_spec.render import RENDERER_VERSION, html_viewer, panels  # noqa: E402
+from screen_spec.render import RENDERER_VERSION, flow, html_viewer, panels  # noqa: E402
 from screen_spec.render.html_viewer import IndexEntry, render_screen  # noqa: E402
 from test_render_data import M2_MODEL, collect  # noqa: E402
 from test_render_elements import SnapshotCase  # noqa: E402
@@ -260,22 +260,20 @@ class FlowBarTest(unittest.TestCase):
         self.assertEqual(bar.count('data-kind="external"'), 2)
         self.assertEqual(bar.count('data-kind="missing"'), 2)
         self.assertEqual(bar.count('aria-current="page"'), 1)
-        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
         self.assertNotIn("<a ", bar)
-        self.assertIn('<p class="ss-flow-head">진입</p>', bar)
-        self.assertIn('<p class="ss-flow-head">다음 화면</p>', bar)
         self.assertIn('<span class="ss-flow-node is-current" aria-current="page"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-screen"/></svg><b>A-001</b> 스플래시</span>', bar)
         self.assertIn('<span class="ss-flow-node is-missing" data-kind="missing"><svg class="ss-flow-icon" aria-hidden="true">'
                       '<use href="#ss-i-screen"/></svg><b>A-002</b> <small>기획 없음</small></span>', bar)
         self.assertIn('<span class="ss-flow-node is-external" data-kind="external"><svg class="ss-flow-icon" aria-hidden="true">'
-                      '<use href="#ss-i-external"/></svg>external</span>', bar)
+                      '<use href="#ss-i-external"/></svg>앱 밖</span>', bar)
         self.assertIn('<div class="ss-flow-row"><span class="ss-flow-when" title="앱 아이콘으로 실행">앱 아이콘으로 실행</span>'
                       '<span class="ss-flow-hop"><span class="ss-flow-node is-external"', bar)
         # 화살표·노드·전환 방식은 한 덩이(.ss-flow-hop), 조건은 덩이 밖(좁으면 다음 줄로 내려간다)
         self.assertIn('<div class="ss-flow-row"><span class="ss-flow-hop"><span class="ss-flow-arrow" aria-hidden="true">→</span>'
                       '<span class="ss-flow-node is-missing"', bar)
-        self.assertIn('<span class="ss-flow-tr">replace</span></span><span class="ss-flow-when"', bar)
+        self.assertIn('<span class="ss-flow-tr" data-transition="replace">바꾸기</span></span><span class="ss-flow-when"', bar)
         self.assertLess(bar.index('class="ss-flow-col is-in"'), bar.index('aria-current="page"'))
         self.assertLess(bar.index('aria-current="page"'), bar.index('class="ss-flow-col is-out"'))
 
@@ -323,7 +321,64 @@ class FlowBarTest(unittest.TestCase):
         from screen_spec.model import diff
         result = diff.compare(old.model, new.model, new.doc.history, from_version="v0.0.1", to_version="v0.1.0", screen_id="A-001")
         bar = flow_bar(html_viewer.render_diff_page(new, old, result))
-        self.assertEqual(bar.count('<span class="ss-flow-tr">replace</span>'), 2)
+        self.assertEqual(bar.count('<span class="ss-flow-tr" data-transition="replace">바꾸기</span>'), 2)
+
+    def test_flow_labels(self):
+        """노드는 모델 값(external)을 글자로 보이지 않는다. 표시 이름·전환 방식 글자는 test_flow_bar_nodes가 본다."""
+        self.assertNotIn('>external<', self.bar)
+
+    def test_flow_unknown_transition_rendered(self):
+        """표에 없는 전환 방식은 모델 값 그대로 글자와 data-transition에 남는다."""
+        inp = second_input()
+        inp.norm.next = [{"to": ["A-002"], "transition": "fade"}]
+        self.assertIn('<span class="ss-flow-tr" data-transition="fade">fade</span>', flow_bar(render_screen(inp)))
+
+    def test_flow_heads_count_and_me(self):
+        self.assertRegex(self.bar, r'<p class="ss-flow-head">진입 <span class="ss-flow-count">\d+</span></p>')
+        self.assertRegex(self.bar, r'<p class="ss-flow-head">다음 화면 <span class="ss-flow-count">\d+</span></p>')
+        self.assertIn('<div class="ss-flow-col is-me"><p class="ss-flow-head">이 화면</p><span class="ss-flow-node is-current"', self.bar)
+
+    def test_flow_when_no_static_tabindex(self):
+        """조건은 잘렸을 때만 탭으로 닿는다. 잘림은 배치 뒤에야 알 수 있어 tabindex는 viewer.js가 붙인다."""
+        self.assertIn('<span class="ss-flow-when" title="앱 아이콘으로 실행">', self.bar)
+        self.assertNotIn("tabindex", self.bar)
+
+    def test_flow_scalar_when(self):
+        rows = flow._rows({"when": 0, "to": "A-002"}, "to", {}, True)
+        self.assertEqual(rows[0]["when"], "0")
+        self.assertEqual(flow._rows({"when": False, "to": "A-002"}, "to", {}, True)[0]["when"], "false")
+        self.assertIsNone(flow._rows({"when": ["x"], "to": "A-002"}, "to", {}, True)[0]["when"])
+
+    def test_flow_text_scalars(self):
+        self.assertEqual(flow._text(True), "true")
+        self.assertEqual(flow._text(1.5), "1.5")
+        self.assertEqual(flow._rows({"to": "A-002", "transition": True}, "to", {}, True)[0]["transition"], "true")
+
+    def test_flow_unknown_transition_as_is(self):
+        self.assertEqual(flow.transition_label("fade"), "fade")
+        self.assertEqual(flow.transition_label("push"), "쌓기")
+
+    def test_flow_unknown_target_as_is(self):
+        self.assertEqual(flow.target_label("external"), "앱 밖")
+        self.assertEqual(flow.target_label("elsewhere"), "elsewhere")
+
+    def test_flow_label_tables_split(self):
+        """대상 값과 전환 방식 값은 표가 따로다. 값이 겹쳐도 한 표의 모양을 바꾸지 않는다."""
+        self.assertEqual(set(flow.TARGET_LABELS), {"external"})
+        self.assertEqual(set(flow.TRANSITION_LABELS), {"push", "replace", "modal", "reset"})
+        self.assertFalse(hasattr(flow, "LABELS"))
+
+    def test_flow_row_without_when_has_no_when_cell(self):
+        """조건 없는 줄은 조건 칸을 만들지 않는다. 칸 위치는 CSS(grid-column)가 정한다."""
+        inp = second_input()
+        inp.norm.entry = [{"from": "external"}]
+        inp.norm.next = [{"to": ["H-001"], "transition": "push"}]
+        bar = flow_bar(render_screen(inp))
+        rows = re.findall(r'<div class="ss-flow-row">.*?</div>', bar)
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertNotIn("ss-flow-when", row)
+            self.assertEqual(row.count("ss-flow-hop"), 1)
 
 
 class ViewerControlsTest(unittest.TestCase):
@@ -333,6 +388,9 @@ class ViewerControlsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.out = render_screen(second_input())
 
+    def test_help_has_title(self):
+        self.assertRegex(self.out, r'<p class="ss-help" title="([^"]+)">\1</p>')
+
     def test_no_bare_buttons(self):
         head = self.out[:self.out.index('<div class="ss-stage">')]
         tail = self.out[self.out.index('<div class="ss-canvasbar">'):]
@@ -341,7 +399,7 @@ class ViewerControlsTest(unittest.TestCase):
                 self.assertRegex(tag, r'class="ss-', tag)
 
     def test_canvasbar_markup(self):
-        self.assertIn('<div class="ss-canvasbar"><p class="ss-help">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
+        self.assertIn('<div class="ss-canvasbar"><p class="ss-help" title="클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택">클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택</p><div class="ss-zoom">', self.out)
         o = self.out
         self.assertLess(o.index('class="ss-stage"'), o.index('class="ss-canvasbar"'))
         self.assertLess(o.index('class="ss-canvasbar"'), o.index('<div data-slot="center-bottom"'))   # CSS의 [data-slot="center-bottom"]이 아니라 마크업
@@ -679,11 +737,11 @@ class LayerRowTest(unittest.TestCase):
     def test_name_and_id_rules(self):
         label = lambda **kw: re.search(r'<span class="ss-layer-label">.*?</span>(?=<svg class="ss-layer-vis")',
                                        layer_row(html_viewer.layer_rows(fake_panel_data(**kw)), 'data-el="login"')).group(0)
-        self.assertEqual(label(name="로그인"), '<span class="ss-layer-label"><span class="ss-layer-name">로그인</span><small>login</small></span>')
-        self.assertEqual(label(name=None), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertEqual(label(name=""), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name">login</span></span>')
-        self.assertIn('<span class="ss-layer-name">&lt;b&gt;</span>', label(name="<b>"))
+        self.assertEqual(label(name="로그인"), '<span class="ss-layer-label"><span class="ss-layer-name" title="로그인">로그인</span><small>login</small></span>')
+        self.assertEqual(label(name=None), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertEqual(label(name=""), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertEqual(label(name="login"), '<span class="ss-layer-label"><span class="ss-layer-name" title="login">login</span></span>')
+        self.assertIn('<span class="ss-layer-name" title="&lt;b&gt;">&lt;b&gt;</span>', label(name="<b>"))
 
     def test_left_section_toggle_markup(self):
         out = render_screen(second_input())
@@ -698,10 +756,23 @@ class LayerRowTest(unittest.TestCase):
     def test_icon_key(self):
         from screen_spec.render import layer_icons
         for key in layer_icons.ICONS:
-            expect = "default" if key in ("hidden", "default", "external") else key
+            expect = "default" if key in ("screen", "hidden", "default", "external") else key
             self.assertEqual(layer_icons.icon_key(key), expect)
         for kind in (None, "", "future_x", 3, ["text"]):
             self.assertEqual(layer_icons.icon_key(kind), "default")
+
+    def test_screen_kind_gets_default_icon(self):
+        from screen_spec.render import layer_icons
+        self.assertEqual(layer_icons.icon_key("screen"), "default")
+
+    def test_layer_name_title_escaped(self):
+        row = layer_row(html_viewer.layer_rows(fake_panel_data(name='a"<b')), 'data-el="login"')
+        self.assertIn('<span class="ss-layer-name" title="a&quot;&lt;b">a&quot;&lt;b</span>', row)
+
+    def test_before_chain(self):
+        layers = [{"id": "outer", "parent": None}, {"id": "mid", "parent": "outer"}, {"id": "gone", "parent": "mid"}]
+        self.assertEqual(html_viewer._before_chain(layers, "gone"), ["mid", "outer"])
+        self.assertEqual(html_viewer._before_chain(layers, "outer"), [])
 
     def test_sprite_has_all_keys_in_order(self):
         from screen_spec.render import layer_icons

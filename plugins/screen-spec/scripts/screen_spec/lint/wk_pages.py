@@ -6,9 +6,8 @@ WK-12(없앤 설정 키), WK-14(wiki 설정 값 형식) (설계 5.3).
 """
 import datetime
 import re
-import unicodedata
 
-from .. import compat, manifest, wikigen
+from .. import compat, fsutil, manifest, wikigen
 from . import core, wiki
 from .core import Issue
 
@@ -43,7 +42,7 @@ def _sensitive(ctx, rel):
     if p.text is None:
         yield Issue("WK-01", compat.ERROR, rel, f"민감 패턴을 검사하지 못했다: {p.error}")
         return
-    private = unicodedata.normalize("NFC", rel).startswith(wikigen.PRIVATE_DIR)
+    private = fsutil.nfc(rel).startswith(wikigen.PRIVATE_DIR)
     for name, line in wiki.sensitive_hits(p.text):
         if private:
             # 이미 비공개 폴더 안인데 검사 대상이면 git이 추적하거나 무시하지 않는 것이다
@@ -55,7 +54,7 @@ def _sensitive(ctx, rel):
 
 def _frontmatter(ctx, rel):
     k = wiki.kind(rel, ctx)
-    nrel = unicodedata.normalize("NFC", rel)
+    nrel = fsutil.nfc(rel)
     if k in ("generated", "template") or nrel == wiki.LOG:
         return
     p = wiki.page(ctx, rel)

@@ -214,14 +214,24 @@
   }
   function canSelect(id) { return !!(id && ((data.props && data.props[id]) || removedEntry(id))); }
   function markAncestors(row) {
-    // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-parent 사슬을 쓴다
+    // 선택한 줄의 부모 사슬과 화면 줄을 옅게 칠한다(소속이 보이게). 삭제된 요소 줄은 그 줄의 data-chain(직전 버전 사슬)을 쓴다
     each(document.querySelectorAll(".ss-layer.is-ancestor"), function (n) { n.classList.remove("is-ancestor"); });
     if (!row) { return; }
-    var p = row.getAttribute("data-parent");
-    while (p) {
-      each(allLayerRows, function (r) { if (r.getAttribute("data-el") === p) { r.classList.add("is-ancestor"); } });
-      p = parentOf(p);
+    // data-chain은 JSON 배열이다. 읽지 못하면 data-parent에서 지금 버전 부모를 따라간다
+    var chain = row.getAttribute("data-chain");
+    var ids = null, p;
+    if (chain) {
+      try { ids = JSON.parse(chain); } catch (err) { ids = null; }
+      if (!Array.isArray(ids)) { ids = null; }
     }
+    if (!ids) {
+      ids = [];
+      p = row.getAttribute("data-parent");
+      while (p) { ids.push(p); p = parentOf(p); }
+    }
+    each(ids, function (id) {
+      each(allLayerRows, function (r) { if (r.getAttribute("data-el") === id) { r.classList.add("is-ancestor"); } });
+    });
     var screen = document.querySelector(".ss-layer.is-screen");
     if (screen) { screen.classList.add("is-ancestor"); }
   }
@@ -737,7 +747,7 @@
       if (isCur) { box.setAttribute("aria-current", "true"); }
       var head = make("div", "ss-hist-head");
       head.appendChild(make("h3", "ss-hist-version", r.version));
-      head.appendChild(make("span", "ss-tag", r.kind));
+      if (r.kind) { head.appendChild(make("span", "ss-tag", r.kind)); }
       if (r.bump) { head.appendChild(make("span", "ss-tag", BUMP[r.bump])); }
       if (r.date) { head.appendChild(make("span", "ss-hist-date", r.date)); }
       box.appendChild(head);
@@ -796,7 +806,28 @@
     parent.appendChild(box);
   }
 
+  /* 흐름 바 조건: 두 줄을 넘쳐 잘린 조건만 탭으로 닿게 한다(펼쳐 볼 것이 있을 때만 탭 정지).
+     포커스·호버하면 펼쳐져 안 잘린 것으로 재지므로 그동안은 건드리지 않고, 포커스를 잃거나 마우스가 떠나면 다시 잰다 */
+  function hovered(w) {
+    try { return w.matches(":hover"); } catch (err) { return false; }
+  }
+  function syncWhenTab(w) {
+    if (w === document.activeElement || hovered(w)) { return; }
+    if (w.scrollHeight > w.clientHeight) { w.setAttribute("tabindex", "0"); } else { w.removeAttribute("tabindex"); }
+  }
+  function syncWhenTabs() { each(document.querySelectorAll(".ss-flow-when"), syncWhenTab); }
+  document.addEventListener("focusout", function (e) {
+    var w = e.target;
+    if (w && w.classList && w.classList.contains("ss-flow-when")) { syncWhenTab(w); }
+  });
+  each(document.querySelectorAll(".ss-flow-when"), function (w) {
+    w.addEventListener("mouseleave", function () { syncWhenTab(w); });
+  });
+  window.addEventListener("load", syncWhenTabs);
+  window.addEventListener("resize", syncWhenTabs);
+
   setZoom(100);
   select(null);
   applyHash();
+  syncWhenTabs();
 })();

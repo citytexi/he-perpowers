@@ -46,7 +46,7 @@ def expected_vars():
     return out
 
 
-AT_RULES = {"@media": "expand", "@keyframes": "frames"}   # 이 밖의 @ 규칙은 파서가 모르므로 실패한다
+AT_RULES = {"@media": "expand", "@keyframes": "frames", "@container": "scoped"}   # 이 밖의 @ 규칙은 파서가 모르므로 실패한다
 
 
 def _block_end(text, start):
@@ -75,6 +75,7 @@ def css_rules(text, nested=False):
     """주석을 지운 CSS의 (선택자, 선언 본문) 목록.
 
     @media는 안쪽 규칙을 펼치고, @keyframes는 "@keyframes <이름> <블록 머리>"를 선택자로 펼친다.
+    @container는 "@container <조건> <선택자>"로 펼친다(넓은 창 규칙과 같은 선택자라도 dict에서 덮어쓰지 않게).
     그 밖의 @ 규칙, 블록 안의 @ 규칙, 짝 안 맞는 괄호는 ValueError.
     """
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -98,6 +99,8 @@ def css_rules(text, nested=False):
             elif kind == "frames":
                 name = head[len(word):].strip()
                 out += [("@keyframes %s %s" % (name, sel), body) for sel, body in css_rules(inner, nested=True)]
+            elif kind == "scoped":
+                out += [("%s %s" % (head, sel), body) for sel, body in css_rules(inner, nested=True)]
             else:
                 raise ValueError(head)
         else:
@@ -403,6 +406,12 @@ class CssParserTest(unittest.TestCase):
         self.assertEqual(css_rules("@keyframes spin { from { opacity: 0; } 50% { opacity: 1; } }"),
                          [("@keyframes spin from", "opacity: 0;"), ("@keyframes spin 50%", "opacity: 1;")])
 
+    def test_container_scoped(self):
+        self.assertEqual(css_rules("@container (max-width: 5em) { .a { b: c; } } .a { b: d; }"),
+                         [("@container (max-width: 5em) .a", "b: c;"), (".a", "b: d;")])
+        with self.assertRaises(ValueError):
+            css_rules("@container (x) { @media (y) { .a {} } }")
+
     def test_unknown_at_rule_fails(self):
         for text in ("@supports (x) { .a { b: c; } }", '@import "x.css"; .a { b: c; }',
                      '@charset "utf-8"; .a {}', "@media (x) { @supports (y) { .a {} } }"):
@@ -433,6 +442,102 @@ class CssParserTest(unittest.TestCase):
 class ViewerCssTest(unittest.TestCase):
     def rules(self):
         return css_rules(CSS.read_text(encoding="utf-8"))
+
+    def test_help_readable(self):
+        self.assertNotIn("pointer-events", dict(self.rules())[".ss-help"])
+
+    def test_hist_line_centered(self):
+        self.assertIn("left: calc(var(--ss-space-xs) - 0.5px)", dict(self.rules())[".ss-hist-row::before"])
+
+    def test_flow_when_column_aligned(self):
+        r = dict(self.rules())
+        self.assertIn("display: contents", r[".ss-flow-row"])
+        self.assertIn("grid-template-columns: minmax(8em, 1fr) minmax(0, auto)", r[".ss-flow-col.is-in"])
+        self.assertIn("grid-template-columns: minmax(0, auto) minmax(8em, 1fr)", r[".ss-flow-col.is-out"])
+
+    def test_flow_when_expands_on_focus(self):
+        r = dict(self.rules())
+        self.assertIn("-webkit-line-clamp: unset", r[".ss-flow-when:focus, .ss-flow-when:hover"])
+
+    def test_box_gap_clears_pin(self):
+        r = dict(self.rules())
+        self.assertIn("gap: var(--ss-space-xl)", r[".ss-box"])
+        self.assertIn("gap: var(--ss-space-xl)", r[".ss-wire, .ss-wire-before"])
+
+    def test_horizontal_wraps_and_custom_grows(self):
+        r = dict(self.rules())
+        self.assertIn("flex-wrap: wrap", r[".ss-box.direction-horizontal"])
+        self.assertIn("flex: 1 1 0", r[".ss-box.direction-horizontal > .ss-el.ss-custom"])
+
+    def test_pin_position_declared_once(self):
+        hits = [s for s, b in self.rules() if "bottom: calc(100% + 4px)" in b]
+        self.assertEqual(hits, [".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"])
+
+    def test_icon_loading_pin_centered(self):
+        centered = [(sel, b) for sel, b in self.rules() if "left: 50%" in b and ".ss-icon" in sel and ".ss-loading" in sel]
+        self.assertEqual(len(centered), 1)
+        parts = [p.strip() for p in centered[0][0].split(",")]
+        # 공유 핀 규칙은 핀 자리(bottom: calc(100% + 4px))를 정한 규칙이다(test_pin_position_declared_once)
+        pin = [sel for sel, b in self.rules() if "bottom: calc(100% + 4px)" in b]
+        self.assertEqual(len(pin), 1)
+        shared = [p.strip() for p in pin[0].split(",")]
+        for kind in (".ss-icon", ".ss-loading"):
+            mine = max(specificity(p) for p in parts if kind in p)
+            self.assertGreaterEqual(mine, max(specificity(p) for p in shared if "show-ids" in p), kind)
+            self.assertTrue(any("show-ids" in p and kind in p for p in parts), kind)
+
+    def test_expanded_icon_loading_pin_left(self):
+        """가운데 놓인 아이콘·로딩 핀도 펼치면(선택·마우스, max-width: none) 왼쪽 맞춤으로 돌아간다. 가운데에서 양쪽으로
+        자라면 프레임 왼쪽 끝(overflow: hidden)을 넘어 잘린다. 핀 끈 것·켠 것 모두, 가운데 규칙보다 특이도가 높다."""
+        rules = self.rules()
+        centered = [s for s, b in rules if "left: 50%" in b and ".ss-icon" in s and ".ss-loading" in s]
+        self.assertEqual(len(centered), 1)
+        centered_parts = [p.strip() for p in centered[0].split(",")]
+        back = [s for s, b in rules if "left: 0" in b and "transform: none" in b and ".ss-icon" in s and ".ss-loading" in s]
+        self.assertEqual(len(back), 1)
+        parts = [p.strip() for p in back[0].split(",")]
+        for kind in (".ss-icon", ".ss-loading"):
+            for state in (".is-hover", ".is-selected"):
+                for ids in (False, True):
+                    # 핀 끈 변형은 핀 끈 가운데 규칙을, 켠 변형은 가운데 규칙 모두를 이긴다
+                    beat = max(specificity(p) for p in centered_parts if kind in p and (ids or "show-ids" not in p))
+                    hit = [p for p in parts if kind in p and state in p and ("show-ids" in p) == ids]
+                    self.assertTrue(hit, (kind, state, ids))
+                    self.assertGreater(min(specificity(p) for p in hit), beat, (kind, state, ids))
+
+    def test_index_table_min_width(self):
+        """표 최소 폭은 CSS 기본 열 폭(ID 고정 em, 화면 %)에서 버전 열이 MIN_EM.versions를 받는 폭이다.
+        (ID + 버전 최소) / (1 - 화면 비율). 이 값 이상이고 1em 미만으로 넘는다."""
+        r = dict(self.rules())
+        index_js = (PLUGIN_DIR / "renderer/assets/index.js").read_text(encoding="utf-8")
+        body = re.search(r"MIN_EM\s*=\s*\{([^}]*)\}", index_js).group(1)
+        versions = float(re.search(r"versions:\s*(\d+(?:\.\d+)?)", body).group(1))
+        id_em = float(re.search(r"width:\s*(\d+(?:\.\d+)?)em", r[".ss-index-table col.is-id"]).group(1))
+        name_pct = float(re.search(r"width:\s*(\d+(?:\.\d+)?)%", r[".ss-index-table col.is-name"]).group(1)) / 100
+        need = (id_em + versions) / (1 - name_pct)
+        got = float(re.search(r"min-width:\s*(\d+(?:\.\d+)?)em", r[".ss-index-table table"]).group(1))
+        self.assertGreaterEqual(got, need)
+        self.assertLess(got, need + 1)
+
+    def test_stage_min_height(self):
+        r = dict(self.rules())
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", r[".ss-stage"])
+        slot = r['[data-slot="center-bottom"]']
+        for decl in ("flex: 0 1 auto", "display: flex", "flex-direction: column", "min-height: 0"):
+            self.assertIn(decl, slot)
+
+    def test_low_window_center_scrolls(self):
+        """캔버스 최소 높이와 흐름 바가 가운데 열에 다 들어가지 않으면 가운데 열 전체가 세로로 스크롤해 흐름 바 끝 줄까지
+        닿는다. 창 높이 조건을 두지 않는다: 쌓은 흐름 바(1100px)는 약 604px까지 넘친다. 넘치지 않으면 hidden과 같은 배치다."""
+        css = re.sub(r"/\*.*?\*/", "", CSS.read_text(encoding="utf-8"), flags=re.S)
+        self.assertNotIn("max-height: 499px", css)
+        self.assertNotIn("@media (max-height", css)
+        hits = [b for s, b in css_rules(css) if s == ".ss-main > .ss-center"]
+        self.assertEqual(len(hits), 1)
+        self.assertIn("overflow-x: hidden", hits[0])
+        self.assertIn("overflow-y: auto", hits[0])
+        self.assertNotIn("overflow: hidden", hits[0])
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 8)", dict(self.rules())[".ss-stage"])
 
     def test_wire_markers_fixed(self):
         self.assertEqual(WIRE_MARKERS, (".ss-el", ".ss-box", ".ss-placeholder", ".ss-field", ".ss-btn", ".ss-link-text", ".ss-wire", ".ss-item"))
@@ -515,10 +620,11 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("color: var(--ss-text)", body)
 
     def test_id_pin_uses_wire_pin(self):
-        body = dict(self.rules())["body.show-ids .ss-el[data-el]::before"]
-        self.assertIn("background: var(--ss-wire-pin)", body)
-        self.assertIn("bottom: calc(100% + 4px)", body)
-        self.assertIn("pointer-events: none", body)
+        rules = dict(self.rules())
+        self.assertIn("background: var(--ss-wire-pin)", rules["body.show-ids .ss-el[data-el]::before"])
+        shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
+        self.assertIn("bottom: calc(100% + 4px)", shared)
+        self.assertIn("pointer-events: none", shared)
 
     def test_no_depth_pin_hacks(self):
         self.assertFalse([s for s, _ in self.rules() if ".ss-el .ss-el::before" in s])
@@ -550,10 +656,12 @@ class ViewerCssTest(unittest.TestCase):
     def test_pin_width_capped_and_revealed(self):
         """핀과 글자표는 요소 폭을 넘지 않고(가로 줄에서 서로 겹침 방지), 선택·마우스 때 전체를 보인다."""
         rules = dict(self.rules())
-        for sel in (".ss-el.is-unspecified::before", "body.show-ids .ss-el[data-el]::before"):
-            for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
-                self.assertIn(decl, rules[sel], sel)
-        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s]
+        shared = rules[".ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before"]
+        for decl in ("max-width: 100%", "overflow: hidden", "text-overflow: ellipsis"):
+            self.assertIn(decl, shared)
+        # 펼친 아이콘·로딩 핀을 왼쪽으로 돌리는 규칙(left: 0; transform: none, test_expanded_icon_loading_pin_left)은 폭을 다루지 않는다
+        reveal = [b for s, b in self.rules() if "is-selected" in s and "::before" in s
+                  and not ("left: 0" in b and "transform: none" in b)]
         self.assertTrue(reveal and all("max-width: none" in b for b in reveal))
 
     def test_icon_mark_scales_with_text(self):
@@ -653,11 +761,13 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("min-height: var(--ss-space-xl)", dict(self.rules())[".ss-flow-node"])
 
     def test_flow_bar_caps_height(self):
-        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리에서 줄어들지 않는다(#80)."""
+        """흐름 바는 높이 상한 안에서 스크롤하고, 캔버스(.ss-stage) 밖 바닥 자리는 창이 낮으면 줄어든다(#84, 캔버스는 최소 높이를 지킨다)."""
         rules = dict(self.rules())
         self.assertIn("max-height: calc(var(--ss-space-xl) * 5)", rules[".ss-flow-bar"])
         self.assertIn("overflow: auto", rules[".ss-flow-bar"])
-        self.assertIn("flex: none", rules['[data-slot="center-bottom"]'])
+        self.assertIn("flex: 0 1 auto", rules['[data-slot="center-bottom"]'])
+        self.assertIn("flex: 0 1 auto", rules[".ss-flow-bar"])
+        self.assertIn("min-height: 0", rules[".ss-flow-bar"])
 
     def test_flow_heads_align_top(self):
         """진입·다음 화면 칸은 위에서 시작해 두 칸 머리가 같은 줄에 있고, 이 화면 노드만 세로 가운데다(헤드리스 확인에서 찾음)."""
@@ -676,11 +786,13 @@ class ViewerCssTest(unittest.TestCase):
     def test_flow_condition_never_collapses(self):
         """좁은 폭(1100px)이나 긴 화면 이름에서도 조건이 0폭으로 사라지지 않는다(최종 리뷰).
 
-        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않고, 자리가 모자라면 조건이 다음 줄로 내려간다.
-        덩이가 칸보다 넓으면 노드가 말줄임으로 준다."""
+        화살표·노드·전환 방식(.ss-flow-hop)은 한 덩이로 감기지 않는다. 조건은 격자의 1fr 열(minmax(0, 1fr))에 들고,
+        덩이가 칸보다 넓으면 노드가 말줄임으로 준다(#84에서 줄바꿈 대신 열 정렬로 바뀜)."""
         rules = dict(self.rules())
-        self.assertIn("flex-wrap: wrap", rules[".ss-flow-row"])
-        self.assertIn("flex: 1 1 8em", rules[".ss-flow-when"])
+        self.assertIn("display: contents", rules[".ss-flow-row"])
+        self.assertIn("minmax(8em, 1fr)", rules[".ss-flow-col.is-in"])
+        self.assertIn("minmax(8em, 1fr)", rules[".ss-flow-col.is-out"])
+        self.assertIn("min-width: 0", rules[".ss-flow-when"])
         hop = rules[".ss-flow-hop"]
         self.assertNotIn("flex-wrap", hop)
         self.assertIn("max-width: 100%", hop)
@@ -689,12 +801,55 @@ class ViewerCssTest(unittest.TestCase):
         for decl in ("min-width: 0", "overflow: hidden", "text-overflow: ellipsis", "white-space: nowrap"):
             self.assertIn(decl, node)
 
+    def test_flow_side_columns_keep_node_room(self):
+        """진입·다음 칸은 조건 8em과 덩이 12em이 들어갈 폭 밑으로 줄지 않는다. 좁은 창(1100px)에서 노드가 아이콘
+        만 남던 것을 막는다(헤드리스 확인에서 찾음). 이 화면 칸도 10em 밑으로 줄지 않는다. 세 칸이 안 들어가면
+        가로 스크롤 대신 세로로 쌓는다(test_flow_stacks_when_narrow)."""
+        rules = dict(self.rules())
+        side = "minmax(calc(20em + var(--ss-space-sm)), 1fr)"
+        self.assertIn("grid-template-columns: %s minmax(10em, auto) %s" % (side, side), rules[".ss-flow-bar"])
+
+    def test_flow_stacks_when_narrow(self):
+        """흐름 바 자리(center-bottom)가 세 칸 최소 폭(714px = 약 55em)보다 좁으면 진입 · 이 화면 · 다음을 한 열로 쌓는다.
+        1100px 창(패널 열림)에서 다음 화면 칸이 가로 스크롤 뒤에 숨던 것을 막는다(Task 6 리뷰)."""
+        rules = dict(self.rules())
+        self.assertIn("container-type: inline-size", rules['[data-slot="center-bottom"]'])
+        q = "@container (max-width: 57em) "
+        self.assertIn("grid-template-columns: 1fr", rules[q + ".ss-flow-bar"])
+        self.assertIn("max-height: calc(var(--ss-space-xl) * 10)", rules[q + ".ss-flow-bar"])   # 쌓으면 다음 화면 칸까지 처음부터 보인다
+        self.assertIn("align-self: start", rules[q + ".ss-flow-node.is-current"])
+        stacked_in = rules[q + ".ss-flow-col.is-in"]
+        self.assertIn("grid-template-columns: minmax(8em, max-content) minmax(0, auto)", stacked_in)
+        self.assertIn("justify-content: start", stacked_in)
+        self.assertIn("text-align: left", rules[q + ".ss-flow-col.is-in .ss-flow-head, .ss-flow-col.is-in .ss-flow-none, .ss-flow-col.is-in .ss-flow-when"])
+        css = CSS.read_text(encoding="utf-8")
+        self.assertEqual(css.count("@container"), 1)
+
+    def test_flow_arrows_point_down_when_stacked(self):
+        """쌓은 흐름 바는 진입 · 이 화면 · 다음이 위에서 아래로 이어지므로 화살표(→)를 아래로 돌린다."""
+        rules = dict(self.rules())
+        self.assertNotIn("transform", rules[".ss-flow-arrow"])
+        body = rules["@container (max-width: 57em) .ss-flow-arrow"]
+        self.assertIn("transform: rotate(90deg)", body)
+        self.assertIn("display: inline-block", body)   # 인라인 상자는 transform이 듣지 않는다
+
     def test_flow_current_stays_in_view(self):
-        """줄이 많아 흐름 바가 스크롤해도 이 화면 노드는 보이는 곳에 남는다(최종 리뷰)."""
-        body = dict(self.rules())[".ss-flow-node.is-current"]
-        self.assertIn("position: sticky", body)
-        self.assertIn("top: 0", body)
-        self.assertIn("bottom: 0", body)
+        """줄이 많아 흐름 바가 스크롤해도 이 화면 칸은 보이는 곳에 남는다(최종 리뷰). 노드는 칸 안에서 칸 높이만큼만
+        자라므로 sticky는 바 격자 칸(.ss-flow-col.is-me)에 둔다. 쌓은 배치에서는 풀어 줄 위에 겹치지 않게 한다."""
+        rules = dict(self.rules())
+        body = rules[".ss-flow-col.is-me"]
+        for decl in ("position: sticky", "top: 0", "bottom: 0"):
+            self.assertIn(decl, body)
+        self.assertNotIn("sticky", rules[".ss-flow-node.is-current"])
+        self.assertIn("position: static", rules["@container (max-width: 57em) .ss-flow-col.is-me"])
+
+    def test_flow_cells_placed_by_column(self):
+        """조건 없는 줄이 뒤 칸을 밀지 않도록 조건·덩이는 격자 열을 명시한다(최종 리뷰)."""
+        rules = dict(self.rules())
+        first = rules[".ss-flow-col.is-in .ss-flow-when, .ss-flow-col.is-out .ss-flow-hop"]
+        second = rules[".ss-flow-col.is-in .ss-flow-hop, .ss-flow-col.is-out .ss-flow-when"]
+        self.assertIn("grid-column: 1", first)
+        self.assertIn("grid-column: 2", second)
 
     def test_flow_link_focus_visible(self):
         self.assertIn("outline: 2px solid var(--ss-primary)", dict(self.rules())["a.ss-flow-node:focus-visible"])
@@ -703,6 +858,12 @@ class ViewerCssTest(unittest.TestCase):
         """목록의 버전 칩과 메뉴 단추는 WCAG 2.5.8 최소 크기(24px = xl)를 지킨다. 칩끼리 간격이 xs라 간격 예외에 들지 않는다."""
         body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
         self.assertTrue(body and "min-height: var(--ss-space-xl)" in body[0])
+
+    def test_index_chips_do_not_break(self):
+        """좁은 창에서 버전 열이 좁아도 칩·메뉴 단추 글자는 한 줄로 둔다. 칸의 overflow-wrap: anywhere를 받아
+        "v0 .1. 0"처럼 글자마다 끊기던 것을 막는다(헤드리스 240px 확인에서 찾음). 넘치면 페이지가 가로로 스크롤한다."""
+        body = [b for s, b in self.rules() if ".ss-index-versions .ss-chip" in s and ".ss-menu > summary" in s]
+        self.assertTrue(body and "white-space: nowrap" in body[0])
 
     def test_current_chip_hover(self):
         """현행 칩(가장 자주 누르는 링크)도 올림 모양이 있다. .ss-chip:hover 바탕은 is-current 바탕에 진다."""

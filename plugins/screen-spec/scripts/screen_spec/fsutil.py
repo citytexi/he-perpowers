@@ -6,12 +6,18 @@ import os
 import stat
 import subprocess
 import tempfile
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 from .gitenv import git_env
 
 GITIGNORE = ".gitignore"
 BLOCK_HEADER = "# screen-spec"
+
+
+def nfc(s):
+    """문자열을 NFC로 바꾼다. 패키지의 NFC 정규화는 모두 이 함수를 거친다(경로·ID 비교가 한 기준을 쓰도록)."""
+    return unicodedata.normalize("NFC", s)
 
 
 def exists(path):
