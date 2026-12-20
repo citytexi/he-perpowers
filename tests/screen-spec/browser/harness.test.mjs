@@ -22,8 +22,10 @@ test("opens inspect fixture in a real browser and lays out the flow bar", async 
 
 test("page script errors are collected", async () => {
   const { page, errors } = await open(browser, "inspect.html");
-  await page.evaluate(() => setTimeout(() => { throw new Error("boom"); }));
-  await page.waitForEvent("pageerror");
+  await Promise.all([
+    page.waitForEvent("pageerror"),
+    page.evaluate(() => setTimeout(() => { throw new Error("boom"); })),
+  ]);
   assert.ok(errors.some((e) => String(e).includes("boom")));
 });
 
@@ -35,6 +37,7 @@ test("missing browser fails with the install command", () => {
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `import { launch } from ${JSON.stringify(url)}; await launch();`], {
       env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: empty },
       encoding: "utf-8",
+      timeout: 60000,
     });
     assert.notEqual(r.status, 0);
     assert.ok(r.stderr.includes(INSTALL), r.stderr);

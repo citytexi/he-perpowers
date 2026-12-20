@@ -37,8 +37,9 @@ export async function launch() {
   try {
     return await chromium.launch();
   } catch (e) {
-    if (/Executable doesn't exist|browserType\.launch/.test(String(e && e.message))) {
-      throw new Error(`Chromium이 없습니다. tests/screen-spec/browser에서 ${INSTALL}`);
+    const msg = String(e && e.message);
+    if (msg.includes("Executable doesn't exist")) {
+      throw new Error(`Chromium이 없습니다. tests/screen-spec/browser에서 ${INSTALL}\n\n원래 오류: ${msg}`, { cause: e });
     }
     throw e;
   }
