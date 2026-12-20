@@ -45,3 +45,13 @@ test("missing browser fails with the install command", () => {
     rmSync(empty, { recursive: true, force: true });
   }
 });
+
+test("layout fixture has many flow rows, a row without condition per side, icon and loading", async () => {
+  const { page } = await open(browser, "layout.html");
+  assert.equal(await page.locator(".ss-flow-col.is-in .ss-flow-row").count(), 6);
+  assert.equal(await page.locator(".ss-flow-col.is-out .ss-flow-row").count(), 6);
+  assert.equal(await page.locator(".ss-flow-col.is-in .ss-flow-row:not(:has(.ss-flow-when))").count(), 1);
+  assert.equal(await page.locator(".ss-flow-col.is-out .ss-flow-row:not(:has(.ss-flow-when))").count(), 1);
+  assert.ok(await page.locator(".ss-el.ss-icon[data-el]").count() >= 1);
+  assert.ok(await page.locator(".ss-el.ss-loading[data-el]").count() >= 1);
+});
