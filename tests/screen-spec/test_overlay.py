@@ -3,6 +3,7 @@
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_overlay.py' -v
 """
 import copy
+import html
 import json
 import re
 import shutil
@@ -24,12 +25,14 @@ from screen_spec import draft_cmd, save_cmd  # noqa: E402
 from screen_spec.model import diff, flowmap, schema  # noqa: E402
 from screen_spec.model.migrate import to_latest  # noqa: E402
 from screen_spec.model.validate import validate  # noqa: E402
-from screen_spec.render import overlays  # noqa: E402
+from screen_spec.render import layer_icons, overlays  # noqa: E402
+from screen_spec.render.data import panel_data  # noqa: E402
+from screen_spec.render import html_viewer  # noqa: E402
 from screen_spec.render.html_viewer import render_screen  # noqa: E402
 from screen_spec.yamlio import load_text  # noqa: E402
 from test_render_data import V001, collect  # noqa: E402
-from test_render_elements import SnapshotCase  # noqa: E402
-from test_render_html import second_input  # noqa: E402
+from test_render_elements import SNAPSHOTS, SnapshotCase  # noqa: E402
+from test_render_html import layer_row, second_input  # noqa: E402
 
 MODEL_010 = HDIR + stem("v0.1.0") + ".screen.yaml"
 DRAFT_DIR = "drafts/sample/H-001_홈/"
@@ -326,10 +329,14 @@ class DraftTest(unittest.TestCase):
 
 
 class WireSnapshotTest(SnapshotCase):
+    def assertBytes(self, name, got):
+        """스냅샷 파일과 바이트를 직접 맞춰 본다. assertSnapshot과 달리 SCREEN_SPEC_UPDATE_SNAPSHOTS=1이어도 파일을 쓰지 않는다."""
+        self.assertEqual(got.encode("utf-8"), (SNAPSHOTS / name).read_bytes())
+
     def test_wire_markup_unchanged(self):
         """겹쳐 뜨는 요소가 없는 모델의 와이어 영역은 렌더러 0.15.0과 바이트까지 같다. 이 스냅샷은 갱신하지 않는다."""
-        self.assertSnapshot("wire/second.html", wires(render_screen(second_input())))
-        self.assertSnapshot("wire/first.html", wires(render_screen(collect(with_v010()).inputs[0])))
+        self.assertBytes("wire/second.html", wires(render_screen(second_input())))
+        self.assertBytes("wire/first.html", wires(render_screen(collect(with_v010()).inputs[0])))
 
 
 class WireTest(unittest.TestCase):
@@ -402,6 +409,69 @@ class WireTest(unittest.TestCase):
         self.assertTrue(shown.startswith('<section class="ss-wire-before has-overlay" '))
         self.assertIn('<div class="ss-scrim"></div><div class="ss-over is-dialog">', shown)
         self.assertFalse([h for h in after if "is-dialog" in h])
+
+
+class PanelTest(unittest.TestCase):
+    def test_layer_row(self):
+        row = layer_row(render_screen(overlay_input()), 'data-el="delete-dialog"')
+        self.assertIn('href="#ss-i-overlay"', row)
+        self.assertRegex(row, r'</span><span class="ss-layer-tag">다이얼로그</span>')   # 이름 칸(.ss-layer-label) 바로 뒤
+
+    def test_layer_tag_per_kind(self):
+        out = render_screen(overlay_input())
+        for eid, label in (("sort-sheet", "바텀시트"), ("saved-toast", "토스트"), ("undo-snackbar", "스낵바")):
+            self.assertIn(f'<span class="ss-layer-tag">{label}</span>', layer_row(out, f'data-el="{eid}"'))
+        self.assertNotIn("ss-layer-tag", layer_row(out, 'data-el="todo-title"'))
+        self.assertNotIn("ss-i-overlay", layer_row(out, 'data-el="todo-title"'))
+
+    def test_unknown_kind_tag_is_escaped(self):
+        """표에 없는 종류는 모델 값을 그대로 쓰되 HTML로 꺼내지 않는다."""
+        d = {"layers": [{"id": "x", "parent": None, "depth": 0, "name": "x", "type": "container", "has_children": False,
+                         "overlay": {"kind": '<b>"k"'}}], "checks": {"items": []}}
+        row = layer_row(html_viewer.layer_rows(d), 'data-el="x"')
+        self.assertIn('<span class="ss-layer-tag">&lt;b&gt;&quot;k&quot;</span>', row)
+        self.assertNotIn("<b>", row)
+
+    def test_removed_row_has_tag_from_old_version(self):
+        out = render_screen(overlay_input("v0.2.0"))
+        row = layer_row(out, 'data-el="delete-dialog"')
+        self.assertIn("is-removed", row)
+        self.assertIn('<span class="ss-layer-tag">다이얼로그</span>', row)
+        self.assertIn('href="#ss-i-overlay"', row)
+
+    def test_panel_data(self):
+        d = panel_data(overlay_input())
+        self.assertEqual(d["props"]["saved-toast"]["overlay"], {"kind": "toast"})
+        self.assertIsNone(d["props"]["todo-title"]["overlay"])
+        self.assertEqual({l["id"]: l["overlay"] for l in d["layers"] if l["overlay"]},
+                         {k: v for k, v in overlays.of(overlay_input()).items()})
+        self.assertEqual([l["overlay"] for l in d["compare"]["before"]["layers"] if l["overlay"]], [])
+
+    def test_before_layers_use_old_model(self):
+        before = panel_data(overlay_input("v0.2.0"))["compare"]["before"]["layers"]
+        self.assertEqual(next(l for l in before if l["id"] == "delete-dialog")["overlay"]["kind"], "dialog")
+
+    def test_free_form_01_panel_data(self):
+        """0.1 모델의 뜻 없는 overlay 키는 패널 데이터에서도 없는 것과 같다."""
+        for value in ("dialog", {"kind": "dialog"}):
+            d = panel_data(input_01(overlay=value))
+            self.assertIsNone(d["props"]["status-message"]["overlay"])
+            self.assertEqual([l["overlay"] for l in d["layers"]], [None] * len(d["layers"]))
+
+    def test_diff_field(self):
+        inp = overlay_input("v0.1.0")
+        self.assertEqual(inp.parent_version, "v0.0.1")
+        diff_els = panel_data(inp)["compare"]["diff"]["elements"]
+        self.assertEqual(next(e for e in diff_els if e["id"] == "sort-sheet")["props"], ["overlay"])
+
+    def test_kinds_for_props_panel(self):
+        out = render_screen(overlay_input())
+        m = re.search(r'data-overlay-kinds="([^"]*)"', out)
+        self.assertEqual(json.loads(html.unescape(m.group(1))), overlays.KIND_LABELS)
+
+    def test_icon(self):
+        self.assertEqual(layer_icons.icon_key("overlay"), "default")
+        self.assertEqual(list(layer_icons.ICONS)[-4:], ["overlay", "default", "hidden", "external"])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """레이어 줄의 요소 종류 아이콘 표.
 
 종류를 더하면 ICONS에 한 줄을 더한다. 표에 없는 종류는 `default` 아이콘으로 그린다.
-`screen`은 화면 줄, `hidden`은 숨김 표시(눈 감김), `external`은 흐름 바의 앱 밖 노드다. 페이지마다 sprite()를 한 번 넣고, 줄은 `<use href="#ss-i-<키>">`로 가져다 쓴다.
+`screen`은 화면 줄, `overlay`는 겹쳐 뜨는 요소의 줄(요소 종류가 아니다), `hidden`은 숨김 표시(눈 감김), `external`은 흐름 바의 앱 밖 노드다. 페이지마다 sprite()를 한 번 넣고, 줄은 `<use href="#ss-i-<키>">`로 가져다 쓴다.
 모양은 16×16 viewBox에 선만 쓰고 색은 CSS(currentColor)가 준다.
 """
 
@@ -18,11 +18,12 @@ ICONS = {
     "icon": '<circle cx="8" cy="8" r="5.5"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5"/>',
     "custom": '<path d="M6 4.5L2.5 8 6 11.5M10 4.5L13.5 8 10 11.5"/>',
     "legacy": '<rect x="2.5" y="2.5" width="11" height="11" rx="1"/><path d="M2.5 13.5l11-11"/>',
+    "overlay": '<rect x="2.5" y="2.5" width="8" height="8" rx="1"/><rect x="5.5" y="5.5" width="8" height="8" rx="1"/>',
     "default": '<path d="M8 3l5 5-5 5-5-5z"/>',
     "hidden": '<path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><path d="M2.5 13.5l11-11"/>',
     "external": '<path d="M9 2.5h4.5V7M13.5 2.5L7 9"/><path d="M11.5 9.5v4h-9v-9h4"/>',
 }
-_NOT_KINDS = ("screen", "default", "hidden", "external")
+_NOT_KINDS = ("screen", "overlay", "default", "hidden", "external")
 
 
 def icon_key(kind):

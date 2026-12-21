@@ -358,7 +358,7 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(self.d["props"]["brand-area"]["layout"], {"direction": "vertical", "align": "center"})
         self.assertEqual(self.d["props"]["status-message"]["a11y"], {"role": "status", "live": "polite"})
         self.assertEqual(sorted(logo), ["a11y", "actions", "description", "history", "layout", "legacy_type", "name",
-                                        "open", "parent", "props", "scroll", "type", "visible_in"])
+                                        "open", "overlay", "parent", "props", "scroll", "type", "visible_in"])
 
     def test_element_open_items(self):
         self.assertEqual(self.d["props"]["logo"]["open"], [])

@@ -268,8 +268,8 @@ def _removed_after(d):
 LAYER_GUIDE = '<span class="ss-layer-guide"></span>'
 
 
-def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=()):
-    """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
+def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=(), overlay=None):
+    """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][겹침 꼬리표][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
 
     지금 버전 줄, 삭제된 요소 줄, 화면 줄이 모두 이 구조다. 숨김 표시는 CSS가 흐림(is-dim) 줄에서만 보인다.
     """
@@ -284,11 +284,14 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=())
               if fold else "")
     small = f"<small>{esc(el_id)}</small>" if el_id and label != el_id else ""
     vis = '<svg class="ss-layer-vis" aria-hidden="true"><use href="#ss-i-hidden"/></svg>' if el_id else ""
-    icon = layer_icons.icon_key(kind) if el_id else "screen"
+    icon = "screen" if not el_id else ("overlay" if overlay else layer_icons.icon_key(kind))
+    tag = ""
+    if isinstance(overlay, dict) and isinstance(overlay.get("kind"), str):
+        tag = f'<span class="ss-layer-tag">{esc(overlays.KIND_LABELS.get(overlay["kind"], overlay["kind"]))}</span>'
     return (f'<li class="{cls}"{attrs}>{LAYER_GUIDE * depth}'
             f'<span class="ss-layer-fold">{button}</span>'
             f'<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-{icon}"/></svg>'
-            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
+            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{tag}{vis}{_badge(fails)}</li>')
 
 
 def _before_chain(before_layers, el_id):
@@ -305,7 +308,7 @@ def _before_chain(before_layers, el_id):
 
 def _removed_row(layer, before_layers):
     return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True,
-                      _before_chain(before_layers, layer["id"]))
+                      _before_chain(before_layers, layer["id"]), layer.get("overlay"))
 
 
 def layer_rows(d):
@@ -327,7 +330,8 @@ def layer_rows(d):
     removed(None)
     for layer in d["layers"]:
         rows.append(_layer_row(layer["id"], layer["name"], layer["type"], layer["parent"], layer["depth"] + 1,
-                               layer["has_children"], el_fails.get(layer["id"], 0), False))
+                               layer["has_children"], el_fails.get(layer["id"], 0), False,
+                               overlay=layer.get("overlay")))
         removed(layer["id"])
     return "".join(rows)
 
@@ -347,7 +351,8 @@ def _empty_body(panel, inp, d):
 
 def _props_body(panel, inp, d):
     labels = json.dumps(PROP_LABELS, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return f'<div data-panel-body="props" data-labels="{esc(labels)}"></div>'
+    kinds = json.dumps(overlays.KIND_LABELS, ensure_ascii=False, separators=(",", ":"))
+    return f'<div data-panel-body="props" data-labels="{esc(labels)}" data-overlay-kinds="{esc(kinds)}"></div>'
 
 
 def _badge(n):

@@ -8,7 +8,7 @@ from typing import Callable, NamedTuple
 from ..lint import ss_model
 from ..model import diff, readiness
 from .. import outfile
-from . import flow, visibility
+from . import flow, overlays, visibility
 
 SLOTS = ("mode", "left", "center-bottom", "right-tab")
 ELEMENT_FIELDS = ("name", "type", "legacy_type", "parent", "visible_in", "a11y", "props", "layout", "scroll", "description")
@@ -28,12 +28,13 @@ def _inspect(inp, vis):
 
 def _layers(inp, vis):
     out = []
+    over = overlays.of(inp)
 
     def walk(parent, depth):
         for eid in inp.norm.siblings.get(parent, []):
             el = inp.norm.elements[eid]
             out.append({"id": eid, "parent": parent, "depth": depth, "name": el.get("name"), "type": el.get("type"),
-                        "has_children": bool(inp.norm.siblings.get(eid))})
+                        "has_children": bool(inp.norm.siblings.get(eid)), "overlay": over.get(eid)})
             walk(eid, depth + 1)
 
     walk(None, 0)
@@ -65,10 +66,12 @@ def _props(inp, vis):
             if isinstance(t, dict) and isinstance(t.get("by"), str):
                 actions.setdefault(t["by"], []).append({"state": st["id"], "when": t.get("when"), "to": t.get("to")})
     rows = _rows(inp)
+    over = overlays.of(inp)
     open_items = inp.doc.open_items or []
     out = {}
     for eid, el in inp.norm.elements.items():
         entry = {f: el.get(f) for f in ELEMENT_FIELDS}
+        entry["overlay"] = over.get(eid)
         entry["actions"] = actions.get(eid, [])
         entry["history"] = [r["version"] for r in rows if any(t[1:] == eid for t in r["changed"])]
         entry["open"] = [item for item in open_items if "`%s`" % eid in item]
