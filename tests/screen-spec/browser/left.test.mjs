@@ -1,0 +1,201 @@
+// 왼쪽 패널 배치(#94): 상태 전이·검사 섹션이 제 안에서 스크롤하고 제목이 남는지, 현재 상태가 보이게 옮겨지는지,
+// 낮은 창에서 끝까지 닿는지, 짧은 화면의 배치는 그대로인지
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { EPS, launch, open } from "./harness.mjs";
+
+const LAST = "step-16"; // states.html의 마지막 상태
+const STATES = "#ss-panel-states";
+const SCROLLS = ["auto", "scroll"];
+
+let browser;
+before(async () => { browser = await launch(); });
+after(async () => { await browser?.close(); });
+
+// 페이지를 열고 테스트가 끝나면 context를 닫는다. 좁은 창이면 "패널" 버튼으로 패널을 연다
+async function withPage(name, opts, fn) {
+  const { page, errors } = await open(browser, name, opts);
+  try {
+    if (opts.width < 1100 && opts.openPanels !== false) await page.click("#ss-panels");
+    await fn(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
+// 왼쪽 패널과 섹션마다의 상자·스크롤 값
+function measure(page) {
+  return page.evaluate(() => {
+    const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; };
+    const scroll = (el) => ({ scroll: el.scrollHeight, client: el.clientHeight, top: el.scrollTop, oy: getComputedStyle(el).overflowY });
+    const left = document.querySelector(".ss-left");
+    const out = { left: { ...box(left), ...{ s: scroll(left) } } };
+    for (const p of left.querySelectorAll(".ss-panel")) {
+      const body = p.querySelector(".ss-panel-body");
+      out[p.dataset.panel] = { ...box(p), head: box(p.querySelector("h2")), body: { ...box(body), ...{ s: scroll(body) } } };
+    }
+    return out;
+  });
+}
+
+function near(a, b, what) {
+  assert.ok(Math.abs(a - b) <= EPS, `${what}: ${a} vs ${b}`);
+}
+function inside(inner, outer, what) {
+  assert.ok(inner.top >= outer.top - EPS && inner.bottom <= outer.bottom + EPS, `${what}: ${inner.top}..${inner.bottom} outside ${outer.top}..${outer.bottom}`);
+}
+function toggle(page, id) { return page.click(`[aria-controls="ss-panel-${id}"]`); }
+
+// 현재 상태 노드가 상태 전이 본문의 보이는 영역 안에 있는지
+async function assertCurrentVisible(page, id) {
+  const node = await page.evaluate(() => {
+    const n = document.querySelector(".ss-node.is-current");
+    const r = n.querySelector("rect").getBoundingClientRect();
+    return { id: n.getAttribute("data-state"), top: r.top, bottom: r.bottom };
+  });
+  assert.equal(node.id, id);
+  assert.ok(node.bottom > node.top, "current node has no box");
+  inside(node, (await measure(page)).states.body, "current node");
+}
+function setScroll(page, selector, value) {
+  return page.locator(selector).evaluate((el, v) => { el.scrollTop = v === "end" ? el.scrollHeight : v; }, value);
+}
+
+for (const [width, height] of [[1440, 900], [1440, 500], [375, 667]]) {
+  test(`states and checks scroll inside themselves and keep their heads at ${width}x${height}`, async () => {
+    await withPage("states.html", { width, height }, async (page) => {
+      const m = await measure(page);
+      assert.ok(m.left.s.scroll <= m.left.s.client + EPS, `left panel scrolls: ${m.left.s.scroll} > ${m.left.s.client}`);
+      for (const id of ["states", "checks"]) {
+        const { s } = m[id].body;
+        assert.ok(s.scroll > s.client + EPS, `${id} does not overflow: ${s.scroll} vs ${s.client}`);
+        assert.ok(SCROLLS.includes(s.oy), `${id} overflow-y ${s.oy}`);
+        await setScroll(page, `#ss-panel-${id}`, "end");
+        const moved = await measure(page);
+        assert.ok(moved[id].body.s.top > 0, `${id} did not scroll`);
+        near(moved[id].head.top, m[id].head.top, `${id} head top`);
+        inside(moved[id].head, moved.left, `${id} head`);
+        near(moved.layers.top, m.layers.top, "layers top");
+        const last = await page.evaluate((sel) => {
+          const all = document.querySelectorAll(sel);
+          const r = all[all.length - 1].getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        }, id === "states" ? ".ss-node rect" : ".ss-check");
+        inside(last, moved[id].body, `${id} last item`);
+      }
+    });
+  });
+}
+
+test("the whole left panel still scrolls to the last check in a very short window", async () => {
+  await withPage("states.html", { width: 1440, height: 300 }, async (page) => {
+    const m = await measure(page);
+    assert.ok(m.left.s.scroll > m.left.s.client + EPS, "left panel does not overflow");
+    assert.ok(SCROLLS.includes(m.left.s.oy), `left overflow-y ${m.left.s.oy}`);
+    // 섹션이 제목만 남게 줄지 않는다
+    for (const id of ["layers", "states", "checks"]) assert.ok(m[id].body.height >= m[id].head.height, `${id} body ${m[id].body.height}`);
+    // 섹션들이 최소 높이로 줄어 있다: 섹션 안에서 스크롤하고, 패널은 그 합만큼만 스크롤한다
+    for (const id of ["states", "checks"]) assert.ok(m[id].body.s.scroll > m[id].body.s.client + EPS, `${id} does not scroll inside`);
+    await setScroll(page, "#ss-panel-checks", "end");
+    await setScroll(page, ".ss-left", "end");
+    const end = await measure(page);
+    inside(end.checks, end.left, "checks section");
+    const last = await page.locator(".ss-check").last().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    inside(last, end.checks.body, "last check");
+  });
+});
+
+test("current state is revealed on load, on state change, and only when hidden", async () => {
+  await withPage("states.html", { width: 1440, height: 900, hash: LAST }, async (page) => {
+    await assertCurrentVisible(page, LAST);
+    await page.click('.ss-center .ss-tab[data-state="default"]');
+    await page.waitForFunction(() => document.querySelector(".ss-node.is-current")?.getAttribute("data-state") === "default");
+    await assertCurrentVisible(page, "default");
+    // 이미 다 보이는 상태를 누르면 움직이지 않는다
+    const before = (await measure(page)).states.body.s.top;
+    await page.click('.ss-node[data-state="loading"]');
+    await page.waitForFunction(() => document.querySelector(".ss-node.is-current")?.getAttribute("data-state") === "loading");
+    near((await measure(page)).states.body.s.top, before, "scrollTop after picking a visible state");
+  });
+});
+
+test("current state is revealed when the section is unfolded", async () => {
+  await withPage("states.html", { width: 1440, height: 900 }, async (page) => {
+    await toggle(page, "states");
+    await page.click(`.ss-center .ss-tab[data-state="${LAST}"]`);
+    await page.waitForFunction((id) => document.querySelector(".ss-node.is-current")?.getAttribute("data-state") === id, LAST);
+    await toggle(page, "states");
+    await assertCurrentVisible(page, LAST);
+  });
+});
+
+test("current state is revealed when narrow panels open", async () => {
+  await withPage("states.html", { width: 375, height: 667, hash: LAST }, async (page) => {
+    await assertCurrentVisible(page, LAST);
+  });
+});
+
+test("current state is revealed when a narrow window widens", async () => {
+  await withPage("states.html", { width: 900, height: 700, hash: LAST, openPanels: false }, async (page) => {
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.waitForFunction((sel) => document.querySelector(sel).scrollTop > 0, STATES, { timeout: 5000 });
+    await assertCurrentVisible(page, LAST);
+  });
+});
+
+test("reveal does not scroll the whole left panel, and resizing keeps the user's position", async () => {
+  await withPage("states.html", { width: 1440, height: 300, hash: LAST }, async (page) => {
+    assert.equal((await measure(page)).left.s.top, 0);
+  });
+  await withPage("states.html", { width: 1440, height: 900, hash: LAST }, async (page) => {
+    await setScroll(page, STATES, 0);
+    await page.setViewportSize({ width: 1440, height: 600 });
+    // resize 이벤트와 그 뒤 그리기까지 기다린다
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.equal((await measure(page)).states.body.s.top, 0);
+  });
+});
+
+test("folding layers gives its room to the others without stretching them", async () => {
+  await withPage("states.html", { width: 1440, height: 900 }, async (page) => {
+    const open = await measure(page);
+    await toggle(page, "layers");
+    const m = await measure(page);
+    near(m.layers.height, m.layers.head.height, "folded layers height");
+    assert.ok(m.states.height > open.states.height + EPS, "states did not grow");
+    assert.ok(m.left.s.scroll <= m.left.s.client + EPS, "left panel scrolls");
+    await toggle(page, "checks");
+    const only = await measure(page);
+    near(only.states.body.s.scroll, only.states.body.s.client, "states body fits its content");
+    assert.ok(only.checks.bottom < only.left.bottom - EPS, "sections are stretched to fill the panel");
+  });
+});
+
+test("a short screen keeps its layout: layers fill the rest and nothing else scrolls", async () => {
+  await withPage("inspect.html", { width: 1440, height: 900 }, async (page) => {
+    const m = await measure(page);
+    assert.ok(m.left.s.scroll <= m.left.s.client + EPS, "left panel scrolls");
+    for (const id of ["states", "checks"]) assert.ok(m[id].body.s.scroll <= m[id].body.s.client + EPS, `${id} scrolls`);
+    near(m.layers.top, m.left.top, "layers top");
+    near(m.states.top, m.layers.bottom, "states top");
+    near(m.checks.top, m.states.bottom, "checks top");
+    near(m.checks.bottom, m.left.bottom, "checks bottom");
+    assert.ok(m.layers.height > m.states.height, "layers do not fill the rest");
+  });
+});
+
+test("the next node's border stands out from the panel", async () => {
+  await withPage("states.html", { width: 1440, height: 900 }, async (page) => {
+    const ratio = await page.evaluate(() => {
+      const lum = (css) => {
+        const c = css.match(/\d+(\.\d+)?/g).slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      };
+      const a = lum(getComputedStyle(document.querySelector(".ss-node.is-outside rect")).stroke);
+      const b = lum(getComputedStyle(document.querySelector(".ss-left")).backgroundColor);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+    assert.ok(ratio >= 3, `contrast ${ratio}`); // WCAG 비텍스트 대비
+  });
+});
