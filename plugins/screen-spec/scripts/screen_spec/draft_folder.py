@@ -3,8 +3,8 @@ import contextlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import fsutil, levels, outfile, yamlio
-from .model.schema import SCHEMA_VERSION
+from . import compat, fsutil, levels, outfile, yamlio
+from .model.schema import READABLE_SCHEMA_VERSIONS, SCHEMA_CHECKED, SCHEMA_VERSION
 from .lint import screens
 from .lint import core as lint_core
 from .model.normal import normalize
@@ -209,10 +209,14 @@ def _load_model(root, rel):
 
 
 def _schema_error(value):
-    """초안 모델의 schema_version이 "0.2"가 아니면 메시지, 맞으면 None."""
-    if isinstance(value, dict) and value.get("schema_version") == SCHEMA_VERSION:
+    """초안 모델의 schema_version이 0.2나 0.3이 아니면 메시지, 맞으면 None."""
+    version = value.get("schema_version") if isinstance(value, dict) else None
+    if version in SCHEMA_CHECKED:
         return None
-    return f'schema_version이 "{SCHEMA_VERSION}"이 아니다. 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
+    key = compat.schema_key(version)
+    if key is not None and key > max(compat.schema_key(v) for v in READABLE_SCHEMA_VERSIONS):
+        return compat.check_schema_value(version, "")[0][2]
+    return f'schema_version이 "0.2"나 "0.3"이 아니다. 새 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
 
 
 def _error(where, message):

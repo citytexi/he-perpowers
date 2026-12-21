@@ -314,7 +314,7 @@ class AutoTargetsCase(unittest.TestCase):
     def test_auto_unknown_reasons(self):
         ok = [st("default", "default", {"to": "next"})]
         self.assertEqual(flowmap.auto_targets(model(ok, version="0.1")), "화면 모델 0.1")
-        self.assertEqual(flowmap.auto_targets(model(ok, version="0.3")), "화면 모델 0.3")
+        self.assertEqual(flowmap.auto_targets(model(ok, version="0.4")), "화면 모델 0.4")
         self.assertEqual(flowmap.auto_targets(model([st("default", "default", None)])), "상태 전이가 없음")
         self.assertEqual(flowmap.auto_targets(model([st("x", "loading", {"to": "next"})])),
                          "kind: default 상태가 없음")

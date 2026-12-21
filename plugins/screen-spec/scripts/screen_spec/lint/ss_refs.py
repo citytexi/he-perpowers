@@ -69,6 +69,8 @@ def _element(el, parent, near, eff, state_ids):
     메시지는 near가 parent면 `부모`, 더 위 조상이면 `조상`으로 적는다.
     조상마다 자기의 near와 비교하므로 사슬 전체가 검사된다. eff: 조상 visible_in의 교집합(없으면 None).
     """
+    if parent is not None and "overlay" in el:
+        yield "overlay는 최상위 요소에만 쓴다"
     visible = el.get("visible_in")
     for x in _unique(visible or []):
         if x not in state_ids:
