@@ -41,11 +41,15 @@ def _freshness(ctx, fm, map_cmd):
                     "screen-spec map이 만든 페이지가 아니다(표식 없음). 옮긴 뒤 screen-spec map을 실행한다")
         return
     current = compat.version_key(map_cmd.MAP_VERSION)
-    if compat.version_key(version) < current:
+    mine = compat.version_key(version)
+    if mine > current:
+        yield Issue(SM04, compat.WARNING, rel, f"더 새 플러그인({version})이 만든 지도다. 비교하지 않았다")
+        return
+    if map_cmd.same_body(body, map_cmd.body(fm, map_cmd.config_apps(ctx))):
+        return   # 표식만 다르면 최신이다
+    if mine < compat.version_key(map_cmd.MAP_BODY_SINCE):
         yield Issue(SM04, compat.WARNING, rel,
                     f"플러그인이 바뀌어 지도 모양이 바뀌었다(지도 {version}, 지금 {map_cmd.MAP_VERSION}). "
                     "screen-spec map을 다시 실행한다")
-    elif compat.version_key(version) > current:
-        yield Issue(SM04, compat.WARNING, rel, f"더 새 플러그인({version})이 만든 지도다. 비교하지 않았다")
-    elif body != map_cmd.body(fm, map_cmd.config_apps(ctx)):
+    else:
         yield Issue(SM04, compat.ERROR, rel, "지도가 화면 모델과 어긋난다. screen-spec map을 실행한다")

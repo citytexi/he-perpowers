@@ -12,7 +12,10 @@ from .lint.core import build_context
 from .model import flowmap
 from .model.flowmap import CURRENT, EXTERNAL, PENDING, UNPLANNED
 
-MAP_VERSION = "0.1.2"
+MAP_VERSION = "0.1.3"
+# 생성 본문 모양이 마지막으로 바뀐 지도 버전. 생성 본문 모양이 바뀔 때만 올린다.
+# 지도 원본(스키마 등)만 바뀌어 MAP_VERSION이 오른 때는 그대로 둔다.
+MAP_BODY_SINCE = "0.1.2"
 MAP_REL = "wiki/화면-지도.md"
 MAX_READ = 4 * 1024 * 1024
 MARKER_RE = re.compile(r"<!-- screen-spec-map ([0-9]+\.[0-9]+\.[0-9]+) -->")
@@ -62,9 +65,25 @@ def _run(root, check, today):
         data = page(body(fm, config_apps(ctx)), today, old).encode("utf-8")
     except Exception as exc:   # 계산 오류로 기존 지도를 잃지 않는다
         return [outfile.line("오류", MAP_REL, outfile.exc_line(exc))]
-    if old is not None and old.encode("utf-8") == data:
+    if old is not None and _same_page(old, data.decode("utf-8")):
         return [outfile.line("유지", MAP_REL)]   # CRLF·BOM 체크아웃은 고친 것으로 보지 않는다
     return [outfile.write(root, MAP_REL, data, check)]
+
+
+def same_body(a, b):
+    """표식 줄을 빼고 본문이 같은가. a·b는 표식 줄부터 시작하는 본문이다."""
+    return _no_marker(a) == _no_marker(b)
+
+
+def _no_marker(text):
+    first, _, rest = text.partition("\n")
+    return rest if MARKER_RE.fullmatch(first.rstrip("\r")) else text
+
+
+def _same_page(old, new):
+    """기존 페이지와 새 페이지가 표식 줄 말고는 같은가(프론트매터 포함)."""
+    old_body, new_body = split(old)[2], split(new)[2]
+    return old[:len(old) - len(old_body)] == new[:len(new) - len(new_body)] and same_body(old_body, new_body)
 
 
 def config_apps(ctx):
@@ -100,7 +119,7 @@ def page(body_text, today, old):
     if old is not None:
         front, _, old_body = split(old)
         kept = front.get("updated") if front else None
-        if old_body == body_text and isinstance(kept, datetime.date) and not isinstance(kept, datetime.datetime):
+        if same_body(old_body, body_text) and isinstance(kept, datetime.date) and not isinstance(kept, datetime.datetime):
             updated = kept
     return f"---\ntags: [screen-map]\nupdated: {updated.isoformat()}\n---\n{body_text}"
 

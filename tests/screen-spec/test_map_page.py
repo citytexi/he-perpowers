@@ -39,7 +39,10 @@ class MapPageTest(unittest.TestCase):
 
     def test_example_body_snapshot(self):
         self.assertTrue(SNAPSHOT.is_file(), f"스냅숏이 없다: {SNAPSHOT}")
-        self.assertEqual(map_cmd.body(self.example(), ["sample"]), SNAPSHOT.read_text(encoding="utf-8"))
+        # 스냅숏은 본문이 같으면 다시 만들지 않으므로 표식 줄은 비교하지 않는다
+        got = map_cmd.body(self.example(), ["sample"])
+        self.assertTrue(map_cmd.same_body(got, SNAPSHOT.read_text(encoding="utf-8")))
+        self.assertTrue(got.startswith(f"<!-- screen-spec-map {map_cmd.MAP_VERSION} -->\n"))
 
     def test_deterministic(self):
         fm = self.example()

@@ -20,7 +20,12 @@ from test_flowmap import DOC, MODEL, PAGE, REG, ORPHAN, NAMES, reg, screen_files
 REL = map_cmd.MAP_REL
 MAP_TEXT = (lintcase.EXAMPLE / REL).read_text(encoding="utf-8")
 RENAMED = (lintcase.EXAMPLE / REG).read_text(encoding="utf-8").replace("A-001: {name: 스플래시", "A-001: {name: 첫화면")
-MARKER = f"<!-- screen-spec-map {map_cmd.MAP_VERSION} -->"
+MARKER = map_cmd.MARKER_RE.search(MAP_TEXT).group(0)   # 저장소 예시 지도의 표식. 본문이 같아 새 버전으로 다시 만들지 않는다
+
+
+def marked(version):
+    """MAP_TEXT의 표식을 version으로 바꾼 지도."""
+    return MAP_TEXT.replace(MARKER, f"<!-- screen-spec-map {version} -->", 1)
 
 
 def screens(*specs, **kw):
@@ -98,10 +103,16 @@ class Freshness(SmCase):
                          [("SM-04", "오류", REL,
                            "screen-spec map이 만든 페이지가 아니다(표식 없음). 옮긴 뒤 screen-spec map을 실행한다")])
 
-    def test_older_version(self):
-        self.assertEqual(self.freshness({REL: MAP_TEXT.replace(MARKER, "<!-- screen-spec-map 0.0.9 -->", 1)}),
-                         [("SM-04", "경고", REL, f"플러그인이 바뀌어 지도 모양이 바뀌었다(지도 0.0.9, 지금 {map_cmd.MAP_VERSION}). "
-                                               "screen-spec map을 다시 실행한다")])
+    def test_older_marker_same_body_is_fresh(self):
+        for v in ("0.0.9", "0.1.2"):
+            self.assertEqual(self.freshness({REL: marked(v)}), [])
+
+    def test_older_marker_other_body(self):
+        old = self.freshness({REL: marked("0.0.9") + "\n- 옛 모양\n"})
+        self.assertEqual([i[:2] for i in old], [("SM-04", "경고")])
+        self.assertIn("플러그인이 바뀌어 지도 모양이 바뀌었다(지도 0.0.9", old[0][3])
+        self.assertEqual(self.freshness({REL: marked("0.1.2") + "\n- 손으로 더함\n"}),
+                         [("SM-04", "오류", REL, "지도가 화면 모델과 어긋난다. screen-spec map을 실행한다")])
 
     def test_body_differs(self):
         self.assertEqual(self.freshness({REL: MAP_TEXT + "\n- 손으로 더함\n"}),
