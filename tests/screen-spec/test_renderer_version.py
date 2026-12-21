@@ -23,7 +23,8 @@ def renderer_sources():
     """출력 바이트를 정하는 파일(PLUGIN 기준 경로, 정렬)."""
     out = [p.relative_to(PLUGIN).as_posix() for pattern in ("scripts/screen_spec/render/*.py", "renderer/assets/*")
            for p in PLUGIN.glob(pattern) if p.is_file()]
-    out += ["scripts/screen_spec/model/normal.py", "scripts/screen_spec/model/migrate.py", "scripts/screen_spec/lint/specdoc.py",
+    out += ["scripts/screen_spec/model/normal.py", "scripts/screen_spec/model/migrate.py", "scripts/screen_spec/model/schema.py",
+            "scripts/screen_spec/lint/specdoc.py",
             "scripts/screen_spec/render_cmd.py", "scripts/screen_spec/lint/screens.py",
             "scripts/screen_spec/model/visibility.py", "scripts/screen_spec/model/readiness.py",
             "scripts/screen_spec/levels.py", "scripts/screen_spec/model/diff.py", "scripts/screen_spec/model/compare.py",

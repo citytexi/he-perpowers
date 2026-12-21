@@ -133,6 +133,12 @@ def blend(rgba8, under6):
     return "#" + "".join(f"{round(int(f[n:n + 2], 16) * alpha + int(u[n:n + 2], 16) * (1 - alpha)):02x}" for n in (0, 2, 4))
 
 
+def invert(hex6):
+    """다크 보기 filter를 거친 회색. 회색은 hue-rotate로 바뀌지 않아 반전만 한다."""
+    h = hex6.lstrip("#")
+    return "#" + "".join(f"{255 - int(h[n:n + 2], 16):02x}" for n in (0, 2, 4))
+
+
 def contrast(a, b):
     """WCAG 2.x 대비(6자리 hex)."""
     la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
@@ -212,6 +218,14 @@ class DesignTokenTest(unittest.TestCase):
         for fg in ("wire-text-dim", "wire-accent", "wire-error"):
             self.assertGreaterEqual(contrast(c[fg], c["wire-bg"]), 4.5, fg)
         self.assertGreaterEqual(contrast(c["wire-line"], c["wire-bg"]), 3.0)   # 입력 칸 테두리(비텍스트)
+
+    def test_scrim_contrast(self):
+        """어두운 면 아래의 바탕과 본문 글자는 라이트·다크 보기 모두 AA다."""
+        c = front_matter()["colors"]
+        self.assertEqual((c["wire-scrim"], c["wire-scrim-dark"]), ("#00000066", "#ffffff66"))
+        for scrim, seen in (("wire-scrim", str), ("wire-scrim-dark", invert)):
+            text, bg = (seen(blend(c[scrim], c[k])) for k in ("wire-text", "wire-bg"))
+            self.assertGreaterEqual(contrast(text, bg), 4.5, scrim)
 
     def test_design_has_wireframe_section(self):
         text = DESIGN.read_text(encoding="utf-8")
@@ -442,6 +456,18 @@ class CssParserTest(unittest.TestCase):
 class ViewerCssTest(unittest.TestCase):
     def rules(self):
         return css_rules(CSS.read_text(encoding="utf-8"))
+
+    def decl(self, sel, prop):
+        """선택자가 sel인 규칙이 정한 prop 값. 규칙이 여럿이면 뒤의 값, 없으면 None."""
+        found = [dict(declarations(body)).get(prop) for s, body in self.rules() if s == sel]
+        return ([v for v in found if v is not None] or [None])[-1]
+
+    def last_rule(self, sel, prop):
+        """sel이 (쉼표로 나눈 조각으로) prop을 정하는 마지막 규칙의 순서."""
+        at = [i for i, (s, body) in enumerate(self.rules())
+              if sel in [p.strip() for p in s.split(",")] and prop in dict(declarations(body))]
+        self.assertTrue(at, (sel, prop))
+        return at[-1]
 
     def test_help_readable(self):
         self.assertNotIn("pointer-events", dict(self.rules())[".ss-help"])
@@ -991,6 +1017,40 @@ class ViewerCssTest(unittest.TestCase):
         design = DESIGN.read_text(encoding="utf-8")
         row = [line for line in design.splitlines() if line.startswith("| `chip` |")][0]
         self.assertNotIn("is-shown", row)
+
+    def test_overlay_rules(self):
+        self.assertEqual(self.decl(".has-overlay", "grid-template-columns"), "minmax(0, 1fr)")   # 긴 문구가 폭을 늘리지 않는다
+        self.assertEqual(self.decl(".ss-wire-body", "isolation"), "isolate")   # 본문 핀(z-index)이 층 위로 올라오지 않는다
+        self.assertEqual(self.decl(".ss-over", "pointer-events"), "none")
+        self.assertEqual(self.decl(".ss-scrim", "pointer-events"), "none")
+        self.assertEqual(self.decl(".ss-over > .is-overlay", "pointer-events"), "auto")
+        self.assertEqual(self.decl("body.dark .ss-frame", "--ss-wire-scrim"), "var(--ss-wire-scrim-dark)")
+
+    def test_overlay_body_matches_wire(self):
+        """본문 묶음의 배치 값은 겹침이 없는 와이어 영역과 같다. 다르면 겹쳐 뜨는 요소가 본문을 옮긴다."""
+        for prop in ("display", "flex-direction", "gap", "padding"):
+            self.assertEqual(self.decl(".ss-wire-body", prop), self.decl(".ss-wire, .ss-wire-before", prop), prop)
+
+    def test_overlay_rules_win(self):
+        """특이도가 같은 기존 규칙보다 뒤에 있어야 하는 겹침 규칙."""
+        for new, old, prop in ((".has-overlay", ".ss-wire", "display"), (".has-overlay", ".ss-wire", "padding"),
+                               (".is-overlay.d-del", ".ss-el.d-del", "opacity")):
+            self.assertEqual(specificity(new), specificity(old), (new, old))
+            self.assertLess(self.last_rule(old, prop), self.last_rule(new, prop), (new, old))
+        # 숨은 요소 보기의 기존 규칙(순서와 상관없이 이긴다)
+        self.assertGreater(specificity(".is-overlay.is-hidden .ss-el.is-hidden"), specificity("body.show-hidden .ss-el.is-hidden"))
+
+    def test_overlay_scroll_edge_kept(self):
+        """면 테두리가 스크롤 컨테이너의 오른쪽 굵은 선을 지우지 않는다."""
+        self.assertEqual(self.decl(".is-overlay > .ss-box.is-scroll", "border-right"), self.decl(".ss-box.is-scroll", "border-right"))
+
+    def test_sheet_outline_inside(self):
+        """바텀시트의 윤곽은 두께만큼 안쪽이다. 프레임이 넘친 부분을 자른다."""
+        for state in ("is-hover", "is-selected", "d-add", "d-mod", "d-mov", "d-del", "d-warn"):
+            width = self.decl(f".ss-el.{state}", "outline").split()[0]
+            hits = [dict(declarations(body))["outline-offset"] for s, body in self.rules()
+                    if f".is-bottom-sheet > .is-overlay.{state}" in [p.strip() for p in s.split(",")]]
+            self.assertEqual(hits, ["-" + width], state)
 
     def test_dark_device_inverts_frames_only(self):
         dark = [s for s, _ in self.rules() if "body.dark" in s]

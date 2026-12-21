@@ -1,12 +1,15 @@
-"""겹쳐 뜨는 요소(overlay): 스키마 0.3, lint, 초안, 비교.
+"""겹쳐 뜨는 요소(overlay): 스키마 0.3, lint, 초안, 비교, 와이어프레임.
 
 실행: python3 -m unittest discover -s tests/screen-spec -p 'test_overlay.py' -v
 """
 import copy
+import json
+import re
 import shutil
 import sys
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -15,13 +18,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 
 import lintcase  # noqa: E402
 import overlaycase  # noqa: E402
-from lintcase import make_repo  # noqa: E402
-from overlaycase import HDIR, model_text, stem, with_overlay  # noqa: E402
+from lintcase import make_repo, with_v010  # noqa: E402
+from overlaycase import HDIR, model_text, overlay_input, stem, with_overlay  # noqa: E402
 from screen_spec import draft_cmd, save_cmd  # noqa: E402
 from screen_spec.model import diff, flowmap, schema  # noqa: E402
 from screen_spec.model.migrate import to_latest  # noqa: E402
 from screen_spec.model.validate import validate  # noqa: E402
+from screen_spec.render import overlays  # noqa: E402
+from screen_spec.render.html_viewer import render_screen  # noqa: E402
 from screen_spec.yamlio import load_text  # noqa: E402
+from test_render_data import V001, collect  # noqa: E402
+from test_render_elements import SnapshotCase  # noqa: E402
+from test_render_html import second_input  # noqa: E402
 
 MODEL_010 = HDIR + stem("v0.1.0") + ".screen.yaml"
 DRAFT_DIR = "drafts/sample/H-001_홈/"
@@ -107,6 +115,88 @@ def compare_models(old_version, new_version):
                 "entry": [], "next": []}
     return diff.compare(model(old_version, "1"), model(new_version, "2"), None,
                         from_version="v0.0.1", to_version="v0.0.2", screen_id="H-001")
+
+
+WIRE = re.compile(r'<section class="(ss-wire(?:-before)?)[ "].*?</section>', re.S)
+KINDS = ["is-dialog", "is-bottom-sheet", "is-toast", "is-snackbar"]
+# v0.1.0의 상태 -> 와이어 영역 바로 아래 덩이의 순서
+ORDER = {
+    "default": ["body", *KINDS],
+    "saved": ["body", *KINDS],
+    "deleted": ["body", *KINDS],
+    "confirm-delete": ["body", "scrim", *KINDS],
+    "sort": ["body", "is-dialog", "scrim", "is-bottom-sheet", "is-toast", "is-snackbar"],
+}
+
+
+def wires(out):
+    """렌더 결과의 와이어 영역(.ss-wire, .ss-wire-before)만 문서 순서로 이은 것."""
+    found = "\n".join(m.group(0) for m in WIRE.finditer(out))
+    assert found
+    return found
+
+
+def rows(out):
+    """비교할 수 있는 렌더 결과의 (as-is 영역들, to-be 영역들)."""
+    found = [(m.group(1), m.group(0)) for m in WIRE.finditer(out)]
+    return tuple([html for cls, html in found if cls == want] for want in ("ss-wire-before", "ss-wire"))
+
+
+class _Children(HTMLParser):
+    """section 바로 아래 요소의 class와, 그 안 .is-overlay 요소의 ID를 모은다."""
+    def __init__(self):
+        super().__init__()
+        self.depth, self.classes, self.overlay_ids = 0, [], []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if self.depth == 1:
+            self.classes.append(attrs["class"])
+        if "is-overlay" in attrs.get("class", "").split():
+            self.overlay_ids.append((self.depth, attrs["data-el"]))
+        self.depth += 1
+
+    def handle_startendtag(self, tag, attrs):
+        pass
+
+    def handle_endtag(self, tag):
+        self.depth -= 1
+
+
+def children_of(inp, state):
+    html = next(h for h in rows(render_screen(inp))[1] if f'data-state="{state}"' in h[:h.index(">")])
+    parser = _Children()
+    parser.feed(html)
+    assert parser.depth == 0
+    return parser
+
+
+def layout_of(inp, state):
+    """그 상태 와이어 영역 바로 아래 덩이: body, scrim, 층은 종류 클래스."""
+    names = {"ss-wire-body": "body", "ss-scrim": "scrim"}
+    return [names.get(c) or c.removeprefix("ss-over ") for c in children_of(inp, state).classes]
+
+
+def model_010(old, new):
+    """v0.1.0 fixture 모델에서 old(한 번 나온다)를 new로 바꾼 입력."""
+    text = model_text("v0.1.0")
+    assert text.count(old) == 1, old
+    return overlay_input(edits={MODEL_010: text.replace(old, new)})
+
+
+def both_input():
+    """delete-dialog와 sort-sheet가 sort 상태에 함께 뜨는 입력."""
+    return model_010("visible_in: [confirm-delete]", "visible_in: [confirm-delete, sort]")
+
+
+def input_01(overlay=None):
+    """0.1 모델(예시 A-001 v0.0.1)의 입력. overlay를 주면 최상위 요소 status-message에 그 값을 뜻 없는 키로 넣는다."""
+    text = (lintcase.EXAMPLE / V001).read_text(encoding="utf-8")
+    old = "  - id: status-message\n"
+    assert 'schema_version: "0.1"' in text and text.count(old) == 1
+    if overlay is not None:
+        text = text.replace(old, old + f"    overlay: {json.dumps(overlay)}\n")
+    return collect({V001: text}).inputs[0]
 
 
 class SchemaTest(unittest.TestCase):
@@ -233,6 +323,85 @@ class DraftTest(unittest.TestCase):
         self.assertIn("플러그인을 업데이트한다", error({"schema_version": "0.4"}))
         self.assertIn("schema_version", error({"schema_version": 0.3}))
         self.assertIn("schema_version", error({}))
+
+
+class WireSnapshotTest(SnapshotCase):
+    def test_wire_markup_unchanged(self):
+        """겹쳐 뜨는 요소가 없는 모델의 와이어 영역은 렌더러 0.15.0과 바이트까지 같다. 이 스냅샷은 갱신하지 않는다."""
+        self.assertSnapshot("wire/second.html", wires(render_screen(second_input())))
+        self.assertSnapshot("wire/first.html", wires(render_screen(collect(with_v010()).inputs[0])))
+
+
+class WireTest(unittest.TestCase):
+    def test_kind_labels(self):
+        self.assertEqual(tuple(overlays.KIND_LABELS), schema.OVERLAY_KINDS)
+        self.assertEqual(list(overlays.KIND_LABELS.values()), ["다이얼로그", "바텀시트", "토스트", "스낵바"])
+
+    def test_of_keeps_model_order(self):
+        got = overlays.of(overlay_input())
+        self.assertEqual(list(got), ["delete-dialog", "sort-sheet", "saved-toast", "undo-snackbar"])
+        self.assertEqual(got["delete-dialog"], {"kind": "dialog", "blocks_behind": True, "close_on_outside": False})
+        self.assertEqual(overlays.of(overlay_input("v0.0.1")), {})
+
+    def test_layers_and_scrim(self):
+        inp = overlay_input()
+        self.assertEqual({s["id"] for s in inp.states}, set(ORDER))
+        for state, order in ORDER.items():
+            with self.subTest(state=state):
+                self.assertEqual(layout_of(inp, state), order)
+
+    def test_only_top_level_overlay_is_lifted(self):
+        """층마다 겹쳐 뜨는 요소가 하나씩 바로 안에 있고, 본문 묶음에는 나머지 최상위 요소가 모델 순서로 있다."""
+        inp = overlay_input()
+        self.assertEqual(children_of(inp, "sort").overlay_ids, [(2, eid) for eid in overlays.of(inp)])
+        section = rows(render_screen(inp))[1][0]
+        body = section[section.index('<div class="ss-wire-body">'):section.index('<div class="ss-over ')]
+        self.assertEqual(re.findall(r'data-el="([^"]+)"', body), ["todo-title", "todo-list", "todo-row", "add-button"])
+
+    def test_overlay_element_classes(self):
+        out = wires(render_screen(overlay_input()))
+        self.assertIn('<div class="ss-over is-bottom-sheet"><div class="ss-el ss-container is-shown is-overlay" data-el="sort-sheet">', out)
+        self.assertIn('<div class="ss-over is-dialog"><div class="ss-el ss-container is-hidden is-overlay" data-el="delete-dialog">', out)
+        self.assertNotRegex(out, r">\s+<div")
+
+    def test_no_overlay_no_new_markup(self):
+        out = wires(render_screen(overlay_input("v0.0.1")))
+        for cls in ("has-overlay", "ss-wire-body", "ss-over", "ss-scrim", "is-overlay"):
+            self.assertNotIn(cls, out)
+
+    def test_free_form_overlay_in_01(self):
+        """0.1 모델에 이미 있던 overlay 키는 뜻이 없다. 키가 없을 때와 똑같이 그린다."""
+        plain_out = wires(render_screen(input_01()))
+        for value in ("dialog", {"kind": "dialog"}, {"kind": "dialog", "blocks_behind": True}):
+            with self.subTest(overlay=value):
+                inp = input_01(value)
+                self.assertEqual(inp.norm.elements["status-message"]["overlay"], value)
+                self.assertEqual(overlays.of(inp), {})
+                self.assertEqual(wires(render_screen(inp)), plain_out)
+
+    def test_one_scrim_under_topmost_blocker(self):
+        self.assertEqual(layout_of(both_input(), "sort"),
+                         ["body", "is-dialog", "scrim", "is-bottom-sheet", "is-toast", "is-snackbar"])
+
+    def test_scrim_needs_blocks_behind_true(self):
+        """막는지 적지 않았거나 막지 않으면 어두운 면이 없다. 노출 미지정이면 숨은 것이 아니라 어둡게 한다."""
+        sheet = "      kind: bottom-sheet\n      blocks_behind: true\n"
+        for new in ("      kind: bottom-sheet\n", "      kind: bottom-sheet\n      blocks_behind: false\n"):
+            self.assertEqual(layout_of(model_010(sheet, new), "sort"), ["body", *KINDS])
+        unspecified = model_010("    visible_in: [sort]\n", "")
+        self.assertEqual(layout_of(unspecified, "default"), ORDER["sort"])
+
+    def test_compare_uses_each_model(self):
+        """as-is 행은 직전 버전 모델대로, to-be 행은 지금 모델대로 그린다."""
+        before, after = rows(render_screen(overlay_input("v0.1.0")))
+        self.assertEqual((len(before), len(after)), (5, 5))
+        self.assertFalse([h for h in before if "has-overlay" in h or "ss-over" in h])
+        self.assertTrue(all(h.startswith('<section class="ss-wire has-overlay" ') for h in after))
+        before, after = rows(render_screen(overlay_input("v0.2.0")))
+        shown = [h for h in before if 'data-state="confirm-delete"' in h][0]
+        self.assertTrue(shown.startswith('<section class="ss-wire-before has-overlay" '))
+        self.assertIn('<div class="ss-scrim"></div><div class="ss-over is-dialog">', shown)
+        self.assertFalse([h for h in after if "is-dialog" in h])
 
 
 if __name__ == "__main__":

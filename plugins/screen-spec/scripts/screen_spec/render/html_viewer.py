@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from ..lint.specdoc import STATE_LABELS
 from ..model.schema import PLUGIN_ROOT
-from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, flow, layer_icons, panels, source
+from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, flow, layer_icons, overlays, panels, source
 from .elements import esc
 
 ASSET_DIR = PLUGIN_ROOT / "renderer" / "assets"
@@ -155,8 +155,7 @@ def _center(inp, d):
                    for sid, kind, now, _ in cols)
     version = _version_label(inp.version)
     cells = [_cell(sid, kind, version,
-                   f'<section class="ss-wire" data-state="{esc(sid)}">'
-                   f'{elements.wireframe(inp.norm, sid, d["visibility"][sid])}</section>' if now else
+                   _wire("ss-wire", inp, sid, d["visibility"][sid]) if now else
                    f'<section class="ss-wire is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not now, not now)
              for sid, kind, now, _ in cols]
     after = _row("after", version, "to-be", True, cells)
@@ -177,6 +176,13 @@ def _center(inp, d):
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])
+
+
+def _wire(cls, inp, state_id, vis):
+    """와이어 영역 하나. 겹쳐 뜨는 요소는 inp의 모델대로 정한다(as-is 행은 직전 버전 모델)."""
+    over = overlays.of(inp)
+    return (f'<section class="{cls}{" has-overlay" if over else ""}" data-state="{esc(state_id)}">'
+            f'{elements.wireframe(inp.norm, state_id, vis, over)}</section>')
 
 
 HELP_TEXT = "클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택"
@@ -233,8 +239,7 @@ def compare_center(inp, d):
     old, before = inp.parent, cmp["before"]
     # 종류 라벨은 _columns의 것(지금 버전에 있으면 지금 버전 것)을 두 행이 같이 쓴다
     cells = [_cell(sid, kind, before["version"],
-                   f'<section class="ss-wire-before" data-state="{esc(sid)}">'
-                   f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' if was else
+                   _wire("ss-wire-before", old, sid, before["visibility"][sid]) if was else
                    f'<section class="ss-wire-before is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not was, False)
              for sid, kind, _, was in _columns(inp, cmp)]
     return _row("before", before["version"], "as-is", False, cells, hidden=True)

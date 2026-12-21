@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="screen-spec-renderer" content="0.15.0">
+<meta name="screen-spec-renderer" content="0.16.0">
 <title>화면 목록</title>
 <style>
 /* screen-spec 뷰어 스타일. 외부 참조 없이 인라인된다. */
@@ -17,6 +17,7 @@
   --ss-add: #2fbf71; --ss-mod: #f5a623; --ss-mov: #b07cff; --ss-del: #ff5c5c;
   --ss-wire-bg: #ffffff; --ss-wire-block: #e6e6e6; --ss-wire-text: #333333; --ss-wire-line: #888888; --ss-wire-error: #bb3333; --ss-wire-pin: #3366cc;
   --ss-wire-border: #c4c4c4; --ss-wire-text-dim: #767676; --ss-wire-accent: #0b7285;
+  --ss-wire-scrim: #00000066; --ss-wire-scrim-dark: #ffffff66;
   --ss-text-caption: 11px; --ss-weight-caption: 400; --ss-leading-caption: 1.4;
   --ss-text-label: 12px; --ss-weight-label: 500; --ss-leading-label: 1.4;
   --ss-text-body: 13px; --ss-weight-body: 400; --ss-leading-body: 1.5;
@@ -124,8 +125,8 @@ body.device-phone .ss-frame { width: var(--ss-device-phone); }
 body.device-small .ss-frame { width: var(--ss-device-small); }
 body.device-tablet .ss-frame { width: var(--ss-device-tablet); }
 body.font-200 .ss-frame { font-size: calc(var(--ss-text-wire-body) * 2); }
-/* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다 */
-body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); }
+/* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다. 어두운 면은 반전하면 검게 보이도록 흰색으로 바꾼다 */
+body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); --ss-wire-scrim: var(--ss-wire-scrim-dark); }
 /* 와이어 영역(배치 상자). 요소 간격과 컨테이너 여백이 늘 lg라 ID 핀(요소 위 4~16px)이 들어갈 자리가 있다 */
 .ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-xl); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
 .ss-wire:not(.is-missing)::before, .ss-wire-before:not(.is-missing)::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--ss-space-xl); border-bottom: 1px solid var(--ss-wire-block); }
@@ -442,6 +443,40 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
 .ss-el.d-warn { outline: 2px solid var(--ss-warn); outline-offset: 2px; }
 .ss-el.is-hover { outline-color: var(--ss-primary); }
 .ss-el.is-selected { outline-color: var(--ss-primary); }
+
+/* 겹쳐 뜨는 요소: 본문 묶음, 어두운 면, 층을 같은 격자 칸에 겹친다. 새 클래스에만 걸고, 특이도가 같은 위 규칙들을 이기도록 그 뒤에 둔다.
+   자리의 기준은 프레임 위쪽부터 device-height까지다. 층은 저마다 쌓임 맥락이라 아래 층의 핀(z-index)이 위 층 위로 올라오지 않는다 */
+.has-overlay { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: var(--ss-device-height); padding: 0; }
+.ss-wire-body, .ss-over, .ss-scrim { grid-area: 1 / 1; min-width: 0; }
+.ss-wire-body { align-self: start; isolation: isolate; display: flex; flex-direction: column; gap: var(--ss-space-xl); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
+.ss-scrim { position: relative; background: var(--ss-wire-scrim); pointer-events: none; }
+.ss-over { position: relative; align-self: start; isolation: isolate; display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box; min-height: var(--ss-device-height); pointer-events: none; }
+.ss-over.is-dialog { align-items: center; padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-xl); }
+.ss-over.is-bottom-sheet { padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) 0 0; }
+.ss-over.is-toast, .ss-over.is-snackbar { padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
+.ss-over > .is-overlay { max-width: 100%; overflow-wrap: anywhere; pointer-events: auto; }
+.is-dialog > .is-overlay { width: 100%; max-width: var(--ss-device-small); }
+.is-bottom-sheet > .is-overlay, .is-snackbar > .is-overlay { width: 100%; }
+/* 면. 스크롤 컨테이너의 오른쪽 굵은 선은 남긴다 */
+.is-overlay > .ss-box { border: 1px solid var(--ss-wire-line); background: var(--ss-wire-bg); }
+.is-overlay.is-unspecified > .ss-box { border-style: dashed; }
+.is-overlay > .ss-box.is-scroll { border-right: 3px solid var(--ss-wire-border); }
+/* 바텀시트: 위 모서리만 둥글고 손잡이 막대가 있다. 막대(위 8~12px) 아래에 첫 자식의 핀 자리(lg)를 남긴다 */
+.is-bottom-sheet > .is-overlay, .is-bottom-sheet > .is-overlay > .ss-box { border-radius: var(--ss-radius-wire-frame) var(--ss-radius-wire-frame) 0 0; }
+.is-bottom-sheet > .is-overlay > .ss-box { padding-top: calc(var(--ss-space-md) + var(--ss-space-lg)); }
+.is-bottom-sheet > .is-overlay > .ss-box::before { content: ""; position: absolute; top: var(--ss-space-sm); left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--ss-radius-full); background: var(--ss-wire-border); }
+/* 바텀시트 윤곽은 두께만큼 안쪽이다. 프레임이 넘친 부분을 자른다 */
+.is-bottom-sheet > .is-overlay.is-hover { outline-offset: -1px; }
+.is-bottom-sheet > .is-overlay.is-selected, .is-bottom-sheet > .is-overlay.d-add, .is-bottom-sheet > .is-overlay.d-mod, .is-bottom-sheet > .is-overlay.d-mov, .is-bottom-sheet > .is-overlay.d-del, .is-bottom-sheet > .is-overlay.d-warn { outline-offset: -2px; }
+/* 삭제된 겹침 요소는 비치지 않게 한다. 뒤 본문이 비치면 읽을 수 없다 */
+.is-overlay.d-del { opacity: 1; }
+/* 숨은 요소 보기: 제자리에 외곽선만. 안쪽은 레이어 패널에서 고른 요소만 보인다. 흐림은 겹침 요소 하나에만 걸어 안쪽에서 거듭 흐려지지 않게 한다 */
+.ss-over > .is-overlay.is-hidden { pointer-events: none; }
+.is-overlay.is-hidden > .ss-box { background: none; }
+.is-overlay.is-hidden > .ss-box::before { content: none; }
+.is-overlay.is-hidden > .ss-box > * { visibility: hidden; }
+.is-overlay.is-hidden .ss-el.is-selected { visibility: visible; }
+.is-overlay.is-hidden .ss-el.is-hidden { opacity: 1; }
 
 /* 좁은 창: 좌우 패널을 접고, 상단 막대의 패널 버튼이 둘을 캔버스 위에 겹쳐 연다. 캔버스 폭은 그대로라 배율이 바뀌지 않는다 */
 @media (max-width: 1099px) {

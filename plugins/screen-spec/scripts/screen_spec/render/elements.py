@@ -7,6 +7,7 @@ import re
 from typing import Callable, NamedTuple
 
 from ..model.normal import Normalized
+from ..model.schema import OVERLAY_KINDS
 
 DRAWERS = {}
 MISSING = '<span class="ss-missing">문구 없음</span>'
@@ -40,23 +41,41 @@ def drawer(type_name):
     return register
 
 
-def wireframe(norm, state, vis):
-    """최상위부터 모델 순서로 그린 마크업. 숨은 요소도 넣는다(JS가 클래스로 보이고 숨긴다)."""
+def wireframe(norm, state, vis, overlays=None):
+    """최상위부터 모델 순서로 그린 마크업. 숨은 요소도 넣는다(JS가 클래스로 보이고 숨긴다).
+
+    overlays는 겹쳐 뜨는 요소({최상위 요소 ID: overlay 매핑}, overlays.of)다. 있으면 본문을 한 덩이로 묶고 그 위에 층을 얹는다.
+    """
     draw = Draw(state, vis, norm, None)
     draw = draw._replace(children=lambda eid: _siblings(draw, eid))
-    return _siblings(draw, None)
+    return _layers(draw, overlays) if overlays else _siblings(draw, None)
+
+
+def _layers(draw, overlays):
+    """본문 묶음과 겹쳐 뜨는 요소마다 층 하나. 뒤를 막는 요소 가운데 맨 위 것의 층 바로 앞에 어두운 면을 한 장 둔다."""
+    top = [eid for eid in draw.norm.siblings.get(None, ()) if eid in draw.norm.elements]
+    blockers = [eid for eid in overlays if overlays[eid].get("blocks_behind") is True and draw.vis.get(eid) != "hidden"]
+    out = ['<div class="ss-wire-body">', *(_element(draw, eid) for eid in top if eid not in overlays), "</div>"]
+    for eid, overlay in overlays.items():
+        if blockers and eid == blockers[-1]:
+            out.append('<div class="ss-scrim"></div>')
+        kind = overlay.get("kind")
+        cls = f"ss-over is-{kind}" if kind in OVERLAY_KINDS else "ss-over"   # 모델 문자열을 클래스에 그대로 넣지 않는다
+        out.append(f'<div class="{cls}">{_element(draw, eid, " is-overlay")}</div>')
+    return "".join(out)
 
 
 def _siblings(draw, parent):
     return "".join(_element(draw, eid) for eid in draw.norm.siblings.get(parent, ()) if eid in draw.norm.elements)
 
 
-def _element(draw, eid):
+def _element(draw, eid, extra=""):
+    """요소 하나의 마크업. extra는 바깥 상자에 더할 클래스(앞에 빈칸을 둔다)."""
     el = draw.norm.elements[eid]
     kind = el.get("type") if el.get("type") in DRAWERS else "legacy"
     shown = draw.vis.get(eid, "unspecified")
     badge = '<span class="ss-badge">노출 미지정</span>' if shown == "unspecified" else ""
-    return (f'<div class="ss-el ss-{kind} is-{shown}" data-el="{esc(eid)}">{badge}{DRAWERS[kind](el, draw)}</div>')
+    return (f'<div class="ss-el ss-{kind} is-{shown}{extra}" data-el="{esc(eid)}">{badge}{DRAWERS[kind](el, draw)}</div>')
 
 
 def _props(el):
