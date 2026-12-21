@@ -918,17 +918,27 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("width: var(--ss-space-xl)", rules[".ss-layer-fold"])
         self.assertIn("min-height: var(--ss-space-xl)", rules[".ss-panel-toggle"])
 
-    def test_left_column_scrolls_layers_only(self):
-        """왼쪽 열은 세로 flex이고 레이어 섹션 본문만 남는 높이 안에서 스크롤한다. 접힌 레이어 섹션은 늘지 않는다(#77)."""
+    def test_left_sections_share_height(self):
+        """왼쪽 열은 grid다. 레이어 행이 남는 높이를 채우고 나머지는 제 내용까지만 커지며, 섹션마다 본문만 스크롤한다(#77, #94)."""
         rules = dict(self.rules())
-        self.assertIn("flex-direction: column", rules[".ss-left"])
-        self.assertIn("flex: 1 1 auto", rules['.ss-left .ss-panel[data-panel="layers"]'])
-        # 아래 섹션이 길어도 레이어 섹션이 0으로 줄지 않는다. 남는 높이가 없으면 왼쪽 열 전체가 스크롤한다(최종 리뷰)
-        self.assertIn("min-height: calc(var(--ss-space-xl) * 6)", rules['.ss-left .ss-panel[data-panel="layers"]'])
-        self.assertIn("overflow: auto", rules['.ss-left .ss-panel[data-panel="layers"] > .ss-panel-body'])
-        self.assertIn("flex: none", rules['.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
-        self.assertIn("min-height: 0", rules['.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
-        self.assertIn("display: flex", rules["body.is-panels-open .ss-left"])
+        left = rules[".ss-left"]
+        self.assertIn("display: grid", left)
+        self.assertIn("grid-template-rows: minmax(calc(var(--ss-space-xl) * 6), 1fr)", left)
+        self.assertIn("grid-auto-rows: minmax(auto, max-content)", left)
+        self.assertIn("align-content: start", left)
+        self.assertIn("min-height: calc(var(--ss-space-xl) * 3)", rules[".ss-left .ss-panel"])
+        self.assertIn("overflow: auto", rules[".ss-left .ss-panel > .ss-panel-body"])
+        self.assertIn("flex: none", rules[".ss-left .ss-panel h2"])
+        # 접힌 섹션은 제목 높이, 레이어를 접으면 첫 행도 제목 높이다
+        self.assertIn("min-height: var(--ss-space-xl)", rules['.ss-left .ss-panel:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
+        self.assertIn("grid-template-rows: auto", rules['.ss-left:has(> .ss-panel:first-child > h2 > .ss-panel-toggle[aria-expanded="false"])'])
+        self.assertIn("display: grid", rules["body.is-panels-open .ss-left"])
+
+    def test_outside_state_border_contrast(self):
+        """화면 밖 상태(next) 노드 테두리는 패널 배경과 비텍스트 대비 3:1을 넘는다(#94)."""
+        self.assertIn("stroke: var(--ss-text-dim)", dict(self.rules())[".ss-node.is-outside rect"])
+        c = front_matter()["colors"]
+        self.assertGreaterEqual(contrast(c["text-dim"], c["panel"]), 3.0)
 
     def test_left_section_head_matches_prop_section(self):
         """왼쪽 열 섹션 제목 줄은 속성 섹션 제목과 같은 글자·높이다(#77)."""

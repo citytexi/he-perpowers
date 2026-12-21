@@ -51,7 +51,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-main { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
 .ss-main > * { overflow: auto; min-width: 0; }
 .ss-left, .ss-right { background: var(--ss-panel); }
-.ss-left { display: flex; flex-direction: column; border-right: 1px solid var(--ss-line); }
+/* 첫 행(레이어)이 남는 높이를 채우고, 나머지 섹션은 제 내용 높이까지만 커진다. 모자라면 똑같이 나누고 짧은 섹션이 남긴 몫은 긴 섹션이 받는다 */
+.ss-left { display: grid; grid-template-rows: minmax(calc(var(--ss-space-xl) * 6), 1fr); grid-auto-rows: minmax(auto, max-content); align-content: start; border-right: 1px solid var(--ss-line); }
 .ss-right { border-left: 1px solid var(--ss-line); }
 /* 캔버스 최소 높이와 흐름 바가 다 들어가지 않으면(낮은 창, 쌓은 흐름 바) 가운데 열 전체가 세로로 스크롤해 흐름 바 끝 줄에 닿는다.
    넘치지 않으면 hidden과 같은 배치다 */
@@ -61,14 +62,14 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-stage.is-panning, body.is-space .ss-stage { cursor: grab; }
 .ss-stage.is-panning { cursor: grabbing; user-select: none; }
 
-/* 패널 머리(panel). 왼쪽 열 섹션은 제목 단추로 접고, 레이어 섹션만 남는 높이를 채워 그 본문이 스크롤한다 */
-.ss-left .ss-panel { flex: none; padding: 0 var(--ss-space-md); border-top: 1px solid var(--ss-line); }
+/* 패널 머리(panel). 왼쪽 열 섹션은 제목 단추로 접고, 제목은 두고 본문만 스크롤한다. 최소 높이 합이 창보다 크면 왼쪽 열 전체가 스크롤한다 */
+.ss-left .ss-panel { display: flex; flex-direction: column; min-height: calc(var(--ss-space-xl) * 3); padding: 0 var(--ss-space-md); border-top: 1px solid var(--ss-line); }
 .ss-left .ss-panel:first-child { border-top: 0; }
-.ss-left .ss-panel[data-panel="layers"] { flex: 1 1 auto; min-height: calc(var(--ss-space-xl) * 6); display: flex; flex-direction: column; }
-.ss-left .ss-panel[data-panel="layers"]:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { flex: none; min-height: 0; }
-.ss-left .ss-panel[data-panel="layers"] > .ss-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 calc(var(--ss-space-md) * -1); padding: 0 var(--ss-space-md); }
+.ss-left .ss-panel > .ss-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 calc(var(--ss-space-md) * -1); padding: 0 var(--ss-space-md) var(--ss-space-md); }
+.ss-left .ss-panel:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { min-height: var(--ss-space-xl); }
+.ss-left:has(> .ss-panel:first-child > h2 > .ss-panel-toggle[aria-expanded="false"]) { grid-template-rows: auto; }
 .ss-panel-body { padding-bottom: var(--ss-space-md); }
-.ss-left .ss-panel h2 { display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; padding: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
+.ss-left .ss-panel h2 { flex: none; display: flex; align-items: center; min-height: var(--ss-space-xl); margin: 0; padding: 0; font-size: var(--ss-text-caption); font-weight: var(--ss-weight-title); line-height: var(--ss-leading-caption); color: var(--ss-text-dim); }
 .ss-panel-toggle { appearance: none; display: flex; align-items: center; gap: var(--ss-space-xs); width: 100%; min-height: var(--ss-space-xl); margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .ss-panel-toggle::before { content: "\25BE"; content: "\25BE" / ""; }
 .ss-panel-toggle[aria-expanded="false"]::before { content: "\25B8"; content: "\25B8" / ""; }
@@ -267,7 +268,7 @@ a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-off
 .ss-node:hover rect { stroke: var(--ss-text-dim); }
 .ss-node.is-current rect { fill: var(--ss-primary-bg); stroke: var(--ss-primary); stroke-width: 2; }
 .ss-node.is-outside { cursor: default; }
-.ss-node.is-outside rect { fill: none; stroke: var(--ss-line); }
+.ss-node.is-outside rect { fill: none; stroke: var(--ss-text-dim); }
 .ss-node.is-outside text { fill: var(--ss-text-dim); }
 
 /* 레이어 줄(layer): [안내선 × 깊이][접기 열][종류 아이콘][이름 · ID][숨김 표시][배지]. 아이콘 묶음 .ss-icons는 화면에 그리지 않는다 */
@@ -435,6 +436,6 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
   .ss-main { grid-template-columns: 1fr; position: relative; }
   .ss-left, .ss-right { display: none; }
   body.is-panels-open .ss-left, body.is-panels-open .ss-right { display: block; position: absolute; top: 0; bottom: 0; z-index: 3; }
-  body.is-panels-open .ss-left { display: flex; left: 0; width: 260px; }
+  body.is-panels-open .ss-left { display: grid; left: 0; width: 260px; }
   body.is-panels-open .ss-right { right: 0; width: 320px; }
 }

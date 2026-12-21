@@ -102,7 +102,8 @@ test("the whole left panel still scrolls to the last check in a very short windo
     const end = await measure(page);
     inside(end.checks, end.left, "checks section");
     const last = await page.locator(".ss-check").last().evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
-    inside(last, end.checks.body, "last check");
+    // 두 줄 경고는 최소 본문 높이보다 클 수 있어 끝(바닥)에 닿는지만 본다
+    inside({ top: last.bottom, bottom: last.bottom }, end.checks.body, "last check bottom");
   });
 });
 
