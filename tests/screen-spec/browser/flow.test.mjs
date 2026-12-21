@@ -42,6 +42,11 @@ for (const width of WIDTHS) {
         assert.ok(n.left >= bar.left - EPS, `node left ${n.left} < bar left ${bar.left}`);
         assert.ok(n.right <= bar.right + EPS, `node right ${n.right} > bar right ${bar.right}`);
       }
+      // 노드는 min-width: 0에 줄임표라, 상자가 바 안에 있어도 아이콘만 남게 줄어 글이 잘릴 수 있다
+      const texts = await page.locator(".ss-flow-node").evaluateAll((els) => els.map((el) => ({ text: el.textContent.trim(), scroll: el.scrollWidth, client: el.clientWidth })));
+      for (const t of texts) {
+        assert.ok(t.scroll - t.client <= EPS, `node text clipped: "${t.text}" scrollWidth ${t.scroll} > clientWidth ${t.client}`);
+      }
     });
   });
 

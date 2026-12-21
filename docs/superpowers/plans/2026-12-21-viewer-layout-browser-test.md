@@ -286,7 +286,7 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 - [ ] **Step 1: 작업 추가.** 스펙 "8. CI"의 YAML 그대로. 해시 고정:
   - `actions/checkout`, `actions/setup-python`, `actions/setup-node`: 같은 파일의 기존 해시와 주석을 그대로 쓴다.
   - `actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0`, `actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0`
-  - `runs-on: ubuntu-24.04`, 키 `playwright-${{ env.ImageOS }}-${{ hashFiles('tests/screen-spec/browser/package-lock.json') }}`, 설치·저장 단계는 `if: steps.browsers.outputs.cache-hit != 'true'`, 저장 키는 `${{ steps.browsers.outputs.cache-primary-key }}`.
+  - `runs-on: ubuntu-24.04`, 복원 앞에 `- id: image` / `run: echo "os=${ImageOS:?}" >> "$GITHUB_OUTPUT"` 단계, 키 `playwright-${{ steps.image.outputs.os }}-${{ hashFiles('tests/screen-spec/browser/package-lock.json') }}`, 설치·저장 단계는 `if: steps.browsers.outputs.cache-hit != 'true'`, 저장 키는 `${{ steps.browsers.outputs.cache-primary-key }}`.
 
 - [ ] **Step 2: `DESIGN.md`에 한 줄.** "배치 규칙(흐름 바 쌓기·sticky·칸 정렬, 핀 위치·간격, 목록 표 폭)을 바꾸면 `tests/screen-spec/browser/`의 해당 테스트도 함께 고친다."
 
@@ -318,6 +318,8 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
   - `[data-slot="center-bottom"]`의 `min-height: 0` 삭제 → FAIL 없음. 위 원인대로 줄어드는 것은 `center-bottom` 상자뿐이고 흐름 바 배치는 같아, 지금 CSS에서 효과가 없는 선언이다. 대신 아래 둘을 확인했다.
   - (추가) `.ss-center`의 `overflow-y: auto` → `hidden` → 350·500px FAIL. 처음엔 PASS였다(코드의 `scrollTop` 대입은 hidden에서도 움직인다). 그래서 가운데 열 `overflow-y` 단언을 더했다.
   - (추가) `.ss-stage`의 `min-height` 삭제 → 낮은 창 3개 FAIL. `.ss-flow-bar`의 `overflow: auto` → `visible` → 낮은 창 3개 FAIL.
+- 최종 리뷰 반영: 넘침 테스트에 모든 `.ss-flow-node`의 `scrollWidth - clientWidth <= EPS`(글이 잘리지 않음) 단언을 더했다. 노드가 아이콘만 남게 줄어도 상자는 바 안이라 전에는 통과했다. 고치지 않은 CSS는 900·1100·1280·1400px 모두 PASS.
+  - `@container (max-width: 57em)` 블록 삭제 + `.ss-flow-bar`의 `grid-template-columns`를 `minmax(0,1fr) minmax(0,auto) minmax(0,1fr)`로 바꾸기 → 1100px FAIL(`"앱 밖" scrollWidth 60 > clientWidth 46`), 1280px FAIL(`"H-001 기획 없음" scrollWidth 119 > clientWidth 104`), 900·1400px은 PASS. 원복 뒤 `viewer.css`의 `git diff` 비어 있음.
 
 ### Task 4: 와이어프레임 ID 핀 (`pins.test.mjs`, 2개)
 
@@ -327,6 +329,7 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 - Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음):
   - `.ss-el.ss-icon::before, .ss-el.ss-loading::before, …{ left: 50%; transform: translateX(-50%); }` 줄 삭제 → 가운데 테스트 FAIL(`next-icon: pin center off by -3.59`), 겹침 테스트는 PASS.
   - `.ss-wire, .ss-wire-before`와 `.ss-box`의 `gap`을 `xl` → `xs` → 겹침 테스트 FAIL(`next-icon: pin top 235.29 < element above bottom 241.02`), 가운데 테스트는 PASS.
+- 최종 리뷰 반영: 맞춤 확대(약 0.5배) 때문에 어긋남이 절반으로 보여 여유가 얇았다. 가운데 테스트를 확대 전 px(어긋남 / 배율)로 견주게 고쳤다. 같은 가운데 맞춤 줄을 다시 삭제하면 FAIL(`next-icon: pin center off by -7.20 unscaled px`, 전에는 화면 px로 -3.59). 원복 뒤 `git diff` 비어 있음.
 
 ### Task 5: 화면 목록 버전 메뉴 (`index.test.mjs`, 1개)
 

@@ -111,11 +111,13 @@
           cache-dependency-path: tests/screen-spec/browser/package-lock.json
       - run: npm ci
         working-directory: tests/screen-spec/browser
+      - id: image
+        run: echo "os=${ImageOS:?}" >> "$GITHUB_OUTPUT"
       - id: browsers
         uses: actions/cache/restore@<해시> # 커밋 해시 고정
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ env.ImageOS }}-${{ hashFiles('tests/screen-spec/browser/package-lock.json') }}
+          key: playwright-${{ steps.image.outputs.os }}-${{ hashFiles('tests/screen-spec/browser/package-lock.json') }}
       - if: steps.browsers.outputs.cache-hit != 'true'
         run: npx playwright-core install --only-shell chromium
         working-directory: tests/screen-spec/browser
@@ -130,7 +132,7 @@
 
 캐시:
 - 러너 이미지는 `ubuntu-24.04`로 고정한다. `ubuntu-latest`는 GitHub가 가리키는 이미지를 바꾸면 글꼴·시스템 라이브러리가 함께 바뀌어 코드 변경 없이 결과가 바뀔 수 있다. (설계자 판단, 리뷰 반영)
-- 키는 러너 이미지 이름(`env.ImageOS`, 예: `ubuntu24`)과 브라우저 쪽 `package-lock.json` 해시다. 이미지가 바뀌면 옛 브라우저를 복원하지 않고 새로 받는다.
+- 키는 러너 이미지 이름(`steps.image.outputs.os`, 예: `ubuntu24`)과 브라우저 쪽 `package-lock.json` 해시다. `env` 컨텍스트에는 러너가 넣은 환경 변수가 없어 `env.ImageOS`는 늘 빈 값이므로, 셸 단계에서 `$ImageOS`를 읽어 출력으로 넘긴다(비어 있으면 그 단계가 실패한다). 이미지가 바뀌면 옛 브라우저를 복원하지 않고 새로 받는다.
 - 복원(`actions/cache/restore`)과 저장(`actions/cache/save`)을 나눠, 설치 직후 저장한다. `actions/cache` 하나로 두면 작업이 성공할 때만 저장해, 테스트가 실패하는 동안은 매 실행 다시 받는다. (설계자 판단, 리뷰 반영)
 - Playwright 버전과 러너 이미지를 바꾸지 않는 한 키가 같아 브라우저를 다시 받지 않는다. 설치·저장 단계는 캐시가 없을 때만 돈다.
 - 새로 받는 때: (1) 키를 처음 쓰는 실행, (2) Playwright 버전을 올린 실행, (3) GitHub가 7일 동안 쓰이지 않은 캐시를 지운 뒤 첫 실행, (4) 러너 이미지를 바꾼 실행. (3)은 GitHub 정책이라 막을 수 없고, 지워진 뒤 한 번만 받는다.

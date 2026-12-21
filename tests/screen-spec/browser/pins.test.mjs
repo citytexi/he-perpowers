@@ -19,7 +19,7 @@ async function withPage(fn) {
   }
 }
 
-// 보이는(높이 > 0) 요소마다 요소 상자(el)와 ::before 핀 상자(pin), 바로 앞 형제 상자(prev, 보이는 .ss-el일 때만).
+// 보이는(높이 > 0) 요소마다 요소 상자(el)와 ::before 핀 상자(pin), 바로 앞 형제 상자(prev, 보이는 .ss-el일 때만), 확대 배율(scale).
 // ::before는 DOM 상자가 없어 계산값으로 만든다. 기준 상자는 containing block인 .ss-el(position: relative)의 패딩 상자다.
 // 계산값은 확대 전 px이라 요소 상자 폭 / offsetWidth로 구한 배율을 곱한다(프레임은 transform: scale로 확대된다)
 function pinBox(page, selector) {
@@ -49,6 +49,7 @@ function pinBox(page, selector) {
         id: el.dataset.el,
         horizontal: el.parentElement.classList.contains("direction-horizontal"),
         content: s.content,
+        scale,
         el: box(r),
         pin,
         prev: visible(p) ? box(p.getBoundingClientRect()) : null,
@@ -61,10 +62,11 @@ test("icon and loading pins are centered on their element", async () => {
   await withPage(async (page) => {
     const items = await pinBox(page, ".ss-el.ss-icon[data-el], .ss-el.ss-loading[data-el]");
     assert.ok(items.length > 0, "no visible icon or loading element");
-    for (const { id, content, el, pin } of items) {
+    for (const { id, content, scale, el, pin } of items) {
       assert.notEqual(content, "none", `${id}: pin is not shown`);
-      const d = (pin.left + pin.right) / 2 - (el.left + el.right) / 2;
-      assert.ok(Math.abs(d) <= EPS, `${id}: pin center off by ${d} (pin ${pin.left}..${pin.right}, el ${el.left}..${el.right})`);
+      // 맞춤 확대(약 0.5배)로 어긋남이 작아 보이지 않게 확대 전 px로 되돌려 견준다
+      const d = ((pin.left + pin.right) / 2 - (el.left + el.right) / 2) / scale;
+      assert.ok(Math.abs(d) <= EPS, `${id}: pin center off by ${d} unscaled px (pin ${pin.left}..${pin.right}, el ${el.left}..${el.right})`);
     }
   });
 });
