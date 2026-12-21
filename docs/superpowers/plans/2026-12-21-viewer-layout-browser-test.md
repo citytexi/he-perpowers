@@ -327,3 +327,8 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 - Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음):
   - `.ss-el.ss-icon::before, .ss-el.ss-loading::before, …{ left: 50%; transform: translateX(-50%); }` 줄 삭제 → 가운데 테스트 FAIL(`next-icon: pin center off by -3.59`), 겹침 테스트는 PASS.
   - `.ss-wire, .ss-wire-before`와 `.ss-box`의 `gap`을 `xl` → `xs` → 겹침 테스트 FAIL(`next-icon: pin top 235.29 < element above bottom 241.02`), 가운데 테스트는 PASS.
+
+### Task 5: 화면 목록 버전 메뉴 (`index.test.mjs`, 1개)
+
+- CSS는 고치지 않았다. 240×600px에서 A-002 메뉴(버전 3개)를 열면 처음부터 PASS: 마지막 항목 가운데 점이 항목 자신에 맞고, overflow가 visible이 아닌 조상 상자 안에 목록이 있다.
+- Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음): `.ss-index-table`에 `overflow-x: auto` 추가 → FAIL(`list x 78.8..220.8 outside DIV.ss-index-table (auto/auto) 24..216`).
