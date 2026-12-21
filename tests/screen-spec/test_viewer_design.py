@@ -929,6 +929,12 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("min-height: calc(var(--ss-space-xl) * 3)", rules[".ss-left .ss-panel"])
         self.assertIn("overflow: auto", rules[".ss-left .ss-panel > .ss-panel-body"])
         self.assertIn("flex: none", rules[".ss-left .ss-panel h2"])
+        # 내용 폭이 스크롤 막대에 따라 바뀌지 않는다
+        self.assertIn("container-type: inline-size", left)
+        self.assertIn("grid-template-columns: minmax(0, 1fr)", left)
+        body = '.ss-left .ss-panel:not([data-panel="layers"]) > .ss-panel-body'
+        self.assertIn("overflow-x: hidden", rules[body])
+        self.assertIn("width: calc(100cqw - var(--ss-space-md) * 2)", rules[body + " > *"])
         # 접힌 섹션은 제목 높이, 레이어를 접으면 첫 행도 제목 높이다
         self.assertIn("min-height: var(--ss-space-xl)", rules['.ss-left .ss-panel:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
         self.assertIn("grid-template-rows: auto", rules['.ss-left:has(> .ss-panel:first-child > h2 > .ss-panel-toggle[aria-expanded="false"])'])

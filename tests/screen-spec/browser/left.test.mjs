@@ -186,6 +186,76 @@ test("a short screen keeps its layout: layers fill the rest and nothing else scr
   });
 });
 
+// 막대가 폭을 줄이면 경고 글의 줄이 늘어, 자리가 충분해진 뒤에도 막대가 남을 수 있다(막대가 폭을 차지하는 환경)
+test("sections lose their scrollbar once there is room again", async () => {
+  await withPage("first.html", { width: 1440, height: 1100 }, async (page) => {
+    const fresh = await measure(page);
+    assert.ok(fresh.checks.body.s.scroll <= fresh.checks.body.s.client + EPS, "checks overflow in a fresh 1100px window");
+    await page.setViewportSize({ width: 1440, height: 700 });
+    const low = await measure(page);
+    assert.ok(low.checks.body.s.scroll > low.checks.body.s.client + EPS, "checks do not overflow at 700px");
+    await page.setViewportSize({ width: 1440, height: 1100 });
+    const back = await measure(page);
+    for (const id of ["layers", "states", "checks"]) {
+      near(back[id].height, fresh[id].height, `${id} height`);
+      assert.ok(back[id].body.s.scroll <= back[id].body.s.client + EPS, `${id} still scrolls: ${back[id].body.s.scroll} > ${back[id].body.s.client}`);
+    }
+  });
+});
+
+test("nothing in the sections is cut off sideways", async () => {
+  await withPage("states.html", { width: 1440, height: 500 }, async (page) => {
+    const cut = await page.evaluate(() => {
+      const out = [];
+      for (const body of document.querySelectorAll("#ss-panel-states, #ss-panel-checks")) {
+        const right = body.getBoundingClientRect().left + body.clientLeft + body.clientWidth;
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          if (walker.currentNode.parentElement.closest("title")) continue;
+          const range = document.createRange();
+          range.selectNodeContents(walker.currentNode);
+          for (const r of range.getClientRects()) if (r.right > right + 1) out.push(`${walker.currentNode.data}: ${r.right} > ${right}`);
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(cut, []);
+  });
+});
+
+for (const width of [1440, 375]) {
+  test(`section content is as wide as the panel minus its padding at ${width}px`, async () => {
+    await withPage("inspect.html", { width, height: 900 }, async (page) => {
+      const w = await page.evaluate(() => {
+        const body = document.getElementById("ss-panel-checks"), cs = getComputedStyle(body);
+        return { content: body.firstElementChild.getBoundingClientRect().width, room: body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+      });
+      near(w.content, w.room, "content width");
+      assert.ok(Math.abs(w.content - w.room) < 0.5, `content ${w.content} vs room ${w.room}`);
+    });
+  });
+}
+
+test("unfolding another section keeps the user's position in states", async () => {
+  await withPage("states.html", { width: 1440, height: 500 }, async (page) => {
+    await toggle(page, "layers");
+    await setScroll(page, STATES, 150);
+    await toggle(page, "layers");
+    near((await measure(page)).states.body.s.top, 150, "states scrollTop");
+  });
+});
+
+test("arrow keys scroll a focused section instead of moving the layer selection", async () => {
+  await withPage("states.html", { width: 1440, height: 500 }, async (page) => {
+    await page.focus('[aria-controls="ss-panel-states"]');
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "ss-panel-states");
+    await page.keyboard.press("ArrowDown");
+    await page.waitForFunction((sel) => document.querySelector(sel).scrollTop > 0, STATES, { timeout: 5000 });
+    assert.equal(await page.locator(".ss-layer.is-selected.is-screen").count(), 1);
+  });
+});
+
 test("the next node's border stands out from the panel", async () => {
   await withPage("states.html", { width: 1440, height: 900 }, async (page) => {
     const ratio = await page.evaluate(() => {

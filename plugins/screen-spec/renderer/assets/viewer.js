@@ -287,7 +287,7 @@
       sectionBtn.setAttribute("aria-expanded", open ? "true" : "false");
       var sectionBody = document.getElementById(sectionBtn.getAttribute("aria-controls"));
       if (sectionBody) { sectionBody.hidden = !open; }
-      if (open) { revealState(); }
+      if (open && sectionBody && sectionBody.id === "ss-panel-states") { revealState(); }   // 다른 섹션을 펼칠 때는 사용자가 스크롤해 둔 위치를 지킨다
       return;
     }
     var visChip = t.closest(".ss-vis[data-state]");
@@ -454,6 +454,8 @@
     }
     if (e.key === "Escape") { if (panelsOpen()) { closePanels(true); } else { select(null); } }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      // 스크롤되는 상태 전이·검사 본문에 포커스가 있으면 브라우저 기본 동작(스크롤)에 맡긴다
+      if (e.target.matches && e.target.matches(".ss-panel-body:not(#ss-panel-layers)")) { return; }
       var rows = visibleRows();
       var at = rows.indexOf(document.querySelector(".ss-layer.is-selected"));
       var next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];

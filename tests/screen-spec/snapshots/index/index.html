@@ -60,8 +60,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-main { display: grid; grid-template-columns: 260px 1fr 320px; min-height: 0; }
 .ss-main > * { overflow: auto; min-width: 0; }
 .ss-left, .ss-right { background: var(--ss-panel); }
-/* 첫 행(레이어)이 남는 높이를 채우고, 나머지 섹션은 제 내용 높이까지만 커진다. 모자라면 똑같이 나누고 짧은 섹션이 남긴 몫은 긴 섹션이 받는다 */
-.ss-left { display: grid; grid-template-rows: minmax(calc(var(--ss-space-xl) * 6), 1fr); grid-auto-rows: minmax(auto, max-content); align-content: start; border-right: 1px solid var(--ss-line); }
+/* 첫 행(레이어)이 남는 높이를 채우고, 나머지 섹션은 제 내용 높이까지만 커진다. 모자라면 똑같이 나누고 짧은 섹션이 남긴 몫은 긴 섹션이 받는다.
+   열은 minmax(0, 1fr)이다. auto면 섹션 스크롤 막대 폭까지 최소 폭으로 잡아 패널이 가로로 넘친다 */
+.ss-left { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(calc(var(--ss-space-xl) * 6), 1fr); grid-auto-rows: minmax(auto, max-content); align-content: start; container-type: inline-size; border-right: 1px solid var(--ss-line); }
 .ss-right { border-left: 1px solid var(--ss-line); }
 /* 캔버스 최소 높이와 흐름 바가 다 들어가지 않으면(낮은 창, 쌓은 흐름 바) 가운데 열 전체가 세로로 스크롤해 흐름 바 끝 줄에 닿는다.
    넘치지 않으면 hidden과 같은 배치다 */
@@ -75,6 +76,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .ss-left .ss-panel { display: flex; flex-direction: column; min-height: calc(var(--ss-space-xl) * 3); padding: 0 var(--ss-space-md); border-top: 1px solid var(--ss-line); }
 .ss-left .ss-panel:first-child { border-top: 0; }
 .ss-left .ss-panel > .ss-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; margin: 0 calc(var(--ss-space-md) * -1); padding: 0 var(--ss-space-md) var(--ss-space-md); }
+/* 레이어 밖 섹션의 내용 폭은 스크롤 막대가 있어도 같다. 막대가 폭을 줄이면 글 줄이 늘어, 자리가 충분해져도 막대가 남는다. 막대는 오른쪽 여백 위에 놓인다 */
+.ss-left .ss-panel:not([data-panel="layers"]) > .ss-panel-body { overflow-x: hidden; overflow-wrap: anywhere; }
+.ss-left .ss-panel:not([data-panel="layers"]) > .ss-panel-body > * { width: calc(100cqw - var(--ss-space-md) * 2); }
 .ss-left .ss-panel:has(> h2 > .ss-panel-toggle[aria-expanded="false"]) { min-height: var(--ss-space-xl); }
 .ss-left:has(> .ss-panel:first-child > h2 > .ss-panel-toggle[aria-expanded="false"]) { grid-template-rows: auto; }
 .ss-panel-body { padding-bottom: var(--ss-space-md); }

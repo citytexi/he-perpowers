@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "index.html", "layout.html", "states.html"];
+const NAMES = ["inspect.html", "first.html", "index.html", "layout.html", "states.html"];
 const INSTALL = "npx playwright-core install --only-shell chromium";
 
 // 상자 비교 허용 오차(px). 반올림 때문에 생기는 1px 어긋남만 봐 준다
