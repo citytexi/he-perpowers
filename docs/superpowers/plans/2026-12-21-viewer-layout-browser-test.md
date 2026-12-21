@@ -337,3 +337,14 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 - Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음): `.ss-index-table`에 `overflow-x: auto` 추가 → FAIL(`list x 78.8..220.8 outside DIV.ss-index-table (auto/auto) 24..216`).
 
 - Task 6: CI 캐시 복원·저장과 첫 실행 확인은 푸시 전이라 보류. 푸시 후 첫 실행(설치·저장 단계, 셸 기동)과 같은 커밋 재실행(`Cache restored from key: playwright-ubuntu24-…`, 설치·저장 skipped) 로그를 여기에 적는다.
+
+### 분야별 리뷰 반영
+
+- CSS는 고치지 않았다. 고친 단언은 원래 `viewer.css`에서 모두 PASS(21개).
+- 회귀 확인(`viewer.css`를 바꾸고 실행 → 원복, `git diff` 비어 있음):
+  - `.ss-box`의 `gap` 24px → 16px, 14px → 겹침 테스트 FAIL(`next-icon`이 윗 요소 아래 0.54px, -1.47px. 윤곽 띠 4px 필요).
+  - 아이콘·로딩 핀 `transform: translate(-50%, -20px)` → 겹침 테스트 FAIL(-11.44px).
+  - `.ss-stage { min-height: 1px }` → 낮은 창 350·500px FAIL(캔버스 1px, 102.6px < 192px). 700px은 자리가 남아 PASS.
+  - 쌓은 흐름 바 `max-height: none` → 낮은 창 350·500·700px FAIL(`flow bar does not scroll: 441 vs 441`).
+  - `57em` → `55em` → 넘침 테스트 1300px FAIL(`scrollWidth 714 > clientWidth 705`).
+- 스크롤 막대: `--hide-scrollbars`를 빼면 이 맥(설정 "자동", 마우스 연결)에서 막대가 15px을 차지한다(빼기 전 0px). macOS 설정에 따라 달라진다: "항상" 15px, "스크롤할 때" 0px. 0px이면 테스트는 통과하지만 1300px의 막대 몫은 재지 못한다. Linux 러너의 막대 폭은 푸시 뒤 CI에서 확인한다.
