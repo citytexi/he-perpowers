@@ -9,6 +9,7 @@ index.html    화면 목록(test_render_html.ENTRIES: 앱 둘, 현행, 그리지
 removed.html  v0.1.0에서 status-message를 지운 버전(비교 모드에 삭제된 요소가 있다)
 moved.html    직전 버전 outer > feedback-area > status-message, 지금 버전은 status-message를 지우고 outer(> feedback-area)를 brand-area 아래로 옮긴 버전
 layout.html   흐름 바 줄이 많고(진입 6·진출 6, 조건 없는 줄·긴 조건 포함) icon·loading 요소가 있는 버전(브라우저 배치 테스트용)
+states.html   상태 16개(검사 경고도 많다). 왼쪽 패널 섹션 스크롤 브라우저 테스트용
 """
 import os
 import subprocess
@@ -89,6 +90,23 @@ def layout_input():
     return collect(with_v010({M2: model})).inputs[1]
 
 
+def states_input():
+    """fixture 상태 4개 뒤에 step-05~step-16을 더해 16개. 안내를 채우지 않아 검사 경고도 함께 늘어난다."""
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    anchor = "states:\n"
+    start = model.index(anchor) + len(anchor)
+    end = start
+    for line in model[start:].splitlines(True):
+        if line.strip() and not line.startswith(" "):
+            break
+        end += len(line)
+    extra = "".join(f"  - id: step-{n:02d}\n    kind: empty\n    description: 단계 {n}\n"
+                    f"    transitions:\n      - when: 다음 화면으로 이동\n        to: next\n" for n in range(5, 17))
+    out = collect(with_v010({M2: model[:end] + extra + model[end:]})).inputs[1]
+    assert len(out.states) == 16
+    return out
+
+
 def removed_input():
     model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
     start, end = model.index("      - id: status-message\n"), model.index("      - id: retry-button\n")
@@ -137,6 +155,7 @@ def main(out):
         "removed.html": render_screen(removed_input()),
         "moved.html": render_screen(moved_input()),
         "layout.html": render_screen(layout_input()),
+        "states.html": render_screen(states_input()),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")

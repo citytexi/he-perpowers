@@ -105,6 +105,18 @@
     }
   }
 
+  /* 상태 전이 섹션에서 현재 상태가 가려졌으면 보일 만큼만 옮긴다. 섹션 본문만 움직이고 왼쪽 열 전체는 그대로 둔다.
+     상태를 적용할 때와 가려졌던 섹션이 보일 때만 부른다. 창 크기가 바뀔 때는 부르지 않는다(사용자가 스크롤해 둔 위치를 지킨다) */
+  var REVEAL_GAP = 8;   // 노드 둘레에 남기는 틈(px)
+  function revealState() {
+    var box = document.getElementById("ss-panel-states");
+    var node = document.querySelector(".ss-node.is-current");
+    if (!box || !node || !box.clientHeight) { return; }   // 접혔거나 좁은 창에서 감춰져 있다
+    var b = box.getBoundingClientRect(), n = node.getBoundingClientRect();
+    if (n.top < b.top) { box.scrollTop -= b.top - n.top + REVEAL_GAP; }
+    else if (n.bottom > b.bottom) { box.scrollTop += n.bottom - b.bottom + REVEAL_GAP; }
+  }
+
   /* 상태 전환 */
   function applyState(id) {
     current = id;
@@ -128,6 +140,7 @@
     renderProps();
     setZoom(zoom);
     revealCell(id);
+    revealState();
   }
   function gotoState(id) { go(mode, id); }
   function pickCell(target) {
@@ -274,6 +287,7 @@
       sectionBtn.setAttribute("aria-expanded", open ? "true" : "false");
       var sectionBody = document.getElementById(sectionBtn.getAttribute("aria-controls"));
       if (sectionBody) { sectionBody.hidden = !open; }
+      if (open && sectionBody && sectionBody.id === "ss-panel-states") { revealState(); }   // 다른 섹션을 펼칠 때는 사용자가 스크롤해 둔 위치를 지킨다
       return;
     }
     var visChip = t.closest(".ss-vis[data-state]");
@@ -440,6 +454,8 @@
     }
     if (e.key === "Escape") { if (panelsOpen()) { closePanels(true); } else { select(null); } }
     else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      // 스크롤되는 상태 전이·검사 본문에 포커스가 있으면 브라우저 기본 동작(스크롤)에 맡긴다
+      if (e.target.matches && e.target.matches(".ss-panel-body:not(#ss-panel-layers)")) { return; }
       var rows = visibleRows();
       var at = rows.indexOf(document.querySelector(".ss-layer.is-selected"));
       var next = rows[Math.max(0, Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
@@ -462,12 +478,13 @@
     panelsBtn.addEventListener("click", function () {
       var open = body.classList.toggle("is-panels-open");
       panelsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) { revealState(); }
     });
   }
   // 창이 넓어지면 겹쳐 연 패널을 닫는다. resize 리스너(setZoom)와 따로 둔다
   var narrowMq = window.matchMedia ? window.matchMedia("(max-width: 1099px)") : null;
   if (narrowMq) {
-    var onNarrowChange = function (e) { if (!e.matches) { closePanels(false); } };
+    var onNarrowChange = function (e) { if (!e.matches) { closePanels(false); revealState(); } };
     if (narrowMq.addEventListener) { narrowMq.addEventListener("change", onNarrowChange); }
     else if (narrowMq.addListener) { narrowMq.addListener(onNarrowChange); }
   }
