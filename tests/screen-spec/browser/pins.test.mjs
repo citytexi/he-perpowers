@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { EPS, launch, open } from "./harness.mjs";
 
+const OUTLINE = 4; // 요소 아래 윤곽 띠 높이(확대 전 px)
+
 let browser;
 before(async () => { browser = await launch(); });
-after(async () => { await browser.close(); });
+after(async () => { await browser?.close(); });
 
 // layout.html을 1280×800, 기본 확대(맞춤)로 열고 핀을 켠다. 테스트가 끝나면 context를 닫는다
 async function withPage(fn) {
@@ -34,10 +36,10 @@ function pinBox(page, selector) {
       const content = s.boxSizing === "border-box";
       const w = px(s.width) + (content ? 0 : px(s.paddingLeft) + px(s.paddingRight) + px(s.borderLeftWidth) + px(s.borderRightWidth));
       const h = px(s.height) + (content ? 0 : px(s.paddingTop) + px(s.paddingBottom) + px(s.borderTopWidth) + px(s.borderBottomWidth));
-      const tx = s.transform === "none" ? 0 : new DOMMatrixReadOnly(s.transform).e;
+      const { e: tx, f: ty } = new DOMMatrixReadOnly(s.transform === "none" ? "" : s.transform);
       // bottom: calc(100% + 4px)은 패딩 상자 높이 + 4px로 풀려 있다: 핀 바닥 = 패딩 상자 위 - 4px
       const localLeft = el.clientLeft + px(s.left) + tx;
-      const localBottom = el.clientTop + el.clientHeight - px(s.bottom);
+      const localBottom = el.clientTop + el.clientHeight - px(s.bottom) + ty;
       const pin = {
         left: r.left + localLeft * scale,
         right: r.left + (localLeft + w) * scale,
@@ -71,12 +73,14 @@ test("icon and loading pins are centered on their element", async () => {
   });
 });
 
-test("a pin does not overlap the element above it", async () => {
+test("a pin does not overlap the element above it or its outline band", async () => {
   await withPage(async (page) => {
     const items = (await pinBox(page, ".ss-el[data-el]")).filter((i) => !i.horizontal && i.prev);
     assert.ok(items.length > 0, "no visible element with a visible element above it");
-    for (const { id, pin, prev } of items) {
-      assert.ok(pin.top >= prev.bottom - EPS, `${id}: pin top ${pin.top} < element above bottom ${prev.bottom}`);
+    for (const { id, scale, pin, prev } of items) {
+      // DESIGN.md: 윗 요소 아래 0~4px은 윤곽 띠 자리다. 확대 전 px로 견준다
+      const d = (pin.top - prev.bottom) / scale;
+      assert.ok(d >= OUTLINE - EPS, `${id}: pin is ${d} unscaled px below the element above, needs ${OUTLINE}`);
     }
   });
 });

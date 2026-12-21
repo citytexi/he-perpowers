@@ -11,7 +11,7 @@ import { launch, open, rect } from "./harness.mjs";
 const INSTALL = "npx playwright-core install --only-shell chromium";
 let browser;
 before(async () => { browser = await launch(); });
-after(async () => { await browser.close(); });
+after(async () => { await browser?.close(); });
 
 test("opens inspect fixture in a real browser and lays out the flow bar", async () => {
   const { page, errors } = await open(browser, "inspect.html");

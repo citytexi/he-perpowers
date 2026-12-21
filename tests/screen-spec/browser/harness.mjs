@@ -35,7 +35,9 @@ export function fixtures() {
 // 브라우저를 띄운다. 실행 파일이 없으면 건너뛰지 않고, 설치 명령을 담아 실패시킨다
 export async function launch() {
   try {
-    return await chromium.launch();
+    // Playwright는 헤드리스에서 스크롤 막대를 숨긴다. 57em 기준에 든 세로 스크롤 막대 몫을 재려면 막대가 폭을 차지해야 한다
+    // (macOS 스크롤 막대 설정이 "스크롤할 때"면 막대 폭이 0이라 그 몫은 재지 못한다. CI는 Linux다)
+    return await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
   } catch (e) {
     const msg = String(e && e.message);
     if (msg.includes("Executable doesn't exist")) {

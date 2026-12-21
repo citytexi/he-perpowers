@@ -5,7 +5,7 @@ import { EPS, launch, open } from "./harness.mjs";
 
 let browser;
 before(async () => { browser = await launch(); });
-after(async () => { await browser.close(); });
+after(async () => { await browser?.close(); });
 
 test("version menu of the last row with a menu is not clipped at 240px", async () => {
   const { page, errors } = await open(browser, "index.html", { width: 240, height: 600 });

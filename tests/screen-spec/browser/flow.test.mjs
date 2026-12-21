@@ -4,11 +4,11 @@ import { after, before, test } from "node:test";
 import { EPS, launch, open, rect, rects } from "./harness.mjs";
 
 const BAR = ".ss-flow-bar";
-const WIDTHS = [900, 1100, 1280, 1400]; // 900: 패널이 접히는 좁은 창
+const WIDTHS = [900, 1100, 1280, 1300, 1400]; // 900: 패널이 접히는 좁은 창, 1300: 세 칸 최소 폭은 되지만 스크롤 막대 몫이 모자란 폭
 
 let browser;
 before(async () => { browser = await launch(); });
-after(async () => { await browser.close(); });
+after(async () => { await browser?.close(); });
 
 // 페이지를 열고 테스트가 끝나면 context를 닫는다
 async function withPage(opts, fn) {
@@ -86,13 +86,15 @@ for (const height of [350, 500, 700]) {
     await withPage({ width: 1280, height }, async (page) => {
       const stage = await page.locator(".ss-stage").first().evaluate((el) => ({
         height: el.getBoundingClientRect().height,
-        min: parseFloat(getComputedStyle(el).minHeight),
+        min: parseFloat(getComputedStyle(el).getPropertyValue("--ss-space-xl")) * 8, // DESIGN.md: 캔버스 최소 높이는 xl × 8
       }));
-      assert.ok(stage.min > 0, `stage min-height ${stage.min}`);
-      assert.ok(stage.height >= stage.min - EPS, `stage height ${stage.height} < min-height ${stage.min}`);
+      assert.ok(stage.min > 0, `--ss-space-xl × 8 is ${stage.min}`);
+      assert.ok(stage.height >= stage.min - EPS, `stage height ${stage.height} < xl × 8 = ${stage.min}`);
 
       const b = await page.locator(BAR).evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, oy: getComputedStyle(el).overflowY }));
-      if (b.scroll > b.client) assert.ok(["auto", "scroll"].includes(b.oy), `bar overflow-y ${b.oy}`);
+      // 이 픽스처의 흐름 바는 최대 높이를 넘으므로 늘 흐름 바 안에서 스크롤해야 한다
+      assert.ok(b.scroll > b.client + EPS, `flow bar does not scroll: ${b.scroll} vs ${b.client}`);
+      assert.ok(["auto", "scroll"].includes(b.oy), `bar overflow-y ${b.oy}`);
       // scrollTop 대입은 overflow: hidden에서도 움직이므로, 사용자가 스크롤할 수 있는지는 overflow-y로 따로 본다
       const c = await page.locator(".ss-center").evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight, oy: getComputedStyle(el).overflowY }));
       if (c.scroll > c.client) assert.ok(["auto", "scroll"].includes(c.oy), `center overflow-y ${c.oy}`);
