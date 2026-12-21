@@ -332,3 +332,5 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 
 - CSS는 고치지 않았다. 240×600px에서 A-002 메뉴(버전 3개)를 열면 처음부터 PASS: 마지막 항목 가운데 점이 항목 자신에 맞고, overflow가 visible이 아닌 조상 상자 안에 목록이 있다.
 - Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음): `.ss-index-table`에 `overflow-x: auto` 추가 → FAIL(`list x 78.8..220.8 outside DIV.ss-index-table (auto/auto) 24..216`).
+
+- Task 6: CI 캐시 복원·저장과 첫 실행 확인은 푸시 전이라 보류. 푸시 후 첫 실행(설치·저장 단계, 셸 기동)과 같은 커밋 재실행(`Cache restored from key: playwright-ubuntu24-…`, 설치·저장 skipped) 로그를 여기에 적는다.
