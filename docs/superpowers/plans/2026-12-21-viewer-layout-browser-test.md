@@ -303,3 +303,18 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
 ## 진행 기록
 
 (구현 중 채운다: CSS를 고친 경우와 깨졌던 폭·환경, Task 3~5 Step 4 회귀 확인 결과, CI 캐시 확인 로그)
+
+### Task 3: 흐름 바 배치 (`flow.test.mjs`, 12개)
+
+- CSS는 고치지 않았다. 넘침·칸 정렬(900·1100·1280·1400px)과 현재 노드(1600px, 3열 전제 확인)는 처음부터 PASS.
+- 낮은 창 테스트는 계획 그대로("창 높이 350·500px에서 흐름 바 바닥이 창 안")면 FAIL이었다: 1280px 폭에서 흐름 바 `bottom` 589.4px, 창 350·500px. 700px에서는 PASS.
+  - 원인: 흐름 바는 `center-bottom` 안의 `.ss-panel`(줄지 않는 블록)에 들어 있다. `center-bottom`은 `min-height: 0`으로 18px까지 줄지만 안의 패널은 257px 그대로 넘친다. 가운데 열(`.ss-center`, `overflow-y: auto`)의 `scrollHeight`가 536px로 늘어 가운데 열이 스크롤한다.
+  - 이는 DESIGN.md의 의도된 규칙이다(#91 "낮은 창: 가운데 열이 늘 세로로 스크롤한다. 창이 낮아도 흐름 바 끝 줄에 닿는다"). #92의 원래 확인 항목도 "창 높이 350~700px에서 흐름 바 끝 줄에 닿는다"이다. 스펙 5절 4번("흐름 바가 창 바닥 안에 들어오고 흐름 바 안에서 스크롤")은 #91 리뷰 전 동작을 옮긴 문장이다. 350px에서 그대로 맞추면 흐름 바 내용 높이가 약 1px로 줄어 쓸 수 없다.
+  - 그래서 CSS 대신 단언을 #92·DESIGN.md 의도로 고쳤다: 캔버스가 최소 높이를 지키고, 흐름 바와 가운데 열이 넘치면 `overflow-y`가 auto/scroll이며, 둘을 끝까지 스크롤한 뒤 흐름 바 바닥과 마지막 노드가 창 안·흐름 바 안에 있다. **사용자 확인 필요**: 스펙 문장대로 "흐름 바만 스크롤"로 되돌릴지.
+- Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음):
+  - `@container (max-width: 57em)` 블록 삭제 → 넘침 테스트 1100·1280px FAIL (900·1400px은 PASS: 900은 패널이 접혀 캔버스가 넓고, 1400은 원래 3열).
+  - `.ss-flow-col.is-me { position: sticky; … }` 삭제 → 현재 노드 테스트 FAIL.
+  - `grid-column: 1`·`grid-column: 2` 두 줄 삭제 → 칸 정렬 테스트 4개 폭 모두 FAIL.
+  - `[data-slot="center-bottom"]`의 `min-height: 0` 삭제 → FAIL 없음. 위 원인대로 줄어드는 것은 `center-bottom` 상자뿐이고 흐름 바 배치는 같아, 지금 CSS에서 효과가 없는 선언이다. 대신 아래 둘을 확인했다.
+  - (추가) `.ss-center`의 `overflow-y: auto` → `hidden` → 350·500px FAIL. 처음엔 PASS였다(코드의 `scrollTop` 대입은 hidden에서도 움직인다). 그래서 가운데 열 `overflow-y` 단언을 더했다.
+  - (추가) `.ss-stage`의 `min-height` 삭제 → 낮은 창 3개 FAIL. `.ss-flow-bar`의 `overflow: auto` → `visible` → 낮은 창 3개 FAIL.
