@@ -150,7 +150,7 @@ components:
 
 # screen-spec 뷰어 디자인
 
-이 파일은 `screen-spec render`가 만드는 화면 뷰어의 디자인 기준이다. 렌더러 입력이 아니다. 뷰어 모양은 `renderer/assets/viewer.css`의 바이트로만 정해지고, `tests/screen-spec/test_viewer_design.py`가 두 파일이 맞는지 본다. 이 파일의 설명만 고친 PR은 `RENDERER_VERSION`을 올리지 않는다.
+이 파일은 `screen-spec render`가 만드는 화면 뷰어의 디자인 기준이다. 렌더러 입력이 아니다. 뷰어 모양은 `renderer/assets/viewer.css`의 바이트로만 정해지고, `tests/screen-spec/test_viewer_design.py`가 두 파일이 맞는지 본다. 이 파일의 설명만 고친 PR은 `RENDERER_VERSION`을 올리지 않는다. 배치 규칙(흐름 바 쌓기·sticky·칸 정렬, 핀 위치·간격, 목록 표 폭)을 바꾸면 `tests/screen-spec/browser/`의 해당 테스트도 함께 고친다.
 
 ## Overview
 

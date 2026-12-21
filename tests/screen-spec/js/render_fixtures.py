@@ -8,6 +8,7 @@ list.html     inspect.html 모델에 목록 요소 하나를 더한 버전(비�
 index.html    화면 목록(test_render_html.ENTRIES: 앱 둘, 현행, 그리지 못함, 버전 셋)
 removed.html  v0.1.0에서 status-message를 지운 버전(비교 모드에 삭제된 요소가 있다)
 moved.html    직전 버전 outer > feedback-area > status-message, 지금 버전은 status-message를 지우고 outer(> feedback-area)를 brand-area 아래로 옮긴 버전
+layout.html   흐름 바 줄이 많고(진입 6·진출 6, 조건 없는 줄·긴 조건 포함) icon·loading 요소가 있는 버전(브라우저 배치 테스트용)
 """
 import os
 import subprocess
@@ -54,6 +55,38 @@ def list_input():
     anchor = "      - id: retry-button\n"
     assert model.count(anchor) == 1
     return collect(with_v010({M2: model.replace(anchor, LIST_EL + anchor)})).inputs[1]
+
+
+def layout_input():
+    """흐름 바 진입 6줄·진출 6줄(각 셋째는 조건 없음, 진출 하나는 조건 글이 길다)과 brand-area 끝의 icon·loading."""
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    flow_start, flow_end = model.index("entry:\n"), model.index("elements:\n")
+    long_when = "앱 버전이 지원 범위이고 로그인 토큰이 유효하며 약관 동의와 권한 안내가 모두 끝난 상태에서 서버 점검 공지도 없고 네트워크도 안정적이어서 바로 홈으로 이동함"
+    # 조건 없는 줄은 when: ''로 만든다(빈 문자열은 모델 검사를 통과하고, 뷰어는 .ss-flow-when 없이 그린다. #91 정렬 회귀가 이 경로였다)
+    entry = ["entry:\n"]
+    for when in ["앱 아이콘으로 실행", "푸시 알림으로 실행", "", "딥링크로 실행", "위젯으로 실행", "다른 앱에서 실행"]:
+        entry.append(f"  - when: {when!r}\n    from: [external]\n" if when == "" else f"  - when: {when}\n    from: [external]\n")
+    out = ["next:\n"]
+    for to, when in [("H-001", long_when), ("A-002", "로그인 토큰이 없거나 만료됨"), ("A-003", ""),
+                     ("B-001", "앱 버전이 지원 범위 밖임"), ("B-002", "서버 점검 중임"), ("C-001", "첫 실행임")]:
+        out.append(f"  - when: {when!r}\n    " if when == "" else f"  - when: {when}\n    ")
+        out.append(f"to: [{to}]\n    transition: replace\n")
+    anchor = "          animation: {kind: lottie, duration_ms: 3500, loop: false}\n"
+    assert model.count(anchor) == 1
+    extra = """      - id: next-icon
+        type: icon
+        visible_in: [default, loading, check-failed, offline]
+        props:
+          name: chevron-right
+      - id: wait-indicator
+        type: loading
+        visible_in: [default, loading, check-failed, offline]
+        props:
+          indicator: spinner
+"""
+    model = model[:flow_start] + "".join(entry) + "".join(out) + model[flow_end:]
+    model = model.replace(anchor, anchor + extra)
+    return collect(with_v010({M2: model})).inputs[1]
 
 
 def removed_input():
@@ -103,6 +136,7 @@ def main(out):
         "index.html": render_index(ENTRIES),
         "removed.html": render_screen(removed_input()),
         "moved.html": render_screen(moved_input()),
+        "layout.html": render_screen(layout_input()),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")
