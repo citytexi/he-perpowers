@@ -74,8 +74,9 @@ def strip_overlay(s):
 
 
 def lint_overlay(edits=None):
-    root, _ = make_repo(tempfile.mkdtemp(prefix="ss-overlay-"), with_overlay(edits), git=False)
-    return lintcase.lint(root, None, rules=("SS-",))
+    with tempfile.TemporaryDirectory(prefix="ss-overlay-") as tmp:
+        root, _ = make_repo(tmp, with_overlay(edits), git=False)
+        return lintcase.lint(root, None, rules=("SS-",))
 
 
 def nested_lint_lines():
@@ -84,9 +85,9 @@ def nested_lint_lines():
     old = "      - id: sort-newest\n        type: button\n        props:\n          label: 최신순\n"
     text = model_text("v0.1.0")
     assert text.count(old) == 1
-    root, _ = make_repo(tempfile.mkdtemp(prefix="ss-overlay-"), with_overlay({MODEL_010: text.replace(old, inner)}),
-                        git=False)
-    return lintcase.lint_lines(root, None)[1]
+    with tempfile.TemporaryDirectory(prefix="ss-overlay-") as tmp:
+        root, _ = make_repo(tmp, with_overlay({MODEL_010: text.replace(old, inner)}), git=False)
+        return lintcase.lint_lines(root, None)[1]
 
 
 def as_version(version):
@@ -204,15 +205,18 @@ class DraftTest(unittest.TestCase):
                          ["버전\tv0.1.0", "바뀐 ID\t~delete-dialog, ~saved-toast, ~sort-sheet, ~undo-snackbar"])
 
     def test_version_only_change_is_patch(self):
-        model = model_text("v0.0.1").replace('"0.2"', '"0.3"', 1).replace("version: v0.0.1", "version: v0.0.2", 1)
+        base = model_text("v0.0.1")
+        self.assertEqual(base.count('"0.2"'), 1)
+        model = base.replace('"0.2"', '"0.3"', 1).replace("version: v0.0.1", "version: v0.0.2", 1)
         doc = overlaycase.doc_text("v0.0.1").replace("v0.0.1", "v0.0.2")
         self.assertEqual(self.bump_lines("v0.0.2", model, doc), ["버전\tv0.0.2", "바뀐 ID\t없음"])
 
     def test_save_03(self):
         # A-001 v0.1.0 fixture를 0.3으로 적은 초안을 저장한다
+        fixture = (lintcase.FIXTURE02 / (lintcase.STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+        self.assertEqual(fixture.count('"0.2"'), 1)
         edits = {lintcase.MODEL_DIR.replace("raw", "drafts") + lintcase.STEM02 + ".screen.yaml":
-                 (lintcase.FIXTURE02 / (lintcase.STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
-                 .replace('"0.2"', '"0.3"', 1),
+                 fixture.replace('"0.2"', '"0.3"', 1),
                  lintcase.MODEL_DIR.replace("raw", "drafts") + lintcase.STEM02 + ".md":
                  (lintcase.FIXTURE02 / (lintcase.STEM02 + ".md")).read_text(encoding="utf-8")}
         root, _ = make_repo(Path(self.tmp) / "r", edits, git=True)

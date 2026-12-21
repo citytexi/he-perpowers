@@ -90,6 +90,11 @@ class ValidateTest(unittest.TestCase):
         with self.assertRaises(UnsupportedKeyword):
             check_schema({"$ref": "other.json#/x"})
 
+    def test_schemas_use_only_supported_keywords(self):
+        for version in ("0.2", "0.3"):
+            with self.subTest(version=version):
+                check_schema(model_schema.load_schema(version))
+
     def test_schema_uses_only_supported(self):
         schema = model_schema.load_schema()
         check_schema(schema)
