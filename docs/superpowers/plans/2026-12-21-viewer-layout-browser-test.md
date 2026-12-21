@@ -318,3 +318,12 @@ test("version menu of the last row with a menu is not clipped at 240px", async (
   - `[data-slot="center-bottom"]`의 `min-height: 0` 삭제 → FAIL 없음. 위 원인대로 줄어드는 것은 `center-bottom` 상자뿐이고 흐름 바 배치는 같아, 지금 CSS에서 효과가 없는 선언이다. 대신 아래 둘을 확인했다.
   - (추가) `.ss-center`의 `overflow-y: auto` → `hidden` → 350·500px FAIL. 처음엔 PASS였다(코드의 `scrollTop` 대입은 hidden에서도 움직인다). 그래서 가운데 열 `overflow-y` 단언을 더했다.
   - (추가) `.ss-stage`의 `min-height` 삭제 → 낮은 창 3개 FAIL. `.ss-flow-bar`의 `overflow: auto` → `visible` → 낮은 창 3개 FAIL.
+
+### Task 4: 와이어프레임 ID 핀 (`pins.test.mjs`, 2개)
+
+- CSS는 고치지 않았다. 1280×800, 기본 확대(맞춤, 배율 약 0.5)에서 두 테스트 모두 처음부터 PASS.
+- 핀 상자 계산: `::before`는 DOM 상자가 없어 `getComputedStyle(el, "::before")`의 `width`·`height`·`left`·`bottom`(px로 풀린 값)과 `transform` 행렬의 `e`로 요소 패딩 상자 기준 위치를 구하고, 프레임이 `transform: scale`로 줄어 있어 요소 상자 폭 / `offsetWidth` 배율을 곱한다.
+- 대상: 가운데 테스트는 보이는 아이콘·로딩(next-icon, wait-indicator), 겹침 테스트는 세로 배치에서 바로 앞 형제가 보이는 요소(next-icon, wait-indicator, feedback-area 등).
+- Step 4 회귀 확인(되돌리고 실행 → 원복, `git diff` 비어 있음):
+  - `.ss-el.ss-icon::before, .ss-el.ss-loading::before, …{ left: 50%; transform: translateX(-50%); }` 줄 삭제 → 가운데 테스트 FAIL(`next-icon: pin center off by -3.59`), 겹침 테스트는 PASS.
+  - `.ss-wire, .ss-wire-before`와 `.ss-box`의 `gap`을 `xl` → `xs` → 겹침 테스트 FAIL(`next-icon: pin top 235.29 < element above bottom 241.02`), 가운데 테스트는 PASS.
