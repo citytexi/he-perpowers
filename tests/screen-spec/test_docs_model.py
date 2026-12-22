@@ -14,7 +14,7 @@ if str(PLUGIN / "scripts") not in sys.path:
     sys.path.insert(0, str(PLUGIN / "scripts"))
 
 from screen_spec.model import readiness  # noqa: E402
-from screen_spec.model.schema import ELEMENT_TYPES  # noqa: E402
+from screen_spec.model.schema import ELEMENT_TYPES, OVERLAY_KINDS, SCHEMA_VERSION  # noqa: E402
 
 DOC = PLUGIN / "docs" / "screen-model.md"
 FX = Path(__file__).resolve().parent / "fixtures" / "model-0.2" / "A-001-스플래시-기획-v0.1.0.screen.yaml"
@@ -68,6 +68,17 @@ class DocsModelTest(unittest.TestCase):
             row = re.search(rf"^\| {rule} \| (\S+) \|", text, re.M)
             self.assertIsNotNone(row, f"storage-rules.md DS 표에 {rule}가 없다")
             self.assertEqual(row.group(1), level, f"{rule} 수준이 문서와 다르다")
+
+    def test_overlay_documented(self):
+        section = self.text.split("### `overlay`", 1)[1].split("\n### ", 1)[0]
+        for word in (*OVERLAY_KINDS, "blocks_behind", "close_on_outside"):
+            self.assertIn(f"`{word}`", section)
+
+    def test_current_schema_version(self):
+        self.assertIn(f'지금 형식은 `schema_version: "{SCHEMA_VERSION}"`다', self.text)
+        rules = (PLUGIN / "docs" / "storage-rules.md").read_text(encoding="utf-8")
+        self.assertIn("overlay는 최상위 요소에만 쓴다", rules)
+        self.assertIn("(바깥 누름) → ", rules)
 
 
 if __name__ == "__main__":
