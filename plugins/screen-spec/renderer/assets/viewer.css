@@ -453,6 +453,8 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
 .is-overlay > .ss-box { border: 1px solid var(--ss-wire-line); background: var(--ss-wire-bg); }
 .is-overlay.is-unspecified > .ss-box { border-style: dashed; }
 .is-overlay > .ss-box.is-scroll { border-right: 3px solid var(--ss-wire-border); }
+/* 가로 배치의 버튼·링크는 내용 폭(flex: none)이라 끊을 수 없는 긴 문구가 면 밖으로 나간다. 면 폭까지만 넓힌다 */
+.is-overlay .ss-box.direction-horizontal > .ss-el { max-width: 100%; }
 /* 바텀시트: 위 모서리만 둥글고 손잡이 막대가 있다. 막대(위 8~12px) 아래에 첫 자식의 핀 자리(lg)를 남긴다 */
 .is-bottom-sheet > .is-overlay, .is-bottom-sheet > .is-overlay > .ss-box { border-radius: var(--ss-radius-wire-frame) var(--ss-radius-wire-frame) 0 0; }
 .is-bottom-sheet > .is-overlay > .ss-box { padding-top: calc(var(--ss-space-md) + var(--ss-space-lg)); }

@@ -12,8 +12,12 @@ layout.html   흐름 바 줄이 많고(진입 6·진출 6, 조건 없는 줄·�
 states.html   상태 16개(검사 경고도 많다). 왼쪽 패널 섹션 스크롤 브라우저 테스트용
 overlay.html  겹쳐 뜨는 요소 넷이 있는 H-001 v0.1.0(비교 가능. 직전 버전에는 overlay가 없다)
 overlay-removed.html  overlay.html에서 delete-dialog를 지운 H-001 v0.2.0(비교 모드에 삭제된 겹침 요소가 있다)
+overlay-plain.html  overlay.html의 v0.1.0에서 overlay만 뺀 버전(본문 배치 비교용)
+overlay-long.html   overlay.html의 v0.1.0에 본문 요소 30개(sort 상태 제외)와 시트 버튼 20개를 더하고, 본문·다이얼로그·토스트·스낵바에 끊을 수 없는 200자 문구를 넣고
+                    스낵바를 가로 배치로 바꾼 버전(브라우저 배치 테스트용)
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +27,7 @@ sys.dont_write_bytecode = True
 TESTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TESTS))
 import lintcase  # noqa: E402
-from overlaycase import overlay_input  # noqa: E402
+from overlaycase import HDIR, model_text, overlay_input, stem  # noqa: E402
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
 from lintcase import CLI, FIXTURE02, M2, STEM02, bump, make_repo, with_v010  # noqa: E402
 from screen_spec.render.html_viewer import render_index, render_screen  # noqa: E402
@@ -136,6 +140,32 @@ def moved_input():
     return collect(moved_in).inputs[-1]
 
 
+def overlay_plain_input():
+    model, n = re.subn(r"^    overlay:\n(?:      .*\n)+", "", model_text("v0.1.0"), flags=re.M)
+    assert n == 4
+    return overlay_input("v0.1.0", {HDIR + stem("v0.1.0") + ".screen.yaml": model})
+
+
+def overlay_long_input():
+    """본문 줄은 sort에 넣지 않는다. 그 상태에서는 본문이 짧아서 프레임을 늘리는 것이 시트뿐이다."""
+    unbreakable = "a" * 200
+    body = "".join(f"  - id: body-line-{n:02d}\n    type: text\n    visible_in: [default, confirm-delete, saved, deleted]\n"
+                   f"    props:\n      text: {unbreakable if n == 1 else f'할 일 {n}'}\n" for n in range(1, 31))
+    buttons = "".join(f"      - id: sort-option-{n:02d}\n        type: button\n        props:\n          label: 정렬 기준 {n}\n"
+                      for n in range(3, 21))
+    model = model_text("v0.1.0")
+    for old, new in [("  - id: delete-dialog\n", body + "  - id: delete-dialog\n"),
+                     ("  - id: saved-toast\n", buttons + "  - id: saved-toast\n"),
+                     ("text: 이 할 일을 삭제할까요?", "text: " + unbreakable),
+                     ("text: 저장했어요", "text: " + unbreakable),
+                     ("label: 되돌리기", "label: " + unbreakable),
+                     ("      kind: snackbar\n      blocks_behind: false\n",
+                      "      kind: snackbar\n      blocks_behind: false\n    layout:\n      direction: horizontal\n")]:
+        assert model.count(old) == 1, old
+        model = model.replace(old, new)
+    return overlay_input("v0.1.0", {HDIR + stem("v0.1.0") + ".screen.yaml": model})
+
+
 def diff_html():
     with tempfile.TemporaryDirectory(prefix="ss-js-diff-") as tmp:
         root, _ = make_repo(Path(tmp) / "r", with_v010())
@@ -161,6 +191,8 @@ def main(out):
         "states.html": render_screen(states_input()),
         "overlay.html": render_screen(overlay_input("v0.1.0")),
         "overlay-removed.html": render_screen(overlay_input("v0.2.0")),
+        "overlay-plain.html": render_screen(overlay_plain_input()),
+        "overlay-long.html": render_screen(overlay_long_input()),
     }
     for name, text in pages.items():
         (out / name).write_text(text, encoding="utf-8", newline="\n")
