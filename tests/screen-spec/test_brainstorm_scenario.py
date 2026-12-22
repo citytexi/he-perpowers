@@ -48,7 +48,7 @@ class ProcedureTest(unittest.TestCase):
                        "screen-spec diff A-001 --from v0.0.2 --to v0.1.0",
                        "--exclude .git/", "--exclude build/", "1-splash-new.md", "## 사례 7"):
             self.assertIn(needle, readme)
-        for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8"):
+        for case in ("1", "2", "3", "4", "5", "6", "7", "8a", "8", "9"):
             self.assertRegex(readme, rf"(?m)^\| {re.escape(case)} \|")  # 기준표 행
 
     def test_scripts(self):
@@ -56,7 +56,8 @@ class ProcedureTest(unittest.TestCase):
                 "5-splash-patch.md": ("v0.0.2", "없음", "<<END>>"),
                 "6-splash-minor.md": ("v0.1.0", "<<END>>"),
                 "7-login-next-splash.md": ("v1.0.0", "~entry", "<<END>>"),
-                "8a-login-abandon.md": ("그만", "<<END>>")}
+                "8a-login-abandon.md": ("그만", "<<END>>"),
+                "9-todo-overlay.md": ("다이얼로그", "바텀시트", "토스트", "바깥", "물을 때만", "<<END>>")}
         for name, needles in need.items():
             body = (SCN / "input" / name).read_text(encoding="utf-8")
             for n in needles:
@@ -82,6 +83,28 @@ class ProcedureTest(unittest.TestCase):
             self.assertIn("`미확정` 번호만 답한다", body, f.name)
             self.assertIn("같은 결정(같은 값·같은 대상)을 말하는", body, f.name)
             self.assertNotIn("뜻이 같은 추천 예시", body, f.name)
+
+    def test_case9_shares_common_rules(self):
+        # 사례 9 대본의 공통 규칙은 1-splash-new.md와 글자까지 같다(#93). 확인 질문의 "단," 뒤는 사례 1만의 예외다
+        splash = (SCN / "input" / "1-splash-new.md").read_text(encoding="utf-8").splitlines()
+        todo = (SCN / "input" / "9-todo-overlay.md").read_text(encoding="utf-8").splitlines()
+        confirm = next(l for l in splash if l.startswith("- 이어 가기·등록·대상 화면 확인 질문"))
+        self.assertIn(confirm.split(" 단, ")[0], todo)
+        self.assertIn(next(l for l in splash if l.startswith("- 선택지가 있는 질문:")), todo)
+
+    def test_case9_criteria_and_limits(self):
+        # 기준 일곱 개와 멈춤 규칙은 돌리기 전에 정한다(#93 설계 9절)
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        sec = readme[readme.index("### 사례 9 기준"):readme.index("\n## 입력")]
+        self.assertEqual(re.findall(r"(?m)^(\d+)\. ", sec), [str(n) for n in range(1, 8)])
+        for needle in ("돌리기 시작한 뒤에는 늘리지 않는다", "모두 3회까지다", "사례마다 2회까지다"):
+            self.assertIn(needle, readme)
+
+    def test_case9_commands(self):
+        readme = (SCN / "README.md").read_text(encoding="utf-8")
+        for needle in ("W4=", '--script "$SCN/input/9-todo-overlay.md"', "result-9/"):
+            self.assertIn(needle, readme)
+        self.assertIn('for w in "$W1" "$W2" "$W3"; do', readme)  # 사례 8에는 W4를 넣지 않는다
 
     def test_category_close_check_item(self):
         readme = (SCN / "README.md").read_text(encoding="utf-8")

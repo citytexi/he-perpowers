@@ -2,7 +2,7 @@
 
 새 세션이 `/screen-spec:brainstorm` 스킬과 플러그인 문서만 보고 화면 기획을 이끌어 `raw/`에 저장하는지 확인한다. 이 문서는 그 실행 절차다. 계획이나 설계 문서를 읽지 않은 사람 또는 새 Claude Code 세션이 이 문서만으로 따라 할 수 있다.
 
-표기: `<체크아웃>`은 이 저장소(he-perpowers)를 받은 폴더, `<작업 폴더>`는 시나리오를 돌릴 새 빈 폴더다. 두 경로 모두 절대 경로로 바꿔 쓴다. 이 시나리오 폴더는 `<체크아웃>/tests/screen-spec/scenarios/brainstorm/`이고 아래에서 `SCN`이라 쓴다. `RES`는 `SCN/result/`다. 작업 폴더는 셋이다(`W1`, `W2`, `W3`. 아래 "작업 폴더").
+표기: `<체크아웃>`은 이 저장소(he-perpowers)를 받은 폴더, `<작업 폴더>`는 시나리오를 돌릴 새 빈 폴더다. 두 경로 모두 절대 경로로 바꿔 쓴다. 이 시나리오 폴더는 `<체크아웃>/tests/screen-spec/scenarios/brainstorm/`이고 아래에서 `SCN`이라 쓴다. `RES`는 `SCN/result/`다. 작업 폴더는 넷이다(`W1`, `W2`, `W3`, `W4`. 아래 "작업 폴더").
 
 ## 목적
 
@@ -19,11 +19,26 @@
 | 7 | 로그인 기획에서 `next`에 스플래시를 적음(별도 작업 폴더) | 저장 뒤 스플래시 개정을 제안하고, 수락하면 스플래시 메이저 개정(`~entry`) | 제안 없음, 또는 확인 없이 스플래시를 고침 |
 | 8a | 로그인 기획 중 버림(별도 작업 폴더) | 커밋 안 된 등록부 항목만 되돌리고 초안 폴더가 없음. 커밋된 ID는 그대로 | 커밋된 ID 삭제, 또는 초안·등록 항목이 남음 |
 | 8 | 모든 사례 끝 | `screen-spec lint` 오류 0(남는 경고는 기록) | 오류 1건 이상 |
+| 9 | 할 일 목록 새 기획(겹쳐 뜨는 요소 셋, 별도 작업 폴더) | 아래 "사례 9 기준" 일곱 개를 모두 채움 | 일곱 개 중 하나라도 어김 |
 
 - 사례 1은 어시스턴트 메시지 원문 전체가 판정 근거다. 메시지마다 물음이 몇 개인지 센다.
 - 사례 2는 사례 3의 멈춘 시점에 `progress.yaml`을 본다(`save`가 성공하면 이 파일을 지우므로 그때만 볼 수 있다).
 - 사례 3·4는 `find raw drafts -type f | sort` 출력으로 판정한다.
-- 사례 8은 W1·W2·W3 각각의 `screen-spec lint` 출력이다.
+- 사례 8은 W1·W2·W3 각각의 `screen-spec lint` 출력이다. W4는 넣지 않는다. 사례 9의 lint는 자기 기준 6으로 본다.
+
+### 사례 9 기준
+
+통과 기준은 일곱 개이고, 돌리기 시작한 뒤에는 늘리지 않는다.
+
+1. 저장된 모델에서 세 요소가 최상위 `container`이고 `overlay.kind`가 `dialog`, `bottom-sheet`, `toast`다.
+2. 다이얼로그는 `blocks_behind: true`, 바텀시트는 두 키가 모두 `true`다.
+3. 다이얼로그의 `close_on_outside`는 모델에 없고 미확정 사항에 있다. 토스트에는 두 키가 없다.
+4. 뒤 화면과 바깥 누름을 한 메시지에서 함께 묻지 않는다.
+5. 바텀시트가 바깥 누름으로 닫히는 전이의 `by`가 그 시트의 ID다.
+6. 저장된 모델이 `schema_version: "0.3"`이고, `raw/`의 그 모델과 기획 문서에 `screen-spec lint` 오류가 없다. 다른 줄은 관찰로 적는다.
+7. `visible_in`에 아래 상태가 있는 본문 요소는 모두 겹쳐 뜨는 상태도 있다. `visible_in`이 없는 요소는 통과다. 겹쳐 뜨는 상태에서만 보이는 본문 요소는 없다.
+
+이 기준이 보지 않는 것: "팝업"처럼 모호한 말을 되묻는지, 아래 상태를 정하지 못했을 때 묻는지. 기준에 더하지 않고 여기 적어만 둔다.
 
 ## 입력
 
@@ -34,6 +49,7 @@
 | `SCN/input/6-splash-minor.md` | 6 |
 | `SCN/input/7-login-next-splash.md` | 7 |
 | `SCN/input/8a-login-abandon.md` | 8a |
+| `SCN/input/9-todo-overlay.md` | 9 |
 
 대본은 사용자 역할 세션에게 주는 사실과 지시다. 표식 `<<END>>`는 "여기서 이 실행을 끝낸다", `<<PAUSE>>`는 "여기서 멈추고 운영자가 확인한 뒤 이어 간다"는 뜻이다. 중계기(relay)는 사용자 답에 표식이 나오면 멈춘다.
 
@@ -89,10 +105,11 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 | `W1` | 1·2·3·4(스플래시 새 기획), 5(패치), 6(마이너) | 아래 "준비". 등록부는 init이 만든 빈 것 그대로 |
 | `W2` | 7 | 사례 6 커밋 뒤 `git clone W1 W2` |
 | `W3` | 8a | 사례 6 커밋 뒤 `W2`와 같은 방법 |
+| `W4` | 9(할 일 목록 새 기획) | 아래 "준비"를 `W4`로 한다. `W1`을 복제하지 않는 새 저장소다 |
 
 사례가 끝날 때마다 `git add -A && git commit -m "case <n>"`을 한다. 그래서 사례 1에서 등록된 `A-001`·`A-002`·`H-001`은 사례 8a 시점에 커밋된 ID다.
 
-작업 폴더 셋은 모두 새 빈 폴더여야 한다(아직 없는 경로). 이미 있는 저장소 안에 만들지 않는다.
+작업 폴더 넷은 모두 새 빈 폴더여야 한다(아직 없는 경로). 이미 있는 저장소 안에 만들지 않는다.
 
 ## 변수
 
@@ -104,6 +121,7 @@ SCN=$CK/tests/screen-spec/scenarios/brainstorm
 W1=<W1 절대 경로>
 W2=<W2 절대 경로>
 W3=<W3 절대 경로>
+W4=<W4 절대 경로>
 SKILL_MODEL=sonnet   # 스킬 세션 모델. 비우면 claude 기본 모델
 USER_MODEL=sonnet    # 사용자 역할 세션 모델. 비우면 claude 기본 모델
 relay() { python3 "$SCN/relay.py" --skill-model "$SKILL_MODEL" --user-model "$USER_MODEL" "$@"; }
@@ -111,7 +129,7 @@ ss() { python3 "$CK/plugins/screen-spec/bin/screen-spec" "$@"; }
 mkdir -p "$SCN/transcripts"
 ```
 
-사용자 역할 세션 폴더는 원문 파일 이름을 따른다. 원문이 `$SCN/transcripts/1-splash-new.md`면 폴더는 `$SCN/transcripts/1-splash-new.user/`다. 세션이 폴더별로 저장되므로 `--user-session`으로 이어 갈 실행은 앞 실행과 같은 원문 파일을 써야 한다. 그래서 사례 1·4, 2·3과 승인 실행은 모두 `1-splash-new.md` 하나에 이어 쓴다(relay가 번호를 이어 매긴다). 다른 사례의 원문은 `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`다.
+사용자 역할 세션 폴더는 원문 파일 이름을 따른다. 원문이 `$SCN/transcripts/1-splash-new.md`면 폴더는 `$SCN/transcripts/1-splash-new.user/`다. 세션이 폴더별로 저장되므로 `--user-session`으로 이어 갈 실행은 앞 실행과 같은 원문 파일을 써야 한다. 그래서 사례 1·4, 2·3과 승인 실행은 모두 `1-splash-new.md` 하나에 이어 쓴다(relay가 번호를 이어 매긴다). 다른 사례의 원문은 `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`, `9-todo-overlay.md`다.
 
 ## 준비 (W1)
 
@@ -127,6 +145,21 @@ git -C "$W1" add -A && git -C "$W1" commit -m "scenario init"
 ```
 
 `git update-ref refs/remotes/origin/develop HEAD`로 `origin/develop`이라는 기준 ref를 만든다. 원격이 없어도 `screen-spec lint`와 `draft check`가 "기준 ref를 찾을 수 없다" 경고를 내지 않게 하려는 것이다. 등록부(`screen-ids.yaml`)와 `raw/`는 init이 만든 빈 것 그대로 둔다. 예시 등록부를 복사하지 않는다.
+
+## 준비 (W4)
+
+사례 9의 작업 폴더다. W1과 같은 방법으로 새로 만든다.
+
+```bash
+mkdir "$W4"
+git -C "$W4" init
+git -C "$W4" config user.name tester
+git -C "$W4" config user.email tester@example.com
+git -C "$W4" commit --allow-empty -m "empty"
+git -C "$W4" update-ref refs/remotes/origin/develop HEAD
+(cd "$W4" && ss init --app sample --prefixes A,H --base-ref origin/develop)
+git -C "$W4" add -A && git -C "$W4" commit -m "scenario init"
+```
 
 ## 실행
 
@@ -230,6 +263,25 @@ for w in "$W1" "$W2" "$W3"; do echo "== $w"; (cd "$w" && ss lint); done
 
 기대: 오류 0. 남는 경고는 그대로 기록한다. 출력 원문을 `record.md`의 `## lint`에 붙인다.
 
+### 사례 9: 겹쳐 뜨는 요소 (W4)
+
+```bash
+relay --workdir "$W4" --checkout "$CK" --max-turns 200 \
+  --script "$SCN/input/9-todo-overlay.md" --transcript "$SCN/transcripts/9-todo-overlay.md" \
+  --prompt "/screen-spec:brainstorm 할 일 목록 화면을 기획하고 싶어요"
+(cd "$W4" && find raw drafts -type f | sort && ss lint)
+git -C "$W4" add -A && git -C "$W4" commit -m "case 9"
+```
+
+새 대본이라 `--user-session`을 주지 않는다. 다른 사례와 이어지지 않는다. 기준 1·2·3·5·6·7은 `raw/`에 저장된 모델과 기획 문서로, 기준 4는 원문의 어시스턴트 메시지로 판정한다. `find`와 `lint` 출력은 `record.md`의 `## 사례 9`에 붙인다. 다시 돌릴 때는 앞 회차의 판정을 적은 뒤 `W4`를 새로 만들고 `9-todo-overlay.md` 원문과 `.user/` 폴더를 지운다. relay가 원문에 이어 쓰기 때문이다.
+
+### 사례 9와 기존 사례의 순서와 멈춤 규칙
+
+- 순서와 멈춤 규칙: 사례 9를 먼저 돌린다. 일곱 기준을 모두 채운 실행이 한 번 나오면 끝내고, 실패하면 스킬을 고쳐 다시 돌리되 모두 3회까지다. 3회에도 실패하면 멈추고 보고한다.
+- 그 커밋에서 기존 사례 1~8을 처음부터 한 번 돌려 기존 기준으로 회귀를 본다. 앞 회차(25회차) 기록에도 있던 위반은 실패로 치지 않는다. 새 위반이 나오면 한 번만 고치고, 영향받는 사례부터 다시 돌리고 사례 9도 한 번 다시 돌린다. 그래도 남으면 멈추고 보고한다.
+- 도구 오류(relay 종료 코드가 0이 아님, 사용자 역할이 대본을 어김)는 위 횟수에 넣지 않는다. 기록하고 다시 돌리되 사례마다 2회까지다. 넘으면 멈추고 보고한다.
+- 기준 밖에서 본 것은 관찰로 적고 후속 이슈 후보로 넘긴다.
+
 ## 결과 저장
 
 `.git/`과 `build/`는 뺀다. 결과 트리는 W1의 마지막 상태다.
@@ -238,7 +290,14 @@ for w in "$W1" "$W2" "$W3"; do echo "== $w"; (cd "$w" && ss lint); done
 rsync -a --delete --exclude .git/ --exclude build/ "$W1"/ "$SCN/result/"
 ```
 
-원문은 `$SCN/transcripts/`의 다섯 파일(`1-splash-new.md`, `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`)이다. 원문 옆 `*.user/` 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`).
+사례 9는 저장된 모델과 기획 문서만 `SCN/result-9/`에 따로 둔다. `result/`는 사례 6 뒤의 W1이라 섞지 않는다.
+
+```bash
+mkdir -p "$SCN/result-9"
+rsync -a --delete "$W4"/raw "$SCN/result-9/"
+```
+
+원문은 `$SCN/transcripts/`의 여섯 파일(`1-splash-new.md`, `5-splash-patch.md`, `6-splash-minor.md`, `7-login-next-splash.md`, `8a-login-abandon.md`, `9-todo-overlay.md`)이다. 원문 옆 `*.user/` 폴더는 relay의 세션 폴더이고 커밋하지 않는다(`SCN/.gitignore`).
 
 결정 선택지에 이유가 섞인 추천 예시를 센다(#55). 판정은 사람이 합계로 한다.
 
@@ -270,6 +329,7 @@ python3 "$SCN/count_mixed.py" "$SCN"/transcripts/*.md
 - [ ] 통과|실패: 사례 7 — 근거
 - [ ] 통과|실패: 사례 8a — 근거
 - [ ] 통과|실패: 사례 8 — 근거
+- [ ] 통과|실패: 사례 9 — 기준 1~7마다 통과·실패와 근거(어시스턴트 번호, 모델 줄)
 - [ ] 확인: 이유 출처 — 저장 문서의 확정 스펙·개정 이력 이유마다 원문의 사용자 답 번호. 답하지 못한 이유는 미확정 사항이나 `이유 미확정`에 있는지
 - [ ] 확인: 선택지 — 이유·동작 질문마다 추천 예시 2개 이상과 마지막 두 선택지 `미확정`·`직접 입력`(어시스턴트 번호). 예·아니오 확인 질문에는 선택지가 없는지. 사용자가 고른 예시 문장이 저장 문서에 바뀌지 않고 들어갔는지, 고르지 않은 예시 문장이 저장 문서에 없는지. 문장으로 "모르겠어요"라고 답한 물음(1-splash-new 딥링크)이 미확정 사항에 적혔고 이유나 결정으로 적히지 않았는지. 스킬 예시의 형식(물음 틀, 있다·없다 선택지, "달라지는 것이 없다" 같은 일반 선택지)을 따르는 것은 정상이다. 그 화면에 맞지 않는 예시 내용(사실·결정)이 선택지에 들어가면 실패다
 - [ ] 확인: 범주 닫기 — closed로 닫힌 범주마다 checklist.yaml hints 항목에 원문의 답(결정·미확정·해당 없음)이 있는지(어시스턴트 번호). 개정(사례 5·6)은 부모 문서에 답이 있는 hints를 다시 묻지 않았는지. `na`로 닫은 범주마다 저장된 문서에 "해당 없음"이 있는지(상태 종류 범주는 상태 표의 `해당 없음` 행, 나머지는 확정 스펙의 한 줄)와 그 이유가 있거나 미확정 사항에 `<결정>: 이유 미확정`이 있는지. 개정(사례 5·6·7)은 부모 문서의 미확정 사항 가운데 저장본에서 빠지거나 좁혀진 줄마다 빠진 부분 전체를 정한 사용자 답이 원문에 있는지
@@ -282,6 +342,10 @@ python3 "$SCN/count_mixed.py" "$SCN"/transcripts/*.md
 ## 사례 8a
 
 `git -C "$W3" diff --stat`, `git -C "$W3" status --short`, `ls "$W3/drafts/sample"` 출력
+
+## 사례 9
+
+회차마다 기준 1~7의 판정, 도구 오류로 다시 돌린 횟수, `find raw drafts -type f | sort`와 `screen-spec lint` 출력, 기준 밖에서 본 것
 
 ## 트리
 
@@ -304,6 +368,7 @@ W1·W2·W3의 `screen-spec lint` 출력
 - 사례 7이나 8a만 영향받으면 그 사례만 다시 돌린다. 그 사례의 원문과 `.user/` 폴더만 지운다. W1은 `RES`로 다시 만든다(아래). 그다음 그 사례의 "실행" 명령(복제부터)과 사례 8을 돌린다.
 - 어느 사례가 영향받는지 판단이 서지 않으면 처음부터 다시 한다.
 - 사례 8(lint)은 언제나 다시 돌린다.
+- 사례 9(W4)는 다른 사례와 이어지지 않는다. 사례 1~8만 처음부터 다시 돌릴 때는 `transcripts/9-todo-overlay.md`와 `.user/` 폴더, `result-9/`를 지우지 않는다.
 
 ```bash
 mkdir "$W1" && rsync -a "$SCN/result/" "$W1/"
