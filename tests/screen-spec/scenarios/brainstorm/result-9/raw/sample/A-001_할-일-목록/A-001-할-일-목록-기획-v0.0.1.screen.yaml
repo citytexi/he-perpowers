@@ -1,0 +1,125 @@
+schema_version: "0.3"
+screen:
+  id: A-001
+  name: 할-일-목록
+  title: 할 일 목록
+  app: sample
+version: v0.0.1
+entry:
+  - when: 홈에서 할 일 메뉴를 누름
+    from: [H-001]
+next:
+  - when: 할 일을 누르면 할 일 상세 화면으로 간다
+    to: [A-002]
+    transition: push
+elements:
+  - id: sort-button
+    type: button
+    props:
+      label: 정렬
+  - id: todo-list
+    type: list
+    item:
+      id: todo-item
+      type: container
+      children:
+        - id: todo-text
+          type: text
+          description: 할 일 제목
+        - id: todo-delete-button
+          type: button
+          props:
+            label: 삭제
+  - id: delete-dialog
+    type: container
+    visible_in: [confirm-delete]
+    overlay:
+      kind: dialog
+      blocks_behind: true
+    children:
+      - id: delete-dialog-content
+        type: text
+        visible_in: [confirm-delete]
+        props:
+          text: 이 할 일을 삭제할까요?
+      - id: delete-cancel
+        type: button
+        visible_in: [confirm-delete]
+        props:
+          label: 취소
+      - id: delete-accept
+        type: button
+        visible_in: [confirm-delete]
+        props:
+          label: 삭제
+  - id: sort-sheet
+    type: container
+    visible_in: [sorting]
+    overlay:
+      kind: bottom-sheet
+      blocks_behind: true
+      close_on_outside: true
+    children:
+      - id: sort-latest
+        type: button
+        visible_in: [sorting]
+        props:
+          label: 최신순
+      - id: sort-name
+        type: button
+        visible_in: [sorting]
+        props:
+          label: 이름순
+  - id: delete-toast
+    type: container
+    visible_in: [delete-done]
+    overlay:
+      kind: toast
+    children:
+      - id: delete-toast-content
+        type: text
+        visible_in: [delete-done]
+        props:
+          text: 할 일을 삭제했어요
+states:
+  - id: default
+    kind: default
+    transitions:
+      - when: 할 일을 누름
+        by: todo-item
+        to: next
+      - when: 탭
+        by: todo-delete-button
+        to: confirm-delete
+      - when: 탭
+        by: sort-button
+        to: sorting
+  - id: confirm-delete
+    kind: custom
+    description: 삭제 확인 다이얼로그
+    transitions:
+      - when: 탭
+        by: delete-accept
+        to: delete-done
+      - when: 탭
+        by: delete-cancel
+        to: default
+  - id: sorting
+    kind: custom
+    description: 정렬 바텀시트
+    transitions:
+      - when: 바깥 누름
+        by: sort-sheet
+        to: default
+      - when: 탭
+        by: sort-latest
+        to: default
+      - when: 탭
+        by: sort-name
+        to: default
+  - id: delete-done
+    kind: custom
+    description: 삭제 완료 토스트
+    transitions:
+      - when: 3초가 지남
+        to: default
