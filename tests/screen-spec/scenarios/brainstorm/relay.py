@@ -29,12 +29,15 @@ def marker(reply):
 
 def allowed_tools(checkout):
     # python3는 허용하지 않는다: python3 -c로 raw/에 쓸 수 있다. screen-spec은 --plugin-dir의 bin/으로 PATH에 있다
+    # mv는 초안 파일 이름을 bump 버전으로 바꿀 때만 쓴다. 규칙은 명령 글자의 앞부분을 보므로 따옴표 형태도 적는다
     return ("Bash(screen-spec *),Bash(git show *),Bash(git diff *),Bash(git status*),"
+            "Bash(mv drafts/*),Bash(mv 'drafts/*),Bash(mv \"drafts/*),"
             "Bash(rm -r drafts/*),Read(/" + checkout + "/plugins/screen-spec/**)")
 
 
-# raw/는 screen-spec save로만 쓴다. acceptEdits여도 Edit·Write로 raw/에 쓰지 못하게 막는다(작업 폴더 기준)
-DISALLOWED_TOOLS = "Edit(raw/**),Write(raw/**)"
+# raw/는 screen-spec save로만 쓴다. acceptEdits여도 Edit·Write로 raw/에 쓰지 못하게 막는다(작업 폴더 기준).
+# 위에서 허용한 mv로 초안을 raw/에 옮기지도 못하게 한다
+DISALLOWED_TOOLS = "Edit(raw/**),Write(raw/**),Bash(mv *raw*)"
 
 
 def inside(path, folder):

@@ -416,6 +416,14 @@ class RelayTest(unittest.TestCase):
         self.assertNotIn("python3", allowed)
         self.assertIn("Bash(screen-spec *)", allowed.split(","))
 
+    def test_draft_rename_allowed_but_not_into_raw(self):
+        # Claude Code 2.1.358은 acceptEdits여도 mv를 거부한다. 초안 이름 바꾸기만 허용하고 raw/로 옮기는 것은 막는다
+        allowed = relay.allowed_tools("/c").split(",")
+        for rule in ("Bash(mv drafts/*)", "Bash(mv 'drafts/*)", 'Bash(mv "drafts/*)'):
+            self.assertIn(rule, allowed)
+        self.assertNotIn("Bash(mv *)", allowed)
+        self.assertIn("Bash(mv *raw*)", relay.DISALLOWED_TOOLS.split(","))
+
     def test_transcript_inside_workdir_refused(self):
         self.transcript_path = self.dir / "work" / "t.md"
         code, _ = self.run_relay(user_replies=["<<END>>"], prompt="p")

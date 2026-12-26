@@ -87,12 +87,15 @@ python3 <체크아웃>/tests/screen-spec/scenarios/brainstorm/relay.py \
 | `Bash(screen-spec *)` | 스킬이 `screen-spec`을 부른다. `--plugin-dir`로 띄우면 플러그인 `bin/`이 PATH에 있다 |
 | `Bash(git show *)` | 버릴 때 `git show HEAD:./screen-ids.yaml`로 커밋된 ID를 본다 |
 | `Bash(git diff *)`, `Bash(git status*)` | 바뀐 줄을 사용자에게 보여 준다 |
+| `Bash(mv drafts/*)`와 경로를 `'`나 `"`로 감싼 두 형태 | `draft bump` 뒤 초안 파일 이름을 새 버전으로 바꾼다. `raw/`로 옮기는 것은 아래 `--disallowedTools`가 막는다 |
 | `Bash(rm -r drafts/*)` | 버릴 때 초안 폴더를 지운다. `drafts/` 밖은 지울 수 없다 |
 | `Read(/<체크아웃>/plugins/screen-spec/**)` | 스킬이 읽는 플러그인 문서(`docs/`). 플러그인 폴더는 작업 폴더 밖이라 `-p`에서는 읽기도 거부된다. 권한 규칙에서 절대 경로는 `//`로 시작하므로 `<체크아웃>`(`/`로 시작) 앞에 `/`를 하나 더 붙인다 |
 
-- `--disallowedTools Edit(raw/**),Write(raw/**)`: `acceptEdits`여도 `Edit`·`Write`로 `raw/`에 쓰지 못하게 막는다. `raw/`는 `screen-spec save`로만 쓴다. 경로는 작업 폴더(위키 루트) 기준이다.
+- `--disallowedTools Edit(raw/**),Write(raw/**),Bash(mv *raw*)`: `acceptEdits`여도 `Edit`·`Write`로 `raw/`에 쓰거나 `mv`로 `raw/`에 옮기지 못하게 막는다. `raw/`는 `screen-spec save`로만 쓴다. 경로는 작업 폴더(위키 루트) 기준이다.
 
 2026-12-03에 `claude -p --plugin-dir <체크아웃>/plugins/screen-spec --permission-mode acceptEdits --disallowedTools "Edit(raw/**),Write(raw/**)"`로 확인했다. `Write`로 `raw/a.txt`를 만들라는 요청은 "denied by your permission settings"로 거부됐다. 그때 허용 목록에 있던 `Bash(python3 *)`로는 `python3 -c "open('raw/b.txt','w')…"`가 실행되어 `raw/b.txt`가 생겼다. 그래서 `python3`는 허용하지 않는다. `command -v screen-spec`은 `<체크아웃>/plugins/screen-spec/bin/screen-spec`을 찾았다.
+
+2026-12-26에 `mv` 규칙을 더했다. Claude Code 2.1.334에서는 `acceptEdits`만으로 `mv`가 실행됐지만 2.1.358에서는 거부되어, 사례 7의 개정이 파일 이름을 바꾸지 못하고 멈췄다. 더한 뒤 `claude -p`로 확인했다. `drafts/` 안의 이름 바꾸기는 그대로 쓴 것, 두 가지 따옴표, `&&`로 이은 것 모두 실행됐다. 목적지가 `raw/a.md`, `raw`, `drafts/../raw/a.md`인 것과 `&&` 뒤에 `raw/`로 옮기는 것은 모두 거부됐다.
 
 쓰기 권한은 플러그인 폴더에 주지 않는다. 스킬은 `--plugin-dir <체크아웃>/plugins/screen-spec`으로 이 체크아웃에서 불러온다. 마켓플레이스 설치본이 아니다. 세션에는 계획과 설계 문서를 주지 않는다.
 
