@@ -76,6 +76,8 @@ class DocsModelTest(unittest.TestCase):
 
     def test_current_schema_version(self):
         self.assertIn(f'지금 형식은 `schema_version: "{SCHEMA_VERSION}"`다', self.text)
+
+    def test_storage_rules_overlay(self):
         rules = (PLUGIN / "docs" / "storage-rules.md").read_text(encoding="utf-8")
         self.assertIn("overlay는 최상위 요소에만 쓴다", rules)
         self.assertIn("(바깥 누름) → ", rules)

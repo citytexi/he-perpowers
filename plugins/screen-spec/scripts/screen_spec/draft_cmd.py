@@ -24,12 +24,9 @@ def bump(root, arg):
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
     try:
-        model = _load_model(root, draft.model_rel)
+        model = _load_model(root, draft.model_rel, draft=True)
     except ValueError as exc:
         return _error(draft.model_rel, str(exc))
-    message = _schema_error(model)
-    if message:
-        return _error(draft.model_rel, message)
     try:
         files = listed_files(root)
         _saved(root, draft, files)

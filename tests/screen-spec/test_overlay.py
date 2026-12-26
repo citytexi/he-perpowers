@@ -304,6 +304,26 @@ class DraftTest(unittest.TestCase):
         doc = overlaycase.doc_text("v0.0.1").replace("v0.0.1", "v0.0.2")
         self.assertEqual(self.bump_lines("v0.0.2", model, doc), ["버전\tv0.0.2", "바뀐 ID\t없음"])
 
+    def bump_error(self, old, new):
+        """v0.1.0 초안의 schema_version 줄에서 old를 new로 바꾸고 draft bump를 돌린 오류 줄."""
+        text = model_text("v0.1.0")
+        self.assertEqual(text.count(old), 1)
+        edits = with_overlay(upto="v0.0.1")
+        edits[DRAFT_DIR + stem("v0.1.0") + ".screen.yaml"] = text.replace(old, new, 1)
+        edits[DRAFT_DIR + stem("v0.1.0") + ".md"] = overlaycase.doc_text("v0.1.0")
+        root, _ = make_repo(Path(self.tmp) / "r", edits, git=False)
+        lines, code = draft_cmd.bump(root, DRAFT_DIR)
+        self.assertEqual((code, len(lines)), (1, 1), lines)
+        return lines[0]
+
+    def test_bump_newer_schema_says_update(self):
+        # 정규화가 먼저 실패하면 업데이트 안내가 나오지 않는다
+        self.assertIn("플러그인을 업데이트한다", self.bump_error('schema_version: "0.3"', 'schema_version: "0.4"'))
+
+    def test_bump_unquoted_schema(self):
+        line = self.bump_error('schema_version: "0.3"', "schema_version: 0.3")
+        self.assertIn('schema_version이 "0.2"나 "0.3"이 아니다', line)
+
     def test_save_03(self):
         # A-001 v0.1.0 fixture를 0.3으로 적은 초안을 저장한다
         fixture = (lintcase.FIXTURE02 / (lintcase.STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
