@@ -205,7 +205,7 @@ class ResultNineTest(unittest.TestCase):
     """사례 9 결과의 README "사례 9 기준" 검사. 기준 4(따로 묻기)는 원문으로 판정해 record.md에 적는다."""
     STEM9 = RES9 / "raw" / "sample" / "A-001_할-일-목록" / "A-001-할-일-목록-기획-v0.0.1"
     # 겹쳐 뜨는 상태 → 아래 상태(아무것도 하지 않고 닫았을 때 돌아가는 상태)
-    BELOW = {"confirm-delete": "default", "sorting": "default", "delete-done": "default"}
+    BELOW = {"delete-confirm": "default", "sort-select": "default", "delete-done": "default"}
 
     @classmethod
     def setUpClass(cls):
@@ -223,7 +223,7 @@ class ResultNineTest(unittest.TestCase):
                          {"kind": "bottom-sheet", "blocks_behind": True, "close_on_outside": True})
         self.assertEqual(self.over["toast"]["overlay"], {"kind": "toast"})
         undecided = self.doc.split("## 미확정 사항", 1)[1]
-        self.assertRegex(undecided, r"(?m)^- .*다이얼로그의 바깥을 누르면")
+        self.assertRegex(undecided, r"(?m)^- .*다이얼로그가 바깥을 누르면")
 
     def test_5_outside_tap_transition(self):
         sheet = self.over["bottom-sheet"]
