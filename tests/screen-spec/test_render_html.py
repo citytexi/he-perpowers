@@ -756,7 +756,7 @@ class LayerRowTest(unittest.TestCase):
     def test_icon_key(self):
         from screen_spec.render import layer_icons
         for key in layer_icons.ICONS:
-            expect = "default" if key in ("screen", "hidden", "default", "external") else key
+            expect = "default" if key in ("screen", "overlay", "hidden", "default", "external") else key
             self.assertEqual(layer_icons.icon_key(key), expect)
         for kind in (None, "", "future_x", 3, ["text"]):
             self.assertEqual(layer_icons.icon_key(kind), "default")
@@ -778,7 +778,7 @@ class LayerRowTest(unittest.TestCase):
         from screen_spec.render import layer_icons
         self.assertEqual(list(layer_icons.ICONS)[:3], ["screen", "container", "text"])
         self.assertEqual(list(layer_icons.ICONS)[-3:], ["default", "hidden", "external"])
-        self.assertEqual(set(layer_icons.ICONS) - {"screen", "default", "hidden", "external"},
+        self.assertEqual(set(layer_icons.ICONS) - {"screen", "overlay", "default", "hidden", "external"},
                          {"container", "text", "button", "link", "input", "image", "list", "loading", "icon", "custom", "legacy"})
         from screen_spec.render import elements
         self.assertLessEqual(set(elements.DRAWERS), set(layer_icons.ICONS), "와이어프레임 종류마다 레이어 아이콘이 있어야 한다")

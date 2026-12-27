@@ -12,7 +12,7 @@ from urllib.parse import quote
 
 from ..lint.specdoc import STATE_LABELS
 from ..model.schema import PLUGIN_ROOT
-from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, flow, layer_icons, panels, source
+from . import BACKENDS, RENDERER_VERSION, Backend, data, elements, flow, layer_icons, overlays, panels, source
 from .elements import esc
 
 ASSET_DIR = PLUGIN_ROOT / "renderer" / "assets"
@@ -155,8 +155,7 @@ def _center(inp, d):
                    for sid, kind, now, _ in cols)
     version = _version_label(inp.version)
     cells = [_cell(sid, kind, version,
-                   f'<section class="ss-wire" data-state="{esc(sid)}">'
-                   f'{elements.wireframe(inp.norm, sid, d["visibility"][sid])}</section>' if now else
+                   _wire("ss-wire", inp, sid, d["visibility"][sid]) if now else
                    f'<section class="ss-wire is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not now, not now)
              for sid, kind, now, _ in cols]
     after = _row("after", version, "to-be", True, cells)
@@ -177,6 +176,13 @@ def _center(inp, d):
         f'<div data-slot="center-bottom">{bottom}</div>',
         "</main>",
     ])
+
+
+def _wire(cls, inp, state_id, vis):
+    """와이어 영역 하나. 겹쳐 뜨는 요소는 inp의 모델대로 정한다(as-is 행은 직전 버전 모델)."""
+    over = overlays.of(inp)
+    return (f'<section class="{cls}{" has-overlay" if over else ""}" data-state="{esc(state_id)}">'
+            f'{elements.wireframe(inp.norm, state_id, vis, over)}</section>')
 
 
 HELP_TEXT = "클릭 선택 · ⌘/Ctrl+휠 확대 · ↑↓ 레이어 이동 · Esc 화면 선택"
@@ -233,8 +239,7 @@ def compare_center(inp, d):
     old, before = inp.parent, cmp["before"]
     # 종류 라벨은 _columns의 것(지금 버전에 있으면 지금 버전 것)을 두 행이 같이 쓴다
     cells = [_cell(sid, kind, before["version"],
-                   f'<section class="ss-wire-before" data-state="{esc(sid)}">'
-                   f'{elements.wireframe(old.norm, sid, before["visibility"][sid])}</section>' if was else
+                   _wire("ss-wire-before", old, sid, before["visibility"][sid]) if was else
                    f'<section class="ss-wire-before is-missing" data-state="{esc(sid)}">{MISSING_STATE}</section>', not was, False)
              for sid, kind, _, was in _columns(inp, cmp)]
     return _row("before", before["version"], "as-is", False, cells, hidden=True)
@@ -263,8 +268,8 @@ def _removed_after(d):
 LAYER_GUIDE = '<span class="ss-layer-guide"></span>'
 
 
-def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=()):
-    """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
+def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=(), overlay=None):
+    """레이어 줄 하나: [안내선 × depth][접기 열][종류 아이콘][이름 · ID][겹침 꼬리표][숨김 표시][⚠ 배지]. 화면 줄은 el_id가 None이다.
 
     지금 버전 줄, 삭제된 요소 줄, 화면 줄이 모두 이 구조다. 숨김 표시는 CSS가 흐림(is-dim) 줄에서만 보인다.
     """
@@ -279,11 +284,14 @@ def _layer_row(el_id, name, kind, parent, depth, fold, fails, removed, chain=())
               if fold else "")
     small = f"<small>{esc(el_id)}</small>" if el_id and label != el_id else ""
     vis = '<svg class="ss-layer-vis" aria-hidden="true"><use href="#ss-i-hidden"/></svg>' if el_id else ""
-    icon = layer_icons.icon_key(kind) if el_id else "screen"
+    icon = "screen" if not el_id else ("overlay" if overlay else layer_icons.icon_key(kind))
+    tag = ""
+    if isinstance(overlay, dict) and isinstance(overlay.get("kind"), str):
+        tag = f'<span class="ss-layer-tag">{esc(overlays.KIND_LABELS.get(overlay["kind"], overlay["kind"]))}</span>'
     return (f'<li class="{cls}"{attrs}>{LAYER_GUIDE * depth}'
             f'<span class="ss-layer-fold">{button}</span>'
             f'<svg class="ss-layer-icon" aria-hidden="true"><use href="#ss-i-{icon}"/></svg>'
-            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{vis}{_badge(fails)}</li>')
+            f'<span class="ss-layer-label"><span class="ss-layer-name" title="{esc(label)}">{esc(label)}</span>{small}</span>{tag}{vis}{_badge(fails)}</li>')
 
 
 def _before_chain(before_layers, el_id):
@@ -300,7 +308,7 @@ def _before_chain(before_layers, el_id):
 
 def _removed_row(layer, before_layers):
     return _layer_row(layer["id"], layer.get("name"), layer.get("type"), layer.get("parent"), layer["depth"] + 1, False, 0, True,
-                      _before_chain(before_layers, layer["id"]))
+                      _before_chain(before_layers, layer["id"]), layer.get("overlay"))
 
 
 def layer_rows(d):
@@ -322,7 +330,8 @@ def layer_rows(d):
     removed(None)
     for layer in d["layers"]:
         rows.append(_layer_row(layer["id"], layer["name"], layer["type"], layer["parent"], layer["depth"] + 1,
-                               layer["has_children"], el_fails.get(layer["id"], 0), False))
+                               layer["has_children"], el_fails.get(layer["id"], 0), False,
+                               overlay=layer.get("overlay")))
         removed(layer["id"])
     return "".join(rows)
 
@@ -342,7 +351,8 @@ def _empty_body(panel, inp, d):
 
 def _props_body(panel, inp, d):
     labels = json.dumps(PROP_LABELS, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    return f'<div data-panel-body="props" data-labels="{esc(labels)}"></div>'
+    kinds = json.dumps(overlays.KIND_LABELS, ensure_ascii=False, separators=(",", ":"))
+    return f'<div data-panel-body="props" data-labels="{esc(labels)}" data-overlay-kinds="{esc(kinds)}"></div>'
 
 
 def _badge(n):

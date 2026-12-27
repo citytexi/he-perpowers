@@ -3,8 +3,8 @@ import contextlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import fsutil, levels, outfile, yamlio
-from .model.schema import SCHEMA_VERSION
+from . import compat, fsutil, levels, outfile, yamlio
+from .model.schema import READABLE_SCHEMA_VERSIONS, SCHEMA_CHECKED, SCHEMA_VERSION
 from .lint import screens
 from .lint import core as lint_core
 from .model.normal import normalize
@@ -192,8 +192,11 @@ def _saved(root, draft, files=None):
         raise DraftError(draft.rel, f"{screens.version_label(draft.version)}은 이미 {draft.raw_dir}에 저장돼 있다")
 
 
-def _load_model(root, rel):
-    """정규화까지 해 본 화면 모델 dict. 읽거나 정규화할 수 없으면 ValueError(메시지 한 줄)."""
+def _load_model(root, rel, draft=False):
+    """정규화까지 해 본 화면 모델 dict. 읽거나 정규화할 수 없으면 ValueError(메시지 한 줄).
+
+    draft면 정규화 전에 초안의 schema_version을 검사한다. 정규화는 모르는 버전에서 업데이트 안내 없이 실패한다.
+    """
     path = real(root, rel)
     try:
         value = yamlio.load_text_strict(path.read_text(encoding="utf-8"))
@@ -201,6 +204,9 @@ def _load_model(root, rel):
         raise ValueError(outfile.exc_line(exc)) from exc
     if not isinstance(value, dict):
         raise ValueError("최상위가 매핑이 아니다")
+    message = _schema_error(value) if draft else None
+    if message:
+        raise ValueError(message)
     try:
         normalize(value)
     except ValueError as exc:
@@ -209,10 +215,14 @@ def _load_model(root, rel):
 
 
 def _schema_error(value):
-    """초안 모델의 schema_version이 "0.2"가 아니면 메시지, 맞으면 None."""
-    if isinstance(value, dict) and value.get("schema_version") == SCHEMA_VERSION:
+    """초안 모델의 schema_version이 0.2나 0.3이 아니면 메시지, 맞으면 None."""
+    version = value.get("schema_version") if isinstance(value, dict) else None
+    if version in SCHEMA_CHECKED:
         return None
-    return f'schema_version이 "{SCHEMA_VERSION}"이 아니다. 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
+    key = compat.schema_key(version)
+    if key is not None and key > max(compat.schema_key(v) for v in READABLE_SCHEMA_VERSIONS):
+        return compat.check_schema_value(version, "")[0][2]
+    return f'schema_version이 "0.2"나 "0.3"이 아니다. 새 초안 모델은 {SCHEMA_VERSION}으로 쓴다'
 
 
 def _error(where, message):

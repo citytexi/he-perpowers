@@ -28,6 +28,8 @@
   var historyBody = document.querySelector('[data-panel-body="history"]');
   var labels = {};
   if (propsBody) { try { labels = JSON.parse(propsBody.getAttribute("data-labels") || "{}"); } catch (e) { labels = {}; } }
+  var overlayKinds = {};
+  if (propsBody) { try { overlayKinds = JSON.parse(propsBody.getAttribute("data-overlay-kinds") || "{}"); } catch (e) { overlayKinds = {}; } }
 
   var current = null;   // 현재 상태 ID
   var selected = null;  // 선택한 요소 ID. null이면 화면
@@ -642,6 +644,16 @@
     kids.forEach(function (l) { kidBox.appendChild(chip(l.id, l.id)); });
     row(box, "자식", kids.length ? kidBox : "-");
   }
+  // 겹침 섹션. 삭제된 요소는 직전 버전 레이어의 값을 쓴다. 표에 없는 종류는 모델 값을 그대로 보인다
+  function flag(v, yes, no) { return v === true ? yes : (v === false ? no : "미지정"); }
+  function drawOverlay(box, ctx) {
+    var o = ctx.removed ? ctx.layer.overlay : ctx.p.overlay;
+    if (!o || typeof o !== "object") { return; }
+    var known = Object.prototype.hasOwnProperty.call(overlayKinds, o.kind);
+    row(box, "종류", known ? overlayKinds[o.kind] : o.kind);
+    row(box, "뒤 화면", flag(o.blocks_behind, "막음", "막지 않음"));
+    row(box, "바깥 누름", flag(o.close_on_outside, "닫힘", "닫히지 않음"));
+  }
   function drawActions(box, ctx) {
     if (ctx.removed) { return; }
     (ctx.p.actions || []).forEach(function (a) { row(box, a.state, show(a.when) + " → " + show(a.to)); });
@@ -687,6 +699,7 @@
     { id: "visibility", title: "노출 상태", draw: drawVisibility },
     { id: "props", title: "기획 속성", draw: drawElementProps },
     { id: "layout", title: "배치", draw: drawLayout },
+    { id: "overlay", title: "겹침", draw: drawOverlay },
     { id: "actions", title: "동작", draw: drawActions },
     { id: "checks", title: "검사", draw: drawElementChecks },
     { id: "diff", title: "변경", draw: drawDiff },

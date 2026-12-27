@@ -7,6 +7,7 @@ import json
 from ..compat import version_key
 from .compare import same
 from .normal import normalize
+from .schema import SCHEMA_CHECKED
 
 FORMAT = "screen-spec-diff"
 FORMAT_VERSION = "1"
@@ -26,7 +27,7 @@ def _schema_version(model):
 
 def _side(version, model):
     sv = _schema_version(model)
-    return {"version": version, "schema_version": sv, "migrated": sv != "0.2"}
+    return {"version": version, "schema_version": sv, "migrated": sv not in SCHEMA_CHECKED}
 
 
 def _moved(a, b):
@@ -154,7 +155,7 @@ def _attach(entries, rows):
 
 def _custom(o, n, old_model, new_model, elements):
     """예외 요소(0.2의 type custom) 안 props가 바뀐 항목은 내용을 비교할 수 없다고 표시한다."""
-    if not (_schema_version(old_model) == "0.2" == _schema_version(new_model)):
+    if not (_schema_version(old_model) in SCHEMA_CHECKED and _schema_version(new_model) in SCHEMA_CHECKED):
         return
     for e in elements:
         if e["change"] == "changed" and "props" in e["props"]:

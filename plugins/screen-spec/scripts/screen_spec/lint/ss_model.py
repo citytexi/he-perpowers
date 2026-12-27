@@ -5,7 +5,7 @@ from collections import Counter
 from .. import compat, josa
 from ..compat import ERROR, WARNING
 from ..model.normal import shared_path, walk_elements
-from ..model.schema import load_schema
+from ..model.schema import SCHEMA_CHECKED, load_schema
 from ..model.validate import validate
 from . import screens
 from .core import Issue, guarded, non_nfc
@@ -17,9 +17,6 @@ KINDS = ("default", "loading", "empty", "partial", "error-recoverable", "error-u
 TARGET_VALUES = {"external", "back"}
 ID_PATTERN = re.compile(r"[a-z][a-z0-9-]*")
 LISTS = ("entry", "next", "elements", "states")
-# 동봉 스키마 문서로 구조를 검사하는 형식 버전. 0.1은 _structure가 직접 검사한다.
-# 새 형식 버전을 더할 때는 스키마 문서를 동봉하고 여기에 더한다.
-SCHEMA_CHECKED = ("0.2",)
 SHARED = "앵커·별칭으로 같은 노드를 여러 번 쓰지 않는다"
 # 이 규칙에 `오류`가 있는 모델은 구조나 참조가 깨진 것으로 본다. render는 그리지 않고 DS는 검사하지 않는다(같은 목록을 쓴다).
 MODEL_RULES = ("SS-09", "SS-10", "SS-22")

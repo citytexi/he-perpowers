@@ -26,7 +26,7 @@ class MigrateTest(unittest.TestCase):
         old = yamlio.load_file(M1)
         self.assertEqual(old["schema_version"], "0.1")
         new = to_latest(old)
-        self.assertEqual(new["schema_version"], "0.2")
+        self.assertEqual(new["schema_version"], "0.3")
         self.assertEqual([e["type"] for e in new["elements"]], [e["type"] for e in old["elements"]])
         self.assertEqual(old["schema_version"], "0.1")
 
@@ -45,7 +45,7 @@ class MigrateTest(unittest.TestCase):
         self.assertEqual(new["elements"][1], {"id": "a", "type": "legacy", "legacy_type": "lottie"})
 
     def test_latest_is_copy_and_unknown_version_raises(self):
-        m = {"schema_version": "0.2", "elements": [{"id": "a", "type": "text"}]}
+        m = {"schema_version": "0.3", "elements": [{"id": "a", "type": "text"}]}
         c = to_latest(m)
         self.assertEqual(c, m)
         c["elements"][0]["id"] = "z"
@@ -134,8 +134,8 @@ class VersionCliTest(unittest.TestCase):
     def test_version_cli(self):
         out = subprocess.run([sys.executable, "-B", str(PLUGIN / "bin" / "screen-spec"), "version"],
                              capture_output=True, text=True, check=True).stdout
-        self.assertIn("schema_version\t0.2", out)
-        self.assertIn("readable_schema_versions\t0.1,0.2", out)
+        self.assertIn("schema_version\t0.3", out)
+        self.assertIn("readable_schema_versions\t0.1,0.2,0.3", out)
 
 
 if __name__ == "__main__":

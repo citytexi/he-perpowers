@@ -6,7 +6,7 @@
 
 초안 파일명은 `raw/`와 같다. 출력 줄은 한 줄에 하나, 탭 구분, 첫 칸이 종류다(검사 줄은 lint 형식).
 두 명령 모두 실제 저장소에 파일을 쓰거나 지우지 않는다. check는 임시 폴더의 격리 사본에만 쓴다.
-초안 모델의 schema_version은 "0.2"여야 한다(새 모델은 0.2). 부모는 0.1이어도 된다.
+초안 모델의 schema_version은 "0.2"나 "0.3"이어야 한다(새 모델은 0.3). 부모는 0.1이어도 된다.
 """
 from . import outfile
 from .lint import screens
@@ -24,12 +24,9 @@ def bump(root, arg):
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
     try:
-        model = _load_model(root, draft.model_rel)
+        model = _load_model(root, draft.model_rel, draft=True)
     except ValueError as exc:
         return _error(draft.model_rel, str(exc))
-    message = _schema_error(model)
-    if message:
-        return _error(draft.model_rel, message)
     try:
         files = listed_files(root)
         _saved(root, draft, files)

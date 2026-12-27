@@ -150,7 +150,33 @@ class MapCmdTest(unittest.TestCase):
         path.write_bytes((lf + "\n손 편집\n".encode("utf-8")).replace(b"\n", b"\r\n"))
         self.assertEqual(map_cmd.run(root, True, D2), ([f"갱신 필요\t{map_cmd.MAP_REL}"], 1))
         self.assertEqual(map_cmd.run(root, False, D2), ([f"갱신\t{map_cmd.MAP_REL}"], 0))
-        self.assertEqual(path.read_bytes(), lf)
+        # 갱신하면 새 표식으로 쓴다(예시 지도의 표식은 0.1.2다)
+        want = map_cmd.MARKER_RE.sub(f"<!-- screen-spec-map {map_cmd.MAP_VERSION} -->", lf.decode("utf-8"), 1)
+        self.assertEqual(path.read_bytes(), want.encode("utf-8"))
+
+    def test_marker_only_difference_kept(self):
+        # 표식만 낮은 지도는 map과 map --check 모두 유지하고 파일 바이트가 그대로다
+        root = self.repo()
+        path = root / map_cmd.MAP_REL
+        text = path.read_text(encoding="utf-8")
+        for old in ("0.1.2", "0.0.9"):
+            path.write_text(map_cmd.MARKER_RE.sub(f"<!-- screen-spec-map {old} -->", text, 1), encoding="utf-8")
+            before = path.read_bytes()
+            for check in (True, False):
+                self.assertEqual(map_cmd.run(root, check, D2), ([f"유지\t{map_cmd.MAP_REL}"], 0))
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_old_marker_stale_body_rewritten(self):
+        # 표식이 낮고 본문이 다르면 갱신하고 새 표식을 쓴다
+        root = self.repo()
+        path = root / map_cmd.MAP_REL
+        marker = f"<!-- screen-spec-map {map_cmd.MAP_VERSION} -->"
+        text = map_cmd.MARKER_RE.sub("<!-- screen-spec-map 0.1.2 -->", path.read_text(encoding="utf-8"), 1)
+        path.write_text(text + "\n손 편집\n", encoding="utf-8")
+        self.assertEqual(map_cmd.run(root, True, D2), ([f"갱신 필요\t{map_cmd.MAP_REL}"], 1))
+        self.assertEqual(map_cmd.run(root, False, D2), ([f"갱신\t{map_cmd.MAP_REL}"], 0))
+        self.assertIn(marker, path.read_text(encoding="utf-8"))
+        self.assertNotIn("손 편집", path.read_text(encoding="utf-8"))
 
     def test_cli_map(self):
         root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)

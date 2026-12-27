@@ -50,7 +50,7 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 class CollectTest(unittest.TestCase):
     def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.15.0", "html-viewer", ["html-viewer"]))
+        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.16.0", "html-viewer", ["html-viewer"]))
 
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
@@ -358,7 +358,7 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(self.d["props"]["brand-area"]["layout"], {"direction": "vertical", "align": "center"})
         self.assertEqual(self.d["props"]["status-message"]["a11y"], {"role": "status", "live": "polite"})
         self.assertEqual(sorted(logo), ["a11y", "actions", "description", "history", "layout", "legacy_type", "name",
-                                        "open", "parent", "props", "scroll", "type", "visible_in"])
+                                        "open", "overlay", "parent", "props", "scroll", "type", "visible_in"])
 
     def test_element_open_items(self):
         self.assertEqual(self.d["props"]["logo"]["open"], [])

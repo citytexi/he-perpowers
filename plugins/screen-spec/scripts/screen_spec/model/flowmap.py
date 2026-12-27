@@ -9,6 +9,7 @@ from .. import compat, josa, levels
 from ..lint import screens, ss_model, ss_refs, wk_sources
 from ..lint.core import Issue, sort_key
 from .normal import flow
+from .schema import SCHEMA_CHECKED
 
 CURRENT = "current"
 PENDING = "pending"
@@ -288,7 +289,7 @@ def auto_targets(model):
     첫 `kind: default` 상태에서 `by`가 없는 전이만 따라 상태를 넓힌다.
     """
     version = model.get("schema_version")
-    if version != "0.2":
+    if version not in SCHEMA_CHECKED:
         return UNKNOWN_V01 if version == "0.1" else UNKNOWN_VERSION.format(version)
     states = _items(model, "states")
     if not any("transitions" in st for st in states):

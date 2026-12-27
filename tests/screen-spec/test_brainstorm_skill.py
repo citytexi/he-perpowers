@@ -38,6 +38,21 @@ def check_step(t: str) -> str:
     return t[t.index("6. **검사한다.**"):t.index("7. **승인을 받는다.**")]
 
 
+def overlay_rule_block() -> str:
+    """겹쳐 뜨는 요소 규칙을 담은 글 전체. "표 칸과 모델 어휘"의 묶음과, 겹침을 말하는 다른 줄(참고 파일 포함)이다.
+
+    묶음을 찾지 못하면 실패한다. 빈 글에서 누출 검사가 통과하지 않게 한다.
+    """
+    t = text()
+    sec = t[t.index("### 표 칸과 모델 어휘"):t.index("### 개발자 메모")]
+    m = re.search(r"(?m)^- [^\n]*`overlay`[^\n]*\n(?:  - [^\n]+\n)+", sec)
+    if m is None or m.group(0).count("\n") < 5:
+        raise AssertionError("\"표 칸과 모델 어휘\"에서 겹쳐 뜨는 요소 규칙 묶음을 찾지 못했다")
+    others = [l for l in all_text().splitlines()
+              if re.search(r"overlay|겹쳐|겹침|다이얼로그|바텀시트|토스트", l) and l not in m.group(0)]
+    return m.group(0) + "\n".join(others)
+
+
 def rev_steps(r: str) -> list[str]:
     return re.split(r"(?m)^(?=\d+\. )", r)
 
@@ -124,12 +139,13 @@ class BrainstormSkillTest(unittest.TestCase):
         self.assertEqual(heads, [f"{n}." for n in range(1, 8)])
 
     def test_step6_numbered(self):
-        # 새 기획 6의 검사는 번호 목록이고 차례는 이유 → 없음 칸 → 부모 미확정 → na 표기 → 개정 이유 → bump·check(#57)
+        # 새 기획 6의 검사는 번호 목록이고 차례는 이유 → 없음 칸 → 부모 미확정 → na 표기 → 개정 이유 → 겹쳐 뜨는 요소(#93) → bump·check(#57)
         s = check_step(text())
         subs = re.findall(r"(?m)^   (\d+)\. \*\*(.+?)\*\*", s)
-        self.assertEqual([int(n) for n, _ in subs], list(range(1, 7)))
+        self.assertEqual([int(n) for n, _ in subs], list(range(1, 8)))
         self.assertEqual([h for _, h in subs],
-                         ["이유.", "\"없음\" 칸.", "부모 미확정 사항.", "`na` 범주 표기.", "개정 이유.", "bump와 check."])
+                         ["이유.", "\"없음\" 칸.", "부모 미확정 사항.", "`na` 범주 표기.", "개정 이유.",
+                          "겹쳐 뜨는 요소.", "bump와 check."])
 
     def test_new_meanings(self):
         t = text()
@@ -193,9 +209,28 @@ class BrainstormSkillTest(unittest.TestCase):
         for needle in ("한 번에 질문 하나", "답마다", "승인 전", "progress_version", "registered",
                        "HEAD", "SM-02", "자동으로 개정하지 않는다", "WK-00", "/screen-spec:init",
                        "screen-spec.checklist.local.yaml", "local-", "로컬 범주 없이", "retired",
-                       'schema_version: "0.2"', "그대로 보여 준다", "WK-01", "커밋하지 않는다"):
+                       'schema_version: "0.3"', "그대로 보여 준다", "WK-01", "커밋하지 않는다"):
             with self.subTest(needle=needle):
                 self.assertIn(needle, all_text())
+
+    def test_overlay_rules(self):
+        # 겹쳐 뜨는 요소를 묻고 적기(#93)
+        for needle in ("overlay", "blocks_behind", "close_on_outside", "bottom-sheet", "아래 상태",
+                       "`visible_in`이 없는 요소에는 새로 만들지 않는다", "`disabled_in`"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text())
+        block = overlay_rule_block()
+        for needle in ("메시지를 나누어", "이미 답한 것은 다시 묻지 않는다", "사용자가 말한 경우에만",
+                       "문구 없는 `text` 자식", "미확정 사항에 적는다"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, block)
+        for leak in ("할 일", "삭제 확인", "정렬"):  # 시나리오 9의 답
+            with self.subTest(leak=leak):
+                self.assertNotIn(leak, block)
+        check = check_step(text())
+        self.assertLess(check.index("`close_on_outside`"), check.index("screen-spec draft bump"))
+        self.assertIn("overlay", revise())
+        self.assertIn('`"0.3"`', revise())
 
     def test_reasons_come_from_user(self):
         t = text()

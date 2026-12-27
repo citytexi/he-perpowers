@@ -1,0 +1,134 @@
+schema_version: "0.2"
+screen:
+  id: H-001
+  name: 홈
+  title: 할 일 목록
+  app: sample
+version: v0.0.1
+entry:
+  - when: 스플래시에서 로그인 상태로 진입
+    from: [A-001]
+next:
+  - when: 뒤로 가기
+    to: [back]
+elements:
+  - id: todo-title
+    type: text
+    props:
+      text: 할 일 목록
+  - id: todo-list
+    type: list
+    props:
+      count_hint: 0~50개
+    item:
+      id: todo-row
+      type: text
+      description: 할 일 한 줄
+  - id: add-button
+    type: button
+    props:
+      label: 추가
+  - id: delete-dialog
+    type: container
+    description: 삭제 확인 대화상자
+    visible_in: [confirm-delete]
+    children:
+      - id: dialog-text
+        type: text
+        props:
+          text: 이 할 일을 삭제할까요?
+      - id: cancel-button
+        type: button
+        props:
+          label: 취소
+      - id: confirm-button
+        type: button
+        props:
+          label: 삭제
+  - id: sort-sheet
+    type: container
+    description: 정렬 기준을 고르는 바텀시트
+    visible_in: [sort]
+    children:
+      - id: sort-newest
+        type: button
+        props:
+          label: 최신순
+      - id: sort-oldest
+        type: button
+        props:
+          label: 오래된순
+  - id: saved-toast
+    type: container
+    description: 저장 완료 알림
+    visible_in: [saved]
+    children:
+      - id: toast-text
+        type: text
+        props:
+          text: 저장했어요
+  - id: undo-snackbar
+    type: container
+    description: 삭제 뒤 되돌리기 알림
+    visible_in: [deleted]
+    children:
+      - id: undo-text
+        type: text
+        props:
+          text: 삭제했어요
+      - id: undo-button
+        type: button
+        props:
+          label: 되돌리기
+states:
+  - id: default
+    kind: default
+    description: 할 일 목록이 보인다
+    transitions:
+      - when: 정렬 표시를 탭
+        by: todo-title
+        to: sort
+      - when: 추가를 마침
+        by: add-button
+        to: saved
+      - when: 항목을 길게 눌러 삭제
+        by: todo-list
+        to: confirm-delete
+  - id: confirm-delete
+    kind: custom
+    description: 삭제 확인 대화상자가 목록 위에 뜬다
+    transitions:
+      - when: 취소 탭
+        by: cancel-button
+        to: default
+      - when: 삭제 탭
+        by: confirm-button
+        to: deleted
+  - id: sort
+    kind: custom
+    description: 정렬 시트가 목록 위에 뜬다
+    transitions:
+      - when: 최신순 탭
+        by: sort-newest
+        to: default
+      - when: 오래된순 탭
+        by: sort-oldest
+        to: default
+      - when: 바깥 누름
+        by: sort-sheet
+        to: default
+  - id: saved
+    kind: custom
+    description: 저장 알림이 목록 위에 잠깐 뜬다
+    transitions:
+      - when: 2초 지남
+        to: default
+  - id: deleted
+    kind: custom
+    description: 삭제 알림이 목록 위에 뜬다
+    transitions:
+      - when: 되돌리기 탭
+        by: undo-button
+        to: default
+      - when: 4초 지남
+        to: default
