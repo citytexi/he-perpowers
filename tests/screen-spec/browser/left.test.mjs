@@ -2,7 +2,7 @@
 // 낮은 창에서 끝까지 닿는지, 짧은 화면의 배치는 그대로인지
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { EPS, launch, open } from "./harness.mjs";
+import { EPS, launch, open, rect } from "./harness.mjs";
 
 const LAST = "step-16"; // states.html의 마지막 상태
 const STATES = "#ss-panel-states";
@@ -82,7 +82,8 @@ for (const [width, height] of [[1440, 900], [1440, 500], [375, 667]]) {
           const r = all[all.length - 1].getBoundingClientRect();
           return { top: r.top, bottom: r.bottom };
         }, id === "states" ? ".ss-node rect" : ".ss-check");
-        inside(last, moved[id].body, `${id} last item`);
+        // 쌓인 패널의 본문은 마지막 노드와 아래 여백보다 낮을 수 있어 끝(바닥)에 닿는지만 본다
+        inside(width <= 581 ? { top: last.bottom, bottom: last.bottom } : last, moved[id].body, `${id} last item`);
       }
     });
   });
@@ -159,7 +160,7 @@ test("reveal does not scroll the whole left panel, and resizing keeps the user's
 });
 
 test("folding layers gives its room to the others without stretching them", async () => {
-  await withPage("states.html", { width: 1440, height: 900 }, async (page) => {
+  await withPage("states.html", { width: 1440, height: 1200 }, async (page) => {
     const open = await measure(page);
     await toggle(page, "layers");
     const m = await measure(page);
@@ -268,5 +269,109 @@ test("the next node's border stands out from the panel", async () => {
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
     assert.ok(ratio >= 3, `contrast ${ratio}`); // WCAG 비텍스트 대비
+  });
+});
+
+// 좌우 패널 폭의 합보다 좁은 창에서는 위아래로 쌓는다. 겹치면 왼쪽 패널이 가려진다(#97)
+for (const [width, height] of [[320, 568], [375, 667], [581, 700], [582, 700], [900, 700]]) {
+  test(`open panels do not cover each other at ${width}x${height}`, async () => {
+    await withPage("states.html", { width, height, openPanels: false }, async (page) => {
+      const main = await rect(page, ".ss-main");
+      const center = await rect(page, ".ss-center");
+      await page.click("#ss-panels");
+      const left = await rect(page, ".ss-left");
+      const right = await rect(page, ".ss-right");
+      if (width <= 581) {
+        near(left.top, main.top, "left top");
+        near(right.top, left.bottom, "right top");
+        near(right.bottom, main.bottom, "right bottom");
+        // 패널이 넓어져도 전이도는 원래 크기쯤에 머문다
+        const scale = await page.locator(".ss-flow").evaluate((s) => s.getBoundingClientRect().width / s.viewBox.baseVal.width);
+        assert.ok(scale <= 1.1, `graph scale ${scale}`);
+        for (const p of [left, right]) { near(p.left, 0, "panel left"); near(p.right, width, "panel right"); }
+      } else {
+        assert.ok(left.right <= right.left + EPS, `overlap: ${left.right} > ${right.left}`);
+        near(left.height, main.height, "left height");
+        near(right.height, main.height, "right height");
+      }
+      // 캔버스는 패널을 열어도 그대로다
+      const after = await rect(page, ".ss-center");
+      for (const k of ["left", "top", "width", "height"]) near(after[k], center[k], `canvas ${k}`);
+      // 왼쪽 패널에서 보이는 단추는 오른쪽 패널에 가려지지 않는다
+      const covered = await page.evaluate(() => [...document.querySelectorAll(".ss-left button")].filter((b) => {
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        const box = document.querySelector(".ss-left").getBoundingClientRect();
+        return r.width > 0 && r.top + r.height / 2 < box.bottom && hit && hit.closest(".ss-right");
+      }).length);
+      assert.equal(covered, 0);
+    });
+  });
+}
+
+// 막대가 전이도 폭을 줄이면 높이도 줄어, 자리가 충분해진 뒤에도 막대가 남는다(#97)
+test("the state graph is as wide with a scrollbar as without one", async () => {
+  await withPage("states.html", { width: 1440, height: 500 }, async (page) => {
+    const m = await page.evaluate(() => {
+      const box = document.getElementById("ss-panel-states");
+      return { bar: box.offsetWidth - box.clientWidth, svg: box.querySelector("svg").getBoundingClientRect().width,
+        checks: document.querySelector("#ss-panel-checks > *").getBoundingClientRect().width };
+    });
+    assert.ok(m.bar > 0, "no classic scrollbar: this test cannot see the problem");
+    near(m.svg, m.checks, "graph width");
+  });
+});
+
+test("sections never keep an empty scrollbar after many resizes", async () => {
+  await withPage("inspect.html", { width: 1440, height: 900 }, async (page) => {
+    const bad = [];
+    let seed = 7;
+    for (let i = 0; i < 80; i += 1) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      const height = 150 + Math.round((seed / 2147483648) * 850);
+      await page.setViewportSize({ width: 1440, height });
+      const empty = await page.evaluate(() => [...document.querySelectorAll(".ss-left .ss-panel-body")]
+        .filter((b) => b.offsetWidth > b.clientWidth && b.scrollHeight <= b.clientHeight).map((b) => b.id));
+      if (empty.length) bad.push(`${height}: ${empty}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+});
+
+test("the focused states section is announced by its title", async () => {
+  await withPage("states.html", { width: 1440, height: 500 }, async (page) => {
+    for (const name of ["레이어", "상태 전이", "검사"]) assert.equal(await page.getByRole("group", { name, exact: true }).count(), 1, name);
+    await page.focus('[aria-controls="ss-panel-states"]');
+    await page.keyboard.press("Tab");
+    assert.ok(await page.getByRole("group", { name: "상태 전이", exact: true }).evaluate((el) => el === document.activeElement));
+  });
+});
+
+// 이름이 길어도 전이도를 줄이지 않는다. 글자 크기는 화면마다 같고, 긴 이름은 노드 안에서 줄을 바꾼다(#97)
+for (const name of ["inspect.html", "states.html", "longname.html"]) {
+  test(`state names stay readable and inside their nodes in ${name}`, async () => {
+    await withPage(name, { width: 1440, height: 900 }, async (page) => {
+      const m = await page.evaluate(() => {
+        const svg = document.querySelector(".ss-flow");
+        const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+        return { scale: svg.getBoundingClientRect().width / svg.viewBox.baseVal.width,
+          nodes: [...svg.querySelectorAll(".ss-node")].map((n) => ({ text: n.textContent, label: box(n.querySelector("text")), rect: box(n.querySelector("rect")) })) };
+      });
+      assert.ok(12 * m.scale >= 10, `state name font ${12 * m.scale}px`);
+      m.nodes.forEach(({ text, label, rect: r }, i) => {
+        assert.ok(label.left >= r.left && label.right <= r.right && label.top >= r.top && label.bottom <= r.bottom, `${text}: ${JSON.stringify(label)} outside ${JSON.stringify(r)}`);
+        if (i) assert.ok(r.top > m.nodes[i - 1].rect.bottom, `${text} overlaps the node above`);
+      });
+    });
+  });
+}
+
+test("a single long state leaves no blank room in its section", async () => {
+  await withPage("longname.html", { width: 1440, height: 900 }, async (page) => {
+    const blank = await page.evaluate(() => {
+      const body = document.getElementById("ss-panel-states");
+      return body.getBoundingClientRect().bottom - parseFloat(getComputedStyle(body).paddingBottom) - body.querySelector("svg").getBoundingClientRect().bottom;
+    });
+    near(blank, 0, "blank room");
   });
 });

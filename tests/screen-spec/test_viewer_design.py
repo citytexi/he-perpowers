@@ -965,6 +965,16 @@ class ViewerCssTest(unittest.TestCase):
         self.assertIn("min-height: var(--ss-space-xl)", rules['.ss-left .ss-panel:has(> h2 > .ss-panel-toggle[aria-expanded="false"])'])
         self.assertIn("grid-template-rows: auto", rules['.ss-left:has(> .ss-panel:first-child > h2 > .ss-panel-toggle[aria-expanded="false"])'])
         self.assertIn("display: grid", rules["body.is-panels-open .ss-left"])
+        # 전이도도 막대 폭만큼 줄지 않는다. 줄면 높이가 함께 줄어 빈 막대가 남는다(#97)
+        self.assertIn("max-width: calc(var(--ss-space-xl) * 12)", rules[".ss-left .ss-flow"])
+
+    def test_open_panels_stack_when_narrower_than_both(self):
+        """두 패널 폭의 합(테두리 포함 582px)보다 좁은 창에서는 위아래로 쌓는다(#97)."""
+        css = CSS.read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 581px)", css)
+        self.assertLess(css.index("@media (max-width: 1099px)"), css.index("@media (max-width: 581px)"))
+        rules = dict(self.rules())
+        self.assertIn("grid-template-rows: minmax(0, 3fr) minmax(0, 2fr)", rules["body.is-panels-open .ss-main"])
 
     def test_outside_state_border_contrast(self):
         """화면 밖 상태(next) 노드 테두리는 패널 배경과 비텍스트 대비 3:1을 넘는다(#94)."""

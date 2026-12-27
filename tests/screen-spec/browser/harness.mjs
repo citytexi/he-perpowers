@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "first.html", "index.html", "layout.html", "states.html",
+const NAMES = ["inspect.html", "first.html", "index.html", "layout.html", "states.html", "longname.html",
   "overlay.html", "overlay-removed.html", "overlay-plain.html", "overlay-long.html"];
 const INSTALL = "npx playwright-core install --only-shell chromium";
 
@@ -37,8 +37,8 @@ export function fixtures() {
 export async function launch() {
   try {
     // Playwright는 헤드리스에서 스크롤 막대를 숨긴다. 57em 기준에 든 세로 스크롤 막대 몫을 재려면 막대가 폭을 차지해야 한다
-    // (macOS 스크롤 막대 설정이 "스크롤할 때"면 막대 폭이 0이라 그 몫은 재지 못한다. CI는 Linux다)
-    return await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    // (macOS는 기본이 폭 0인 겹침 막대라 OverlayScrollbar를 끈다. 그래야 CI(Linux)와 같은 배치를 잰다)
+    return await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"], args: ["--disable-features=OverlayScrollbar"] });
   } catch (e) {
     const msg = String(e && e.message);
     if (msg.includes("Executable doesn't exist")) {

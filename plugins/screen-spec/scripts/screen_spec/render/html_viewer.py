@@ -7,6 +7,7 @@
 import dataclasses
 import json
 import posixpath
+import re
 from typing import NamedTuple
 from urllib.parse import quote
 
@@ -141,8 +142,8 @@ def _slot_panels(slot, d, inp):
 def _left(inp, d):
     # 섹션마다 제목 단추로 본문을 접는다(접힘은 viewer.js가 다룬다). 왼쪽 패널을 더하면 같은 구조를 받는다
     body = "".join(f'<section class="ss-panel" data-panel="{esc(p.id)}"><h2><button type="button" class="ss-panel-toggle" '
-                   f'aria-expanded="true" aria-controls="ss-panel-{esc(p.id)}">{esc(p.title)}</button></h2>'
-                   f'<div class="ss-panel-body" id="ss-panel-{esc(p.id)}">{html}</div></section>'
+                   f'id="ss-panel-{esc(p.id)}-title" aria-expanded="true" aria-controls="ss-panel-{esc(p.id)}">{esc(p.title)}</button></h2>'
+                   f'<div class="ss-panel-body" id="ss-panel-{esc(p.id)}" role="group" aria-labelledby="ss-panel-{esc(p.id)}-title">{html}</div></section>'
                    for p, html in _slot_panels("left", d, inp))
     return f'<aside class="ss-left" data-slot="left">{body}</aside>'
 
@@ -391,15 +392,46 @@ def _layers_body(panel, inp, d):
 
 
 NODE_W, NODE_H, ROW, LANES = 150, 40, 64, 6
-CHAR_W, WIDE_W, PAD_X = 7, 12, 16   # 노드 글자 폭 추정(영문·숫자 / 한글 등 넓은 글자)
+LINE_H, PAD_X = 16, 8
+LABEL_W = NODE_W - 2 * PAD_X         # 노드 글자 한 줄의 최대 폭
+CHAR_W, CAP_W, WIDE_W = 7, 11, 12    # 노드 글자 폭 추정(영문 소문자·숫자 / 대문자와 m·w / 한글 등 넓은 글자)
 
 
 def _text_width(text):
-    return sum(WIDE_W if ord(ch) > 0x2E7F else CHAR_W for ch in text)
+    return sum(WIDE_W if ord(ch) > 0x2E7F else CAP_W if ch.isupper() or ch in "mw@%" else CHAR_W for ch in text)
+
+
+def _wrap_label(text):
+    """LABEL_W에 맞춘 줄 목록. 이으면 원문과 같다. 띄어쓰기에서 끊고, 한 줄보다 긴 낱말만 하이픈 뒤, 그래도 길면 글자에서 끊는다.
+    노드를 넓히면 전이도 전체가 패널 폭에 맞춰 줄어 글자가 작아지므로 폭은 고정한다."""
+    def fits(s):
+        return _text_width(s.rstrip()) <= LABEL_W
+
+    lines = [""]
+    for word in re.findall(r"\s+|\S+\s*", text):
+        if fits(lines[-1] + word):
+            lines[-1] += word
+            continue
+        for part in [word] if fits(word) else re.findall(r"[^-]*-+|[^-]+", word):
+            for piece in [part] if fits(part) else part:
+                if lines[-1] and not fits(lines[-1] + piece):
+                    lines.append("")
+                lines[-1] += piece
+    return lines
+
+
+def _node_text(lines, x, top, size):
+    """노드 글자. 한 줄이면 <text> 하나, 여러 줄이면 줄마다 <tspan>."""
+    y = top + NODE_H // 2 + 4
+    if len(lines) == 1:
+        return f'<text x="{x}" y="{y}" font-size="{size}">{esc(lines[0])}</text>'
+    spans = "".join(f'<tspan x="{x}" y="{y + n * LINE_H}">{esc(line)}</tspan>' for n, line in enumerate(lines))
+    return f'<text x="{x}" y="{y}" font-size="{size}">{spans}</text>'
 
 
 def _states_body(panel, inp, d):
     """상태 전이도 SVG. 상태를 모델 순서로 위에서 아래로 한 칸씩, 전이마다 화살표 하나.
+    노드 폭은 고정이고 긴 이름은 줄을 바꿔 노드가 아래로 자란다. 그래서 글자 크기가 화면마다 같다.
     `by`가 있으면 실선, 없으면 점선. 화면 밖 대상은 맨 아래 한 줄."""
     states = d["states"]
     index = {st["id"]: n for n, st in enumerate(states)}
@@ -408,14 +440,16 @@ def _states_body(panel, inp, d):
         for t in st["transitions"]:
             if t["to"] not in index and isinstance(t["to"], str) and t["to"] not in outside:
                 outside.append(t["to"])
-    rows = len(states) + (1 if outside else 0)
-    labels = [f'{st["id"]} · {st["kind"] or ""}' for st in states] + [", ".join(outside)]
-    node_w = max([NODE_W] + [_text_width(t) + 2 * PAD_X for t in labels])
-    x0, edge = 24, 24 + node_w
-    width, height = edge + 24 + 10 * LANES + 16, 16 + rows * ROW
+    labels = [_wrap_label(f'{st["id"]} · {st["kind"] or ""}') for st in states]
+    if outside:
+        labels.append(_wrap_label(", ".join(outside)))
+    heights = [NODE_H + (len(lines) - 1) * LINE_H for lines in labels]
+    tops = [16 + sum(heights[:n]) + n * (ROW - NODE_H) for n in range(len(heights) + 1)]
+    x0, edge = 24, 24 + NODE_W
+    width, height = edge + 24 + 10 * LANES + 16, tops[-1]
 
     def mid(n):
-        return 16 + n * ROW + NODE_H // 2
+        return tops[n] + heights[n] // 2
 
     out = [f'<svg class="ss-flow" data-panel-body="states" viewBox="0 0 {width} {height}" preserveAspectRatio="xMinYMin meet" role="img" aria-label="상태 전이도">',
            '<defs><marker id="ss-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">'
@@ -436,13 +470,11 @@ def _states_body(panel, inp, d):
             out.append(f'<path class="ss-tr{"" if t["by"] else " is-auto"}" data-from="{esc(st["id"])}" data-to="{esc(t["to"])}" '
                        f'd="{path}" fill="none" stroke="#555"{dash} marker-end="url(#ss-arrow)"><title>{tip}</title></path>')
     for n, st in enumerate(states):
-        out.append(f'<g class="ss-node" data-state="{esc(st["id"])}"><rect x="{x0}" y="{16 + n * ROW}" width="{node_w}" height="{NODE_H}" '
-                   f'rx="6" fill="#f2f2f2" stroke="#555"/><text x="{x0 + 8}" y="{mid(n) + 4}" font-size="12">{esc(st["id"])}'
-                   f' · {esc(st["kind"] or "")}</text></g>')
+        out.append(f'<g class="ss-node" data-state="{esc(st["id"])}"><rect x="{x0}" y="{tops[n]}" width="{NODE_W}" height="{heights[n]}" '
+                   f'rx="6" fill="#f2f2f2" stroke="#555"/>{_node_text(labels[n], x0 + PAD_X, tops[n], 12)}</g>')
     if outside:
-        out.append(f'<g class="ss-node is-outside"><rect x="{x0}" y="{16 + len(states) * ROW}" width="{node_w}" height="{NODE_H}" '
-                   f'rx="6" fill="none" stroke="#555" stroke-dasharray="2 2"/><text x="{x0 + 8}" y="{mid(len(states)) + 4}" font-size="11">'
-                   f'{esc(", ".join(outside))}</text></g>')
+        out.append(f'<g class="ss-node is-outside"><rect x="{x0}" y="{tops[-2]}" width="{NODE_W}" height="{heights[-1]}" '
+                   f'rx="6" fill="none" stroke="#555" stroke-dasharray="2 2"/>{_node_text(labels[-1], x0 + PAD_X, tops[-2], 11)}</g>')
     out.append("</svg>")
     return "".join(out)
 
