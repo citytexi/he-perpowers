@@ -639,11 +639,25 @@ class ViewerAssetTest(unittest.TestCase):
         self.assertNotRegex(svg, r'\swidth=')
         self.assertNotRegex(svg, r'\sheight=')
 
-    def test_node_width_grows_with_label(self):
+    def test_node_width_is_fixed_and_long_label_wraps(self):
+        """긴 이름은 노드 폭을 넓히지 않고 줄을 바꾼다. 넓히면 전이도 전체가 줄어 글자가 작아진다(#97)."""
         out = render_screen(second_input())
-        widths = {int(w) for w in re.findall(r'<g class="ss-node" data-state="[^"]*"><rect [^>]*width="(\d+)"', out)}
-        self.assertEqual(len(widths), 1)
-        self.assertGreaterEqual(widths.pop(), 7 * len("check-failed · error-recoverable"))
+        svg = re.search(r'<svg class="ss-flow".*?</svg>', out, re.S).group(0)
+        self.assertEqual(set(re.findall(r'<rect [^>]*width="(\d+)"', svg)), {"150"})
+        self.assertIn('<text x="32" y="40" font-size="12">default · default</text>', svg)   # 한 줄이면 전과 같은 마크업
+        long = re.search(r'<g class="ss-node" data-state="check-failed">.*?</g>', svg).group(0)
+        self.assertEqual(long.count("<tspan"), 2)
+        self.assertEqual(re.sub(r"<[^>]+>", "", long), "check-failed · error-recoverable")   # 글은 빠지거나 바뀌지 않는다
+
+    def test_wrap_label(self):
+        wrap = html_viewer._wrap_label
+        self.assertEqual(wrap("default · default"), ["default · default"])
+        self.assertEqual(wrap("check-failed · error-recoverable"), ["check-failed · ", "error-recoverable"])
+        for text in ("a" * 80, "s" + "-long-state-name" * 5 + " · default", "가" * 40, "a  b", "", " · ", "next, other-state-id, third"):
+            lines = wrap(text)
+            self.assertEqual("".join(lines), text)
+            for line in lines:
+                self.assertLessEqual(html_viewer._text_width(line.rstrip()), html_viewer.LABEL_W, text)
 
     def test_css_has_device_classes(self):
         css = (PLUGIN_DIR / "renderer/assets/viewer.css").read_text(encoding="utf-8")
@@ -747,9 +761,9 @@ class LayerRowTest(unittest.TestCase):
         out = render_screen(second_input())
         for pid, title in (("layers", "레이어"), ("states", "상태 전이"), ("checks", "검사")):
             self.assertIn(f'<section class="ss-panel" data-panel="{pid}"><h2><button type="button" class="ss-panel-toggle" '
-                          f'aria-expanded="true" aria-controls="ss-panel-{pid}">{title}</button></h2>'
-                          f'<div class="ss-panel-body" id="ss-panel-{pid}">', out)
-        self.assertEqual(out.count('id="ss-panel-'), 3)
+                          f'id="ss-panel-{pid}-title" aria-expanded="true" aria-controls="ss-panel-{pid}">{title}</button></h2>'
+                          f'<div class="ss-panel-body" id="ss-panel-{pid}" role="group" aria-labelledby="ss-panel-{pid}-title">', out)
+        self.assertEqual(len(re.findall(r'id="ss-panel-\w+"', out)), 3)
         self.assertLess(out.index('id="ss-panel-layers"'), out.index('id="ss-panel-states"'))
         self.assertLess(out.index('id="ss-panel-states"'), out.index('id="ss-panel-checks"'))
 

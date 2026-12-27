@@ -10,6 +10,7 @@ removed.html  v0.1.0에서 status-message를 지운 버전(비교 모드에 삭�
 moved.html    직전 버전 outer > feedback-area > status-message, 지금 버전은 status-message를 지우고 outer(> feedback-area)를 brand-area 아래로 옮긴 버전
 layout.html   흐름 바 줄이 많고(진입 6·진출 6, 조건 없는 줄·긴 조건 포함) icon·loading 요소가 있는 버전(브라우저 배치 테스트용)
 states.html   상태 16개(검사 경고도 많다). 왼쪽 패널 섹션 스크롤 브라우저 테스트용
+longname.html 상태가 하나뿐이고(전이 없음) 이름이 80자인 버전. 전이도 글자 크기·줄바꿈 브라우저 테스트용
 overlay.html  겹쳐 뜨는 요소 넷이 있는 H-001 v0.1.0(비교 가능. 직전 버전에는 overlay가 없다)
 overlay-removed.html  overlay.html에서 delete-dialog를 지운 H-001 v0.2.0(비교 모드에 삭제된 겹침 요소가 있다)
 overlay-plain.html  overlay.html의 v0.1.0에서 overlay만 뺀 버전(본문 배치 비교용)
@@ -114,6 +115,21 @@ def states_input():
     return out
 
 
+LONG_STATE = ("s" + "-long-state-name" * 5)[:80]
+
+
+def longname_input():
+    """상태가 LONG_STATE 하나뿐이고 전이가 없는 버전."""
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    model = model[:model.index("states:\n")]
+    model = re.sub(r"visible_in: \[.*\]", f"visible_in: [{LONG_STATE}]", model)
+    model, n = re.subn(r"          text:\n(?:            .*\n)+", "          text: 안내\n", model)
+    assert n == 1
+    out = collect(with_v010({M2: model + f"states:\n  - id: {LONG_STATE}\n    kind: default\n    description: 하나\n"})).inputs[1]
+    assert len(out.states) == 1
+    return out
+
+
 def removed_input():
     model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
     start, end = model.index("      - id: status-message\n"), model.index("      - id: retry-button\n")
@@ -189,6 +205,7 @@ def main(out):
         "moved.html": render_screen(moved_input()),
         "layout.html": render_screen(layout_input()),
         "states.html": render_screen(states_input()),
+        "longname.html": render_screen(longname_input()),
         "overlay.html": render_screen(overlay_input("v0.1.0")),
         "overlay-removed.html": render_screen(overlay_input("v0.2.0")),
         "overlay-plain.html": render_screen(overlay_plain_input()),
