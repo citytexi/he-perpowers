@@ -11,10 +11,11 @@ moved.html    직전 버전 outer > feedback-area > status-message, 지금 버�
 layout.html   흐름 바 줄이 많고(진입 6·진출 6, 조건 없는 줄·긴 조건 포함) icon·loading 요소가 있는 버전(브라우저 배치 테스트용)
 states.html   상태 16개(검사 경고도 많다). 왼쪽 패널 섹션 스크롤 브라우저 테스트용
 longname.html 상태가 하나뿐이고(전이 없음) 이름이 80자인 버전. 전이도 글자 크기·줄바꿈 브라우저 테스트용
+longlabel.html 본문의 가로·세로·겹침 컨테이너마다 끊을 수 없는 60자 문구를 든 요소 여섯(LONG_LABEL_ELS)이 있는 버전(브라우저 배치 테스트용)
 overlay.html  겹쳐 뜨는 요소 넷이 있는 H-001 v0.1.0(비교 가능. 직전 버전에는 overlay가 없다)
 overlay-removed.html  overlay.html에서 delete-dialog를 지운 H-001 v0.2.0(비교 모드에 삭제된 겹침 요소가 있다)
 overlay-plain.html  overlay.html의 v0.1.0에서 overlay만 뺀 버전(본문 배치 비교용)
-overlay-long.html   overlay.html의 v0.1.0에 본문 요소 30개(sort 상태 제외)와 시트 버튼 20개를 더하고, 본문·다이얼로그·토스트·스낵바에 끊을 수 없는 200자 문구를 넣고
+overlay-long.html   overlay.html의 v0.1.0에 본문 요소 30개(sort 상태 제외)와 시트 버튼 20개를 더하고, 본문·다이얼로그·토스트·스낵바(버튼, 링크)에 끊을 수 없는 200자 문구를 넣고
                     스낵바를 가로 배치로 바꾼 버전(브라우저 배치 테스트용)
 """
 import os
@@ -130,6 +131,24 @@ def longname_input():
     return out
 
 
+# (이름, 종류, 문구가 드는 속성)
+LONG_LABEL_ELS = [("text", "text", "text"), ("button", "button", "label"), ("link", "link", "label"),
+                  ("input", "input", "label"), ("icon", "icon", "name"), ("image", "image", "asset")]
+
+
+def longlabel_input():
+    """요소마다 한 줄에 하나씩 넘칠 수 있게 문구를 60자로 둔다. 컨테이너와 요소는 모든 상태에서 보인다."""
+    model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
+    visible = "visible_in: [default, loading, check-failed, offline]\n"
+    extra = ""
+    for direction in ("horizontal", "vertical", "stack"):
+        extra += f"  - id: long-{direction}\n    type: container\n    {visible}    layout:\n      direction: {direction}\n    children:\n"
+        for name, kind, key in LONG_LABEL_ELS:
+            extra += f"      - id: long-{direction}-{name}\n        type: {kind}\n        {visible}        props:\n          {key}: {'w' * 60}\n"
+    assert model.count("states:\n") == 1
+    return collect(with_v010({M2: model.replace("states:\n", extra + "states:\n")})).inputs[1]
+
+
 def removed_input():
     model = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
     start, end = model.index("      - id: status-message\n"), model.index("      - id: retry-button\n")
@@ -174,7 +193,7 @@ def overlay_long_input():
                      ("  - id: saved-toast\n", buttons + "  - id: saved-toast\n"),
                      ("text: 이 할 일을 삭제할까요?", "text: " + unbreakable),
                      ("text: 저장했어요", "text: " + unbreakable),
-                     ("label: 되돌리기", "label: " + unbreakable),
+                     ("label: 되돌리기\n", f"label: {unbreakable}\n      - id: undo-link\n        type: link\n        props:\n          label: {unbreakable}\n"),
                      ("      kind: snackbar\n      blocks_behind: false\n",
                       "      kind: snackbar\n      blocks_behind: false\n    layout:\n      direction: horizontal\n")]:
         assert model.count(old) == 1, old
@@ -206,6 +225,7 @@ def main(out):
         "layout.html": render_screen(layout_input()),
         "states.html": render_screen(states_input()),
         "longname.html": render_screen(longname_input()),
+        "longlabel.html": render_screen(longlabel_input()),
         "overlay.html": render_screen(overlay_input("v0.1.0")),
         "overlay-removed.html": render_screen(overlay_input("v0.2.0")),
         "overlay-plain.html": render_screen(overlay_plain_input()),
