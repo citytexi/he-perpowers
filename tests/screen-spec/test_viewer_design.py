@@ -1050,6 +1050,14 @@ class ViewerCssTest(unittest.TestCase):
         # 숨은 요소 보기의 기존 규칙(순서와 상관없이 이긴다)
         self.assertGreater(specificity(".is-overlay.is-hidden .ss-el.is-hidden"), specificity("body.show-hidden .ss-el.is-hidden"))
 
+    def test_selected_hidden_element_not_faded(self):
+        """고른 숨은 요소와 그 조상은 흐림을 이긴다. :has를 모르는 브라우저에서도 규칙이 깨지지 않게 흐림 규칙과 따로 둔다(#99)."""
+        fade = "body.show-hidden .ss-el.is-hidden"
+        self.assertEqual(self.decl(fade, "opacity"), ".35")
+        for sel in (fade + ".is-selected", fade + ":has(.is-selected)"):
+            hits = [dict(declarations(b))["opacity"] for s, b in self.rules() if sel in [p.strip() for p in s.split(",")]]
+            self.assertEqual(hits, ["1"], sel)
+
     def test_overlay_scroll_edge_kept(self):
         """면 테두리가 스크롤 컨테이너의 오른쪽 굵은 선을 지우지 않는다."""
         self.assertEqual(self.decl(".is-overlay > .ss-box.is-scroll", "border-right"), self.decl(".ss-box.is-scroll", "border-right"))

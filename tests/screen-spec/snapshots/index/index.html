@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="screen-spec-renderer" content="0.17.0">
+<meta name="screen-spec-renderer" content="0.18.0">
 <title>화면 목록</title>
 <style>
 /* screen-spec 뷰어 스타일. 외부 참조 없이 인라인된다. */
@@ -128,7 +128,8 @@ body.font-200 .ss-frame { font-size: calc(var(--ss-text-wire-body) * 2); }
 /* 기기 보기 "다크": 프레임만 반전한다. 뷰어 바탕은 늘 어둡다. 어두운 면은 반전하면 검게 보이도록 흰색으로 바꾼다 */
 body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); --ss-wire-scrim: var(--ss-wire-scrim-dark); }
 /* 와이어 영역(배치 상자). 요소 간격과 컨테이너 여백이 늘 lg라 ID 핀(요소 위 4~16px)이 들어갈 자리가 있다 */
-.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-xl); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
+/* 끊을 수 없는 긴 문구는 요소 안에서 줄을 바꾼다. 넘치면 프레임이 잘라 읽을 수 없다. 겹쳐 뜨는 요소도 물려받는다 */
+.ss-wire, .ss-wire-before { display: flex; flex-direction: column; gap: var(--ss-space-xl); padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); overflow-wrap: anywhere; }
 .ss-wire:not(.is-missing)::before, .ss-wire-before:not(.is-missing)::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: var(--ss-space-xl); border-bottom: 1px solid var(--ss-wire-block); }
 .ss-wire:not(.is-missing)::after, .ss-wire-before:not(.is-missing)::after { content: ""; position: absolute; bottom: var(--ss-space-sm); left: 50%; width: 120px; height: 4px; margin-left: -60px; border-radius: var(--ss-radius-full); background: var(--ss-wire-border); }
 
@@ -168,6 +169,8 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); --ss-wire-scrim: var
 .ss-box.direction-horizontal > .ss-el.ss-link { flex: none; }
 .ss-box.direction-horizontal > .ss-el.ss-icon { flex: none; }
 .ss-box.direction-horizontal > .ss-el.ss-loading { flex: none; }
+/* 내용 폭(flex: none) 요소는 긴 문구만큼 넓어진다. 컨테이너 폭까지만 넓힌다 */
+.ss-box.direction-horizontal > .ss-el { max-width: 100%; }
 /* 겹침: 자식을 한 칸에 겹친다. align은 가로 위치 */
 .ss-box.direction-stack { display: grid; justify-items: start; }
 .ss-box.direction-stack > .ss-el { grid-area: 1 / 1; }
@@ -207,6 +210,8 @@ body.dark .ss-frame { filter: invert(1) hue-rotate(180deg); --ss-wire-scrim: var
 
 /* 숨은 요소 보기, 노출 미지정, ID 핀. 글자표와 핀은 같은 자리(요소 위 바깥 4px부터)이고, 핀을 켜면 하나로 합친다 */
 body.show-hidden .ss-el.is-hidden { display: block; opacity: .35; }
+/* 고른 숨은 요소와 그 조상은 흐리지 않는다. opacity는 선택 윤곽까지 흐리고 숨은 조상마다 곱해진다 */
+body.show-hidden .ss-el.is-hidden.is-selected, body.show-hidden .ss-el.is-hidden:has(.is-selected) { opacity: 1; }
 .ss-el.ss-container.is-unspecified > .ss-box { border-color: var(--ss-wire-line); }
 .ss-el.is-unspecified::before, body.show-ids .ss-el[data-el]::before { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 1; padding: 0 var(--ss-space-xs); border-radius: var(--ss-radius-sm); font-size: var(--ss-text-caption); font-weight: var(--ss-weight-caption); line-height: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
 .ss-el.is-unspecified::before { content: "노출 미지정"; background: var(--ss-wire-block); color: var(--ss-wire-text); }
@@ -302,6 +307,8 @@ a.ss-flow-node:focus-visible { outline: 2px solid var(--ss-primary); outline-off
 .ss-layer.is-ancestor { background: var(--ss-primary-faint); }
 .ss-layer:hover, .ss-layer.is-hover { background: var(--ss-raise); }
 .ss-layer.is-selected { background: var(--ss-primary-bg); }
+/* 올림·선택 바탕은 line과 밝기가 같아 꼬리표 테두리가 사라진다 */
+.ss-layer:hover .ss-layer-tag, .ss-layer.is-hover .ss-layer-tag, .ss-layer.is-selected .ss-layer-tag { border-color: var(--ss-text-dim); }
 .ss-layer.is-selected .ss-layer-icon { color: var(--ss-primary); }
 /* 흐림(지금 상태에서 숨김): 색과 숨김 표시로 보인다. opacity는 글자 대비를 AA 아래로 떨어뜨려 쓰지 않는다 */
 .ss-layer.is-dim .ss-layer-name, .ss-layer.is-dim .ss-layer-icon { color: var(--ss-text-dim); }
@@ -458,15 +465,13 @@ body.is-compare .ss-layer > .ss-badge { display: none; }
 .ss-over.is-dialog { align-items: center; padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-xl); }
 .ss-over.is-bottom-sheet { padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) 0 0; }
 .ss-over.is-toast, .ss-over.is-snackbar { padding: calc(var(--ss-space-xl) + var(--ss-space-lg)) var(--ss-space-lg) var(--ss-space-xl); }
-.ss-over > .is-overlay { max-width: 100%; overflow-wrap: anywhere; pointer-events: auto; }
+.ss-over > .is-overlay { max-width: 100%; pointer-events: auto; }
 .is-dialog > .is-overlay { width: 100%; max-width: var(--ss-device-small); }
 .is-bottom-sheet > .is-overlay, .is-snackbar > .is-overlay { width: 100%; }
 /* 면. 스크롤 컨테이너의 오른쪽 굵은 선은 남긴다 */
 .is-overlay > .ss-box { border: 1px solid var(--ss-wire-line); background: var(--ss-wire-bg); }
 .is-overlay.is-unspecified > .ss-box { border-style: dashed; }
 .is-overlay > .ss-box.is-scroll { border-right: 3px solid var(--ss-wire-border); }
-/* 가로 배치의 버튼·링크는 내용 폭(flex: none)이라 끊을 수 없는 긴 문구가 면 밖으로 나간다. 면 폭까지만 넓힌다 */
-.is-overlay .ss-box.direction-horizontal > .ss-el { max-width: 100%; }
 /* 바텀시트: 위 모서리만 둥글고 손잡이 막대가 있다. 막대(위 8~12px) 아래에 첫 자식의 핀 자리(lg)를 남긴다 */
 .is-bottom-sheet > .is-overlay, .is-bottom-sheet > .is-overlay > .ss-box { border-radius: var(--ss-radius-wire-frame) var(--ss-radius-wire-frame) 0 0; }
 .is-bottom-sheet > .is-overlay > .ss-box { padding-top: calc(var(--ss-space-md) + var(--ss-space-lg)); }

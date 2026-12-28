@@ -187,13 +187,15 @@ test("unbreakable copy does not widen the frame", async () => {
   });
 });
 
-test("unbreakable button label stays inside a horizontal overlay", async () => {
+test("unbreakable button and link labels stay inside a horizontal overlay", async () => {
   await withPage("overlay-long.html", async (page) => {
     const m = await measure(page);
     const snackbar = overlayOf(m, "deleted");
     near(width(snackbar), width(m.deleted.frame) - 2 * SIDE, "snackbar width");
     inside(m.deleted.els.find((e) => e.id === "undo-button"), snackbar, "undo-button");
     await assertCopyFits(el(page, "deleted", "undo-button").locator(".ss-btn"), "undo-button");
+    inside(m.deleted.els.find((e) => e.id === "undo-link"), snackbar, "undo-link");
+    await assertCopyFits(el(page, "deleted", "undo-link"), "undo-link");
   });
 });
 
@@ -234,6 +236,8 @@ test("resize keeps the places", async () => {
       for (const s of STATES) {
         sameBox(now[s].frame, first[s].frame, `${w}x${h} ${s} frame`);
         sameBoxes(now[s].els, first[s].els, `${w}x${h} ${s}`);
+        assert.equal(now[s].scrim.length, first[s].scrim.length, `${w}x${h} ${s} scrim count`);
+        now[s].scrim.forEach((b) => sameBox(b, now[s].frame, `${w}x${h} ${s} scrim`));
       }
     }
   });

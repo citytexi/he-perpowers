@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const NAMES = ["inspect.html", "first.html", "index.html", "layout.html", "states.html", "longname.html",
+const NAMES = ["inspect.html", "first.html", "index.html", "layout.html", "states.html", "longname.html", "longlabel.html",
   "overlay.html", "overlay-removed.html", "overlay-plain.html", "overlay-long.html"];
 const INSTALL = "npx playwright-core install --only-shell chromium";
 
