@@ -34,7 +34,7 @@ description: Use when starting any work in this repo that will be committed (fea
 - 커밋까지만 요청받았으면 로컬 커밋에서 멈추고, 푸시와 PR을 할지 묻는다.
 - "PR 올려줘"는 푸시와 PR 생성까지다. 머지는 하지 않는다.
 - 머지는 사용자가 요청할 때만 한다. "머지해줘", "배포해줘", "릴리스 끝까지 해줘"가 요청이다.
-- release·hotfix의 머지 요청은 `main` 머지, 태그 푸시, 백머지 PR 생성과 머지까지 포함한다.
+- release·hotfix의 머지 요청은 `main` 머지, 태그 푸시, GitHub Release 게시, 백머지 PR 생성과 머지까지 포함한다.
 - 머지는 `merge-pr` 스킬(`.claude/skills/merge-pr/SKILL.md`)을 따른다. 머지 전 CI 확인, 머지 명령, 로컬 정리, 이슈 현행화가 거기 있다. 머지 방식은 위 브랜치 표를 따른다.
 
 ## 작업 시작 (feature, bugfix)
@@ -55,9 +55,11 @@ gh pr create --base develop --title "feat: 로그인 추가" --body "..."
 
 1. 최신 `develop`에서 `release/X.Y.Z`를 만든다.
 2. 이 브랜치에는 버전 번호 올리기, 변경 기록, 릴리스용 버그 수정만 커밋한다. 새 기능은 넣지 않는다. 버전이 적힌 파일이 저장소에 없으면 커밋 없이 진행하고, 버전은 태그로만 표시한다.
+   변경 기록은 `CHANGELOG.md` 맨 위에 `## X.Y.Z (YYYY-MM-DD)` 절로 적는다. 적을 내용은 `plugins/screen-spec/docs/install.md`의 "릴리스 노트"를 따른다.
 3. `main`으로 PR **하나만** 연다. 같은 브랜치로 `develop` PR을 동시에 열지 않는다. 첫 PR이 머지되면 브랜치가 자동 삭제되어 두 번째 PR이 깨진다.
 4. PR을 `merge-pr` 스킬로 머지한 뒤 `main`에 태그를 단다.
-5. 백머지를 한다(아래).
+5. 태그로 GitHub Release를 게시한다(아래).
+6. 백머지를 한다(아래).
 
 ```bash
 git switch develop && git pull --ff-only origin develop
@@ -71,6 +73,23 @@ git tag -a v1.3.0 -m "v1.3.0"
 git push origin v1.3.0
 ```
 
+### GitHub Release (태그 푸시 뒤에 항상)
+
+태그 메시지에는 버전만 있다. Release를 게시해야 GitHub의 태그 페이지에서 무엇이 바뀌었는지 보인다. 본문은 태그가 가리키는 `CHANGELOG.md`에서 그 버전의 절을 그대로 옮긴다.
+
+```bash
+v=1.3.0
+notes=<스크래치 폴더>/release-$v.md
+git show "v$v:CHANGELOG.md" | awk -v v="$v" '/^## /{p=($2==v);next} p' \
+  | sed "s#](plugins/#](https://github.com/citytexi/he-perpowers/blob/v$v/plugins/#g" > "$notes"
+test -s "$notes" && gh release create "v$v" --verify-tag --title "v$v" --notes-file "$notes"
+gh release view "v$v" --json url,body
+```
+
+- `sed`는 상대 링크를 그 태그의 전체 주소로 바꾼다. 상대 링크는 Release 페이지에서 깨진다. `plugins/` 밖을 가리키는 상대 링크가 있으면 그것도 바꾼다.
+- 본문이 비어 있으면 게시하지 않는다. `CHANGELOG.md`에 그 버전의 절이 있는지 확인한다.
+- Release를 빠뜨렸으면 있는 태그로 게시한다. 푸시한 태그는 지우거나 다시 만들지 않는다. 이미 받아 간 사람의 태그와 어긋난다.
+
 ## 핫픽스
 
 배포된 `main`의 급한 버그. 기준은 `develop`이 아니라 `main`이다. 버전은 패치 번호를 올린다(`v1.2.0` → `1.2.1`).
@@ -78,12 +97,12 @@ git push origin v1.3.0
 ```bash
 git switch main && git pull --ff-only origin main
 git switch -c hotfix/1.2.1
-# 수정, 회귀 테스트, 버전 올리기, 커밋
+# 수정, 회귀 테스트, 버전 올리기, 변경 기록, 커밋
 git push -u origin hotfix/1.2.1
 gh pr create --base main --title "hotfix: 1.2.1 <무엇을 고쳤는지>" --body "..."
 ```
 
-머지 뒤 태그 `v1.2.1`을 단다. 명령은 릴리스와 같다. 그 다음 백머지를 한다.
+머지 뒤 태그 `v1.2.1`을 달고 GitHub Release를 게시한다. 명령은 릴리스와 같다. 그 다음 백머지를 한다.
 
 "급해"도 테스트와 PR은 생략하지 않는다.
 

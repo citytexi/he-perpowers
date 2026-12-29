@@ -41,7 +41,7 @@ gh pr merge <PR> --merge    # release/*, hotfix/*, chore/back-merge-*
 
 - `--delete-branch`는 붙이지 않는다. 원격 head 브랜치는 저장소 설정이 지운다.
 - `--admin`으로 보호 규칙을 넘지 않는다.
-- release·hotfix면 머지 뒤 `git-flow`의 릴리스·핫픽스 절로 돌아가 태그와 백머지를 끝낸 다음 3단계로 온다.
+- release·hotfix면 머지 뒤 `git-flow`의 릴리스·핫픽스 절로 돌아가 태그, GitHub Release, 백머지를 끝낸 다음 3단계로 온다.
 
 ### 3. 머지 확인과 로컬 정리
 
