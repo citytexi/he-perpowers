@@ -6,6 +6,8 @@
 # "해당 없음"으로 닫은 범주는 이유와 함께 기획 문서에 남긴다.
 #   상태 종류에 대응하는 범주(data-loading, error-offline, empty, permission)는 상태 표의 `해당 없음` 행으로,
 #   나머지는 확정 스펙의 한 줄로 적는다.
+# na_states는 상태 종류에 대응하는 범주의 상태 `kind` 목록이다. `draft check`가 이 종류의 상태 표 행에서
+#   "해당 없음"을 찾는다. 이 키가 없는 범주는 확정 스펙에서 찾는다.
 checklist_version: 1
 categories:
   - id: data-loading
@@ -15,6 +17,7 @@ categories:
       - "불러오는 동안 무엇을 보여주는가"
       - "데이터가 먼저 오면 애니메이션·최소 표시 시간을 지키는가"
     record: ["상태(로딩)", "확정 스펙"]
+    na_states: [loading]
   - id: timing
     name: "타이밍"
     hints:
@@ -36,12 +39,14 @@ categories:
       - "오프라인일 때는 어떻게 다른가"
       - "다시 시도하는 방법이 있는가"
     record: ["상태(에러 2종, 오프라인)"]
+    na_states: [error-recoverable, error-unrecoverable, offline]
   - id: empty
     name: "빈 상태"
     hints:
       - "보여줄 데이터가 없을 때 무엇을 보여주는가"
       - "일부만 성공하면 어떻게 보여주는가"
     record: ["상태(빈, 부분 성공)"]
+    na_states: [empty, partial]
   - id: permission
     name: "권한"
     hints:
@@ -49,6 +54,7 @@ categories:
       - "권한을 거부하면 어떻게 되는가"
       - "다시 허용하게 하는 길이 있는가"
     record: ["상태(권한 거부)"]
+    na_states: [permission-denied]
   - id: dark-mode
     name: "다크 모드"
     hints:

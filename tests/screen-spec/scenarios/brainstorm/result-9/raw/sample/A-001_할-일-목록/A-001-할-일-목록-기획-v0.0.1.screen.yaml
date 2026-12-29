@@ -6,125 +6,117 @@ screen:
   app: sample
 version: v0.0.1
 entry:
-  - when: 홈 화면에서 들어온다
+  - when: "홈 화면에서 들어온다"
     from: [H-001]
 next:
-  - when: 할 일 상세 화면으로 간다
+  - when: "할 일을 누르면 할 일 상세 화면으로 간다"
     to: [A-002]
     transition: push
 elements:
+  - id: title-text
+    type: text
+    name: 제목 문구
+    props: {text: "할 일"}
   - id: sort-button
     type: button
-    description: 정렬 버튼
-    props:
-      label: 정렬
+    name: 정렬 버튼
+    props: {label: "정렬"}
   - id: todo-list
     type: list
+    name: 할 일 목록
     item:
       id: todo-item
       type: container
+      name: 할 일 항목
       children:
-        - id: todo-item-name
+        - id: todo-name
           type: text
-          description: 할 일 이름
-        - id: todo-item-delete
+          name: 할 일 이름
+        - id: delete-button
           type: button
-          props:
-            label: 삭제
-  - id: delete-dialog
-    type: container
-    description: 삭제 확인 다이얼로그
-    visible_in: [delete-confirm]
-    overlay:
-      kind: dialog
-      blocks_behind: true
-    children:
-      - id: delete-dialog-text
-        type: text
-        visible_in: [delete-confirm]
-        props:
-          text: 이 할 일을 삭제할까요?
-      - id: delete-cancel
-        type: button
-        visible_in: [delete-confirm]
-        props:
-          label: 취소
-      - id: delete-accept
-        type: button
-        visible_in: [delete-confirm]
-        props:
-          label: 삭제
+          name: 삭제 버튼
+          props: {label: "삭제"}
   - id: sort-sheet
     type: container
-    description: 정렬 바텀시트
-    visible_in: [sort-select]
-    overlay:
-      kind: bottom-sheet
-      blocks_behind: true
-      close_on_outside: true
+    name: 정렬 바텀시트
+    visible_in: [sort-options]
+    overlay: {kind: bottom-sheet, blocks_behind: true, close_on_outside: true}
     children:
-      - id: sort-latest
+      - id: recent-sort-button
         type: button
-        visible_in: [sort-select]
-        props:
-          label: 최신순
-      - id: sort-name
+        name: 최신순 버튼
+        props: {label: "최신순"}
+      - id: name-sort-button
         type: button
-        visible_in: [sort-select]
-        props:
-          label: 이름순
+        name: 이름순 버튼
+        props: {label: "이름순"}
+  - id: delete-dialog
+    type: container
+    name: 삭제 확인 다이얼로그
+    visible_in: [delete-confirm]
+    overlay: {kind: dialog, blocks_behind: true}
+    children:
+      - id: delete-message
+        type: text
+        name: 삭제 확인 문구
+        props: {text: "이 할 일을 삭제할까요?"}
+      - id: delete-cancel-button
+        type: button
+        name: 취소 버튼
+        props: {label: "취소"}
+      - id: delete-confirm-button
+        type: button
+        name: 삭제 확인 버튼
+        props: {label: "삭제"}
   - id: delete-toast
     type: container
-    description: 삭제 완료 토스트
+    name: 삭제 완료 토스트
     visible_in: [delete-done]
-    overlay:
-      kind: toast
+    overlay: {kind: toast}
     children:
-      - id: delete-toast-text
+      - id: delete-toast-message
         type: text
-        visible_in: [delete-done]
-        props:
-          text: 할 일을 삭제했어요
+        name: 삭제 완료 문구
+        props: {text: "할 일을 삭제했어요"}
 states:
   - id: default
     kind: default
-    description: 할 일 목록을 보여 준다
     transitions:
-      - by: todo-item-delete
-        when: 누름
+      - when: 탭
+        by: todo-item
+        to: next
+      - when: 탭
+        by: sort-button
+        to: sort-options
+      - when: 탭
+        by: delete-button
         to: delete-confirm
-      - by: sort-button
-        when: 누름
-        to: sort-select
-      - by: todo-item
-        when: 누름
-        to: A-002
+  - id: sort-options
+    kind: custom
+    description: 정렬 바텀시트가 떠 있는 상태
+    transitions:
+      - when: 바깥 누름
+        by: sort-sheet
+        to: default
+      - when: 탭
+        by: recent-sort-button
+        to: default
+      - when: 탭
+        by: name-sort-button
+        to: default
   - id: delete-confirm
     kind: custom
-    description: 삭제 확인 다이얼로그가 떠 있다
+    description: 삭제 확인 다이얼로그가 떠 있는 상태
     transitions:
-      - by: delete-cancel
-        when: 누름
+      - when: 탭
+        by: delete-cancel-button
         to: default
-      - by: delete-accept
-        when: 누름
+      - when: 탭
+        by: delete-confirm-button
         to: delete-done
-  - id: sort-select
-    kind: custom
-    description: 정렬 바텀시트가 떠 있다
-    transitions:
-      - by: sort-sheet
-        when: 바깥 누름
-        to: default
-      - by: sort-latest
-        when: 누름
-        to: default
-      - by: sort-name
-        when: 누름
-        to: default
   - id: delete-done
     kind: custom
-    description: 삭제 완료 토스트가 떠 있다
+    description: 삭제 완료 토스트가 떠 있는 상태
     transitions:
-      - when: 3초 뒤
+      - when: 3초 경과
         to: default

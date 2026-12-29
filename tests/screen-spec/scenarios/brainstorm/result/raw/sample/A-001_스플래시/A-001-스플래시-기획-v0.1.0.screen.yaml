@@ -9,55 +9,46 @@ entry:
   - when: 앱 아이콘을 눌러 앱을 실행하면 들어온다
     from: [external]
 next:
-  - when: 로그인됨
+  - when: 로그인되어 있으면 홈 화면으로 간다
     to: [H-001]
     transition: replace
-  - when: 로그인 안 됨
+  - when: 로그인되어 있지 않으면 로그인 화면으로 간다
     to: [A-002]
     transition: replace
 elements:
   - id: logo
     type: image
-    description: 로고 애니메이션
+    description: 앱 로고
     props:
-      animation: {kind: lottie}
+      animation: {kind: lottie, duration_ms: 3500}
   - id: status-message
     type: text
     description: 상태 메시지
     visible_in: [check-failed, offline]
+    props:
+      max_length: {lines: 1}
   - id: retry-button
     type: button
     description: 재시도 버튼
     visible_in: [check-failed, offline]
     props:
       label: 다시 시도
-  - id: exit-button
-    type: button
-    description: 앱 종료 버튼
-    visible_in: [retry-failed]
 states:
   - id: default
     kind: default
-    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다
+    description: 로그인 상태를 확인한다. 앱 버전이 지원되는 범위인지 확인한다
     transitions:
-      - when: 3.5초를 채우고 로그인됨
-        to: next
-      - when: 3.5초를 채우고 로그인 안 됨
-        to: next
-      - when: 확인 실패
+      - when: 로그인되어 있으면, 최소 노출 시간 3.5초 뒤
+        to: H-001
+      - when: 로그인되어 있지 않으면, 최소 노출 시간 3.5초 뒤
+        to: A-002
+      - when: 확인에 실패하면
         to: check-failed
-      - when: 오프라인
+      - when: 오프라인이면
         to: offline
   - id: check-failed
     kind: error-recoverable
-    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 준다
+    description: 확인에 실패해 재시도 버튼을 보여 준다
   - id: offline
     kind: offline
-    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 준다
-  - id: retry-failed
-    kind: error-unrecoverable
-    description: 재시도가 거듭 실패하면 앱 종료 버튼만 남긴다
-    transitions:
-      - when: 탭
-        by: exit-button
-        to: external
+    description: 오프라인이라 재시도 버튼을 보여 준다

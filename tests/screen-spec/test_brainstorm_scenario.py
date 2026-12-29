@@ -105,14 +105,16 @@ class ResultTest(unittest.TestCase):
 class ResultNineTest(unittest.TestCase):
     """사례 9 결과의 README "사례 9 기준" 검사. 기준 4(따로 묻기)는 원문으로 판정해 record.md에 적는다."""
     STEM9 = RES9 / "raw" / "sample" / "A-001_할-일-목록" / "A-001-할-일-목록-기획-v0.0.1"
-    # 겹쳐 뜨는 상태 → 아래 상태(아무것도 하지 않고 닫았을 때 돌아가는 상태)
-    BELOW = {"delete-confirm": "default", "sort-select": "default", "delete-done": "default"}
+    # 겹쳐 뜨는 요소 셋의 아래 상태(아무것도 하지 않고 닫았을 때 돌아가는 상태). 대본에서는 모두 기본 상태다
+    BELOW = "default"
 
     @classmethod
     def setUpClass(cls):
         cls.model = yamlio.load_text_strict(Path(f"{cls.STEM9}.screen.yaml").read_text(encoding="utf-8"))
         cls.doc = Path(f"{cls.STEM9}.md").read_text(encoding="utf-8")
         cls.over = {e["overlay"]["kind"]: e for e in cls.model["elements"] if "overlay" in e}
+        # 상태 ID는 실행마다 스킬이 새로 짓는다
+        cls.over_states = {s for e in cls.over.values() for s in e["visible_in"]}
 
     def test_1_kinds_on_top_level_containers(self):
         self.assertEqual(set(self.over), {"dialog", "bottom-sheet", "toast"})
@@ -124,13 +126,13 @@ class ResultNineTest(unittest.TestCase):
                          {"kind": "bottom-sheet", "blocks_behind": True, "close_on_outside": True})
         self.assertEqual(self.over["toast"]["overlay"], {"kind": "toast"})
         undecided = self.doc.split("## 미확정 사항", 1)[1]
-        self.assertRegex(undecided, r"(?m)^- .*다이얼로그가 바깥을 누르면")
+        self.assertRegex(undecided, r"(?m)^- (?=.*(다이얼로그|확인 창)).*바깥을 (누르|눌렀)")
 
     def test_5_outside_tap_transition(self):
         sheet = self.over["bottom-sheet"]
         state = next(s for s in self.model["states"] if s["id"] in sheet["visible_in"])
         hits = [t for t in state["transitions"] if t.get("by") == sheet["id"]]
-        self.assertEqual([t["to"] for t in hits], [self.BELOW[state["id"]]])
+        self.assertEqual([t["to"] for t in hits], [self.BELOW])
 
     def test_6_schema_and_lint(self):
         self.assertEqual(self.model["schema_version"], "0.3")
@@ -156,10 +158,9 @@ class ResultNineTest(unittest.TestCase):
             seen = set(e.get("visible_in", []))
             if not seen:
                 continue
-            self.assertTrue(seen - set(self.BELOW), e["id"])
-            for top, below in self.BELOW.items():
-                if below in seen:
-                    self.assertIn(top, seen, e["id"])
+            self.assertTrue(seen - self.over_states, e["id"])
+            if self.BELOW in seen:
+                self.assertLessEqual(self.over_states, seen, e["id"])
 
 
 if __name__ == "__main__":
