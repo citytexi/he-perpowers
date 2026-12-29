@@ -48,7 +48,7 @@
 `screen-spec.checklist.local.yaml`의 형식 계약이다. 기획 스킬은 이 파일을 쓰기 전에 아래를 모두 검사한다.
 
 - 최상위는 `checklist_version: 1`과 `categories` 목록이다.
-- 범주 키는 `id`, `name`, `hints`, `record`가 필수이고 `retired`만 선택이다. 다른 키는 쓰지 않는다.
+- 범주 키는 `id`, `name`, `hints`, `record`가 필수이고 `retired`만 선택이다. 다른 키는 쓰지 않는다. 플러그인 파일의 `na_states`도 쓰지 않는다. 로컬 범주의 "해당 없음"은 확정 스펙에 적는다.
 - `id`는 `^local-[a-z][a-z0-9-]*$`에 맞고, 플러그인 범주와 로컬 범주를 통틀어 겹치지 않는다.
 - `hints`와 `record`는 비어 있지 않은 목록이고, 빈 문자열 항목이 없다.
 - `retired`는 `true`만 쓴다. `retired: true` 범주는 새로 묻지 않는다.
