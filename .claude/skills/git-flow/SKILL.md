@@ -57,7 +57,7 @@ gh pr create --base develop --title "feat: 로그인 추가" --body "..."
 2. 이 브랜치에는 버전 번호 올리기, 변경 기록, 릴리스용 버그 수정만 커밋한다. 새 기능은 넣지 않는다. 버전이 적힌 파일이 저장소에 없으면 커밋 없이 진행하고, 버전은 태그로만 표시한다.
    변경 기록은 `CHANGELOG.md` 맨 위에 `## X.Y.Z (YYYY-MM-DD)` 절로 적는다. 적을 내용은 `plugins/screen-spec/docs/install.md`의 "릴리스 노트"를 따른다.
 3. `main`으로 PR **하나만** 연다. 같은 브랜치로 `develop` PR을 동시에 열지 않는다. 첫 PR이 머지되면 브랜치가 자동 삭제되어 두 번째 PR이 깨진다.
-4. PR을 `merge-pr` 스킬로 머지한 뒤 `main`에 태그를 단다.
+4. PR을 `merge-pr` 스킬로 머지한 뒤, 머지가 끝났는지 확인하고 그 merge commit에 태그를 단다.
 5. 태그로 GitHub Release를 게시한다(아래).
 6. 백머지를 한다(아래).
 
@@ -67,11 +67,15 @@ git switch -c release/1.3.0
 # 버전 올리기, 변경 기록, 커밋
 git push -u origin release/1.3.0
 gh pr create --base main --title "release: 1.3.0" --body "..."
-# PR이 merge commit으로 머지된 뒤
-git switch main && git pull --ff-only origin main
-git tag -a v1.3.0 -m "v1.3.0"
-git push origin v1.3.0
+# PR을 merge commit으로 머지한 뒤
+sha=$(gh pr view <PR> --json state,mergeCommit --jq 'select(.state=="MERGED") | .mergeCommit.oid')
+git fetch origin main
+test -n "$sha" && git merge-base --is-ancestor "$sha" origin/main \
+  && git tag -a v1.3.0 -m "v1.3.0" "$sha" && git push origin v1.3.0
 ```
+
+- 태그는 브랜치가 아니라 PR의 merge commit(`$sha`)에 단다. 머지가 끝나지 않았거나 로컬 `main`이 옛것이어도 다른 커밋에 태그가 달리지 않는다. 푸시한 태그는 되돌리기 어렵다.
+- `sha`가 비어 있으면 PR이 아직 머지되지 않은 것이다(머지 대기열, 자동 머지 등). 태그, Release, 백머지를 하지 않고 사용자에게 알린다.
 
 ### GitHub Release (태그 푸시 뒤에 항상)
 
@@ -111,12 +115,14 @@ gh pr create --base main --title "hotfix: 1.2.1 <무엇을 고쳤는지>" --body
 `main`에 들어간 내용을 `develop`에 되돌려 넣는다. `main`을 head로 PR을 열지 않는다. 자동 삭제 설정이 head 브랜치를 지우려 하기 때문이다. 대신 `main`에서 전용 브랜치를 만든다.
 
 ```bash
+git status --short    # 출력이 있으면 아래 첫 줄을 따른다
 git switch main && git pull --ff-only origin main
 git switch -c chore/back-merge-1.3.0
 git push -u origin chore/back-merge-1.3.0
 gh pr create --base develop --title "chore: back-merge 1.3.0 into develop" --body "..."
 ```
 
+- 커밋하지 않은 변경이 있으면 브랜치를 바꾸지 않고 사용자에게 알린 뒤 답을 기다린다. stash나 강제 전환은 하지 않는다. 태그와 Release는 작업 트리를 쓰지 않으므로 먼저 끝내도 된다.
 - merge commit으로 머지한다.
 - 충돌이 나면 이 백머지 브랜치에서 해결한다: `git merge origin/develop`, 충돌 해결, 커밋, 푸시.
 - `gh pr create`가 커밋 차이가 없다고 하면 `develop`이 이미 최신이다. 백머지 브랜치를 지우고 끝낸다.
@@ -130,7 +136,7 @@ gh pr create --base develop --title "chore: back-merge 1.3.0 into develop" --bod
 | "develop을 main에 PR 올려줘" | 최신 `develop`에서 `release/X.Y.Z`를 만들어 `main`에 PR을 연다. 버전을 모르면 묻는다. | `develop`을 head로 쓰면 머지 후 자동 삭제가 `develop`을 지울 수 있다. |
 | release·hotfix를 `develop`에도 넣어야 함 | `main` PR이 머지된 뒤 백머지 브랜치로 `develop`에 PR을 연다. | 같은 브랜치로 PR 두 개를 열면 첫 머지에서 브랜치가 지워져 두 번째 PR이 깨진다. |
 | 브랜치 보호로 푸시가 거부됨 | PR 경로로 간다. 사용자가 보호 규칙을 바꾸기 전에는 `--force`나 관리자 권한을 쓰지 않는다. | 보호 규칙은 팀이 정한 안전장치다. |
-| 태그가 필요함 | release·hotfix가 `main`에 머지된 뒤 `main`에 `vX.Y.Z`를 단다. | 태그는 배포된 버전을 가리켜야 한다. |
+| 태그가 필요함 | release·hotfix가 `main`에 머지된 뒤 그 merge commit에 `vX.Y.Z`를 단다. | 태그는 배포된 버전을 가리켜야 한다. |
 
 ## 커밋 메시지
 

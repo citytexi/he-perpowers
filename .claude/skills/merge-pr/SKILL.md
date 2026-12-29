@@ -48,12 +48,15 @@ gh pr merge <PR> --merge    # release/*, hotfix/*, chore/back-merge-*
 ```bash
 gh pr view <PR> --json state,mergeCommit --jq '.state, .mergeCommit.oid[0:7]'
 gh issue view <닫힐 이슈> --json state --jq .state    # Closes로 CLOSED여야 한다
+git status --short    # 출력이 있으면 아래 로컬 정리를 건너뛴다
 git switch develop && git pull --ff-only origin develop
 git fetch --prune
-git branch --list <head 브랜치>    # 출력이 있을 때만 다음 줄
-git branch -D <head 브랜치>    # squash 머지라 -d는 거부한다
+git branch --list <head 브랜치>    # 출력이 있을 때만 아래 둘 중 머지 방식에 맞는 줄
+git branch -D <head 브랜치>    # squash 머지(feature/*, bugfix/*). -d는 거부한다
+git branch -d <head 브랜치>    # merge commit(release/*, hotfix/*, chore/back-merge-*). 거부하면 지우지 말고 알린다
 ```
 
+- `state`가 `MERGED`가 아니면(머지 대기열, 자동 머지 등) 로컬 정리와 이슈 현행화를 하지 않고 사용자에게 알린다.
 - `git switch` 전에 `git status --short`를 본다. 커밋하지 않은 변경이 있으면 로컬 정리를 건너뛰고 보고에 적는다. stash나 강제 전환은 하지 않는다.
 - 짧은 sha는 4단계 코멘트에 쓴다.
 - `Closes`로 닫혀야 할 이슈가 열려 있으면 사용자에게 알린다. 직접 닫지 않는다.
@@ -61,7 +64,14 @@ git branch -D <head 브랜치>    # squash 머지라 -d는 거부한다
 
 ### 4. 이슈 현행화
 
-먼저 관련 이슈를 모은다.
+PR이 닫은 이슈가 없으면(릴리스, 백머지, `Refs`만 있는 PR 등) 아래 표를 이렇게 읽는다.
+
+- "닫힌 이슈"와 "체크 줄" 줄은 건너뛰고 보고에 "닫은 이슈 없음"으로 적는다.
+- PR 본문의 `Refs` 이슈를 상위 이슈로 보고 아래 `sub_issues`, `dependencies/blocking` 명령부터 실행한다. 진행 현황 코멘트(형식 B)는 PR이 그 이슈의 완료 조건을 채웠을 때만 단다. 릴리스와 백머지는 이미 머지된 일을 옮길 뿐이라 보통 달지 않는다. 형식 B 제목의 `, #<닫힌 이슈> 닫힘`과 형식 C의 `(#<닫힌 이슈>)`는 뺀다.
+- `Refs`가 없으면 "남겨 둔 지적"과 "최상위 추적 이슈" 줄만 본다.
+- 형식 D를 적용할 때 `Refs`가 없거나 둘 이상이면 정리 이슈를 어느 상위 이슈에 붙일지 사용자에게 묻는다.
+
+닫은 이슈가 있으면 먼저 관련 이슈를 모은다.
 
 ```bash
 gh api repos/citytexi/he-perpowers/issues/<닫힌 이슈> --jq .parent_issue_url      # 상위 이슈
@@ -92,10 +102,12 @@ gh api repos/citytexi/he-perpowers/issues/<상위 이슈>/dependencies/blocking 
 
 ## 코멘트 형식
 
+형식의 `<머지 방식>`은 `squash`나 `merge commit`, `<대상 브랜치>`는 PR의 대상(`develop`이나 `main`)이다. 실제로 머지한 값을 적는다.
+
 **형식 A: 닫힌 이슈**
 
 ```markdown
-#<PR> 머지로 닫힘 (squash `<sha>`).
+#<PR> 머지로 닫힘 (<머지 방식> `<sha>`).
 
 완료 조건 확인:
 - <이슈 본문의 완료 조건 하나>: <어떻게 확인했는지. 테스트 이름, 파일 경로, 명령 출력>
@@ -112,7 +124,7 @@ gh api repos/citytexi/he-perpowers/issues/<상위 이슈>/dependencies/blocking 
 ```markdown
 ## 진행 현황: PR <순번> 머지 (#<PR>, #<닫힌 이슈> 닫힘)
 
-develop에 머지됨(squash `<sha>`). <남은 하위 이슈와 다음 작업>.
+<대상 브랜치>에 머지됨(<머지 방식> `<sha>`). <남은 하위 이슈와 다음 작업>.
 
 이 이슈 완료 조건 대비:
 - [x] <채운 조건>: <채운 PR과 근거>
@@ -126,7 +138,7 @@ develop에 머지됨(squash `<sha>`). <남은 하위 이슈와 다음 작업>.
 **형식 C: 이어받을 것**
 
 ```markdown
-#<PR>(#<닫힌 이슈>)가 develop에 머지됐다(`<sha>`). <이 이슈를 시작할 수 있으면: 이제 이 이슈를 시작할 수 있다.>
+#<PR>(#<닫힌 이슈>)가 <대상 브랜치>에 머지됐다(`<sha>`). <이 이슈를 시작할 수 있으면: 이제 이 이슈를 시작할 수 있다.>
 
 <PR 이름>에서 이어받을 것:
 - <정한 값·인터페이스·규칙>: <위치(파일 경로, 문서 절)>와 지켜야 할 점
