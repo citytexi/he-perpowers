@@ -17,7 +17,9 @@ CHECKLIST = "docs/checklist.yaml"                    # 플러그인 루트 기�
 LOCAL_CHECKLIST = "screen-spec.checklist.local.yaml"  # 대상 저장소 루트 기준
 NA = "해당 없음"
 SPEC, STATES, OPEN = "확정 스펙", "상태", "미확정 사항"
-_REASON = re.compile(r"이유 ?:\s*(?!(?:이유 ?)?미확정[ .)]*(?:\n|$))\S")
+# `이유:` 뒤의 첫 말이 미확정이면 이유가 아니다(`이유: 미확정(나중에)`). `미확정 화면이라 …`처럼 말이 이어지면 이유다
+_REASON = re.compile(r"""이유 ?:(?!(?:<br ?/?>|[\s\-+("'“‘「\[])*(?:이유 ?)?미확정(?:이다|입니다)?\s*(?:$|\n|[.,;:!?)\]"'”’」(<\-–—]))"""
+                     r"\s*\S")
 _TBD_REASON = re.compile(r"이유 ?미확정")
 _SPACES = re.compile(r"[ \t]+")
 _BULLET = re.compile(r"[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+(.*)")
@@ -170,7 +172,7 @@ def _has_reason(mark, cat, heads):
     for head in heads:
         if head.strip(" .:") in decisions:
             return True
-        if any(head == n or _after_label(head, n) is not None for n in (cat.name, mark.label) if n):
+        if any(head in (n, f"{n} {NA}") or _after_label(head, n) is not None for n in (cat.name, mark.label) if n):
             return True
     return False
 
@@ -217,8 +219,9 @@ def _category(rel, cid, cat, doc, parent):
     for mark in bad:
         line = mark.text.split("\n")[0]
         shown = f"{mark.label} 행 {line}" if mark.label else line
+        tbd = f"- {mark.label or f'{cat.name}: {NA}'}: 이유 미확정"
         yield Issue("DC-02", levels.WARNING if mark in old else levels.ERROR, rel,
                     f'na로 닫은 범주 {title}의 "{NA}"에 이유가 없다: {shown}. '
                     "사용자가 말한 이유가 있으면 `이유:` 뒤에 적고, 없으면 사용자에게 묻는다. "
-                    f"정하지 못했으면 {OPEN}에 `<결정>: 이유 미확정`을 적는다"
+                    f"정하지 못했으면 {OPEN}에 `{tbd}` 줄을 적는다"
                     + (" (부모 문서에서 온 줄)" if mark in old else ""))

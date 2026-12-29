@@ -1,4 +1,5 @@
 """DC-00·DC-01·DC-02: progress.yaml에서 na로 닫은 범주의 "해당 없음" 표기와 이유 (draft check)."""
+import re
 import shutil
 import sys
 import tempfile
@@ -83,6 +84,32 @@ class NaCase(unittest.TestCase):
                 self.assertEqual((self.code, self.paths), (1, {H_DIR + H_STEM + ".md"}))
                 self.assertIn("키보드(keyboard)", self.text)
 
+    def test_undecided_is_not_a_reason(self):
+        for why in ("미확정(사용자가 정하지 못함)", "미확정 (나중에)", "미확정이다", "미확정, 나중에 정한다", "(미확정)",
+                    '"미확정"', "**미확정**", "미확정 - 나중", "\n  - 미확정", "\n  - 이유 미확정."):
+            with self.subTest(why=why):
+                self.assertEqual(self.run_na(doc(f"- 키보드: 해당 없음. 이유: {why}"), {"keyboard": "na"}),
+                                 [("DC-02", "오류")])
+        self.assertEqual(self.run_na(doc(rows={"권한 거부": "해당 없음 | 이유: 미확정<br>나중"}), {"permission": "na"}),
+                         [("DC-02", "오류")])
+        for why in ("미확정 화면이라 입력을 받지 않는다", "\n  - 입력 칸이 없다", "(기획) 입력 칸이 없다"):
+            with self.subTest(why=why):
+                self.assertEqual(self.run_na(doc(f"- 키보드: 해당 없음. 이유: {why}"), {"keyboard": "na"}), [])
+
+    def test_suggested_tbd_line_passes(self):
+        # 메시지가 알려 준 줄을 그대로 붙이면 통과한다
+        bare = "해당 없음 | 쓰지 않는다"
+        rows = {label: bare for label in ("로딩", "빈", "부분 성공", "에러(사용자가 해결 가능)",
+                                          "에러(사용자가 해결 불가)", "오프라인", "권한 거부")}
+        cats = draft_na.load_categories(Path(tempfile.gettempdir()))
+        spec = "\n".join(f"- {c.name}: 해당 없음" for c in cats.values() if not c.na_states)
+        statuses = dict.fromkeys(cats, "na")
+        found = self.run_na(doc(spec, rows=rows), statuses)
+        self.assertEqual(found, [("DC-02", "오류")] * sum(len(c.na_states) or 1 for c in cats.values()))
+        lines = re.findall(r"`(- [^`]*: 이유 미확정)`", self.text)
+        self.assertEqual(len(set(lines)), len(found))
+        self.assertEqual(self.run_na(doc(spec, rows=rows, tbd="\n".join(lines)), statuses), [])
+
     def test_reason_belongs_to_its_item(self):
         # 다음 항목이나 이웃 하위 항목의 이유를 끌어 쓰지 않는다
         spec = "- 묶음\n  - 키보드: 해당 없음\n  - 다크 모드: 해당 없음. 이유: 색이 하나다"
@@ -92,11 +119,12 @@ class NaCase(unittest.TestCase):
     def test_tbd_line_forms(self):
         spec = "- 해당 없음(키보드): 입력 칸이 없다"
         for tbd in ("- 키보드: 해당 없음: 이유 미확정", "- 해당 없음(키보드): 이유 미확정",
-                    "- 키보드: 이유 미확정", "- 입력 칸이 없다: 이유 미확정",
+                    "- 키보드: 이유 미확정", "- 키보드 해당 없음: 이유 미확정", "- 입력 칸이 없다: 이유 미확정",
                     "- 해당 없음(키보드): 입력 칸이 없다: 이유 미확정"):
             with self.subTest(tbd=tbd):
                 self.assertEqual(self.run_na(doc(spec, tbd=tbd), {"keyboard": "na"}), [])
-        for tbd in ("- 다크 모드: 이유 미확정", "- 키보드 단축키: 이유 미확정", "- 키보드: 입력 칸이 있는지"):
+        for tbd in ("- 다크 모드: 이유 미확정", "- 키보드 단축키: 이유 미확정", "- 키보드 단축키 해당 없음: 이유 미확정",
+                    "- 키보드: 입력 칸이 있는지"):
             with self.subTest(tbd=tbd):
                 self.assertEqual(self.run_na(doc(spec, tbd=tbd), {"keyboard": "na"}), [("DC-02", "오류")])
 
@@ -114,7 +142,7 @@ class NaCase(unittest.TestCase):
         self.assertEqual(self.run_na(doc(), {"error-offline": "na"}), [("DC-02", "오류")] * 3)
         self.assertEqual(self.run_na(doc(rows={"권한 거부": "미확정 |"}, tbd="- 권한 거부"), {"permission": "na"}),
                          [("DC-01", "오류")])
-        for tbd in ("- 권한 거부: 이유 미확정", "- 권한: 해당 없음: 이유 미확정",
+        for tbd in ("- 권한 거부: 이유 미확정", "- 권한 거부 해당 없음: 이유 미확정", "- 권한: 해당 없음: 이유 미확정",
                     "- 기기 권한을 요청하지 않는다: 이유 미확정"):
             with self.subTest(tbd=tbd):
                 self.assertEqual(self.run_na(doc(tbd=tbd), {"permission": "na"}), [])
