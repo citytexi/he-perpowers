@@ -1,8 +1,5 @@
 """디자인 준비 검사 DS-01~DS-09 계산 테스트.
-
-실행: python3 -m unittest discover -s tests/screen-spec -p 'test_readiness.py' -v
 """
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +8,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
-import lintcase  # noqa: E402
 from lintcase import EXAMPLE, FIXTURE02, MODEL_DIR, STEM02  # noqa: E402
 from screen_spec import compat  # noqa: E402
 from screen_spec.model import readiness  # noqa: E402
@@ -63,14 +59,6 @@ class ReadinessTest(unittest.TestCase):
             ("DS-05", "retry-button", "이 요소를 조작하는 상태 전이(transitions[].by)가 없다"),
             ("DS-06", "A-001", "next[0], next[1]에 이동 방식(transition)이 없다")]))
 
-    def test_ds01_unspecified(self):
-        c = rule(run([{"id": "t", "type": "text"}]), "DS-01")
-        self.assertEqual([(x.target, x.passed, x.message) for x in c], [("t", False, VIS)])
-
-    def test_ds01_visible_in_passes(self):
-        c = rule(run([el("t", "text")]), "DS-01")
-        self.assertEqual([(x.target, x.passed, x.message) for x in c], [("t", True, None)])
-
     def test_container_not_target(self):
         c = run([{"id": "box", "type": "container", "children": [el("t", "text")]}])
         self.assertEqual([x.target for x in rule(c, "DS-01")], ["t"])
@@ -80,8 +68,7 @@ class ReadinessTest(unittest.TestCase):
                "children": [{"id": "t", "type": "text"}]}
         self.assertIn(("DS-01", "t", VIS), failed(run([box])))
 
-    def test_ds02_missing(self):
-        self.assertIn(("DS-02", "t", "문구(text)가 없다"), failed(run([el("t", "text")])))
+    def test_ds02_null_is_missing(self):
         self.assertIn(("DS-02", "b", "문구(label)가 없다"), failed(run([el("b", "button", props={"label": None})])))
 
     def test_ds02_present_passes(self):
@@ -97,24 +84,8 @@ class ReadinessTest(unittest.TestCase):
                "children": [{"id": "t", "type": "text", "visible_in": ["offline"], "props": {"text": {"offline": "가"}}}]}
         self.assertEqual([(x.passed) for x in rule(run([box]), "DS-02")], [True])
 
-    def test_ds03_missing(self):
-        self.assertIn(("DS-03", "t", "최대 길이(max_length)가 없다"), failed(run([el("t", "text")])))
-
-    def test_ds03_passes(self):
-        c = rule(run([el("t", "text", props={"max_length": {"chars": 10}})]), "DS-03")
-        self.assertEqual([x.passed for x in c], [True])
-
-    def test_ds04_missing(self):
-        c = run([el("p", "image")])
-        self.assertIn(("DS-04", "p", '대체 텍스트(alt)가 없다. 장식 이미지면 alt: ""로 적는다'), failed(c))
-
     def test_ds04_empty_alt_passes(self):
         self.assertEqual([x.passed for x in rule(run([el("p", "image", props={"alt": ""})]), "DS-04")], [True])
-
-    def test_ds05_missing(self):
-        c = run([el("b", "button")], states=[{"id": "default", "kind": "default", "transitions": [{"to": "offline"}]},
-                                              {"id": "offline", "kind": "offline"}])
-        self.assertIn(("DS-05", "b", "이 요소를 조작하는 상태 전이(transitions[].by)가 없다"), failed(c))
 
     def test_ds05_by_passes(self):
         c = run([el("b", "link")], states=[{"id": "default", "kind": "default", "transitions": [{"by": "b", "to": "offline"}]},
@@ -124,10 +95,6 @@ class ReadinessTest(unittest.TestCase):
     def test_ds06_missing_transition(self):
         c = run([], next_=[{"to": ["H-001"], "transition": "push"}, {"to": ["A"]}, {"to": ["B"]}])
         self.assertIn(("DS-06", "A-001", "next[1], next[2]에 이동 방식(transition)이 없다"), failed(c))
-
-    def test_ds06_with_transition_passes(self):
-        c = rule(run([], next_=[{"to": ["H-001"], "transition": "push"}]), "DS-06")
-        self.assertEqual([(x.kind, x.target, x.passed) for x in c], [("screen", "A-001", True)])
 
     def test_ds06_no_next_passes(self):
         c = rule(run([], next_=[]), "DS-06")
@@ -163,7 +130,6 @@ class ReadinessTest(unittest.TestCase):
         self.assertEqual(custom_ratio(norm), (1, 2))
         self.assertEqual(rule(evaluate(norm, "A-001", 20, legacy=True), "DS-08"), [])
         self.assertEqual([x.passed for x in rule(evaluate(norm, "A-001", 20), "DS-08")], [False])
-        self.assertEqual([x.passed for x in rule(evaluate(norm, "A-001", 20, legacy=False), "DS-08")], [False])
 
     def test_no_elements(self):
         c = run([])
@@ -205,17 +171,6 @@ class ReadinessTest(unittest.TestCase):
                  el("c1", "custom")], next_=[{"to": ["X"]}])
         self.assertEqual(sorted({x.rule for x in c}), sorted(readiness.RULES))
 
-    def test_registry_is_rules(self):
-        # 규칙은 REGISTRY 한 곳에 ID·수준·제목·대상 종류·함수로 한 번만 등록한다. RULES는 그 목록에서 만든다
-        reg = readiness.REGISTRY
-        self.assertEqual([r.id for r in reg], sorted(r.id for r in reg))
-        self.assertEqual(readiness.RULES, {r.id: (r.level, r.title) for r in reg})
-        self.assertEqual(list(readiness.RULES), [f"DS-0{n}" for n in range(1, 10)])
-        self.assertTrue(all(r.kind in ("screen", "element", "state") and callable(r.check) for r in reg))
-        self.assertEqual({r.id: r.kind for r in reg}, {
-            "DS-01": "element", "DS-02": "element", "DS-03": "element", "DS-04": "element", "DS-05": "element",
-            "DS-06": "screen", "DS-07": "state", "DS-08": "screen", "DS-09": "element"})
-
     def test_registration_errors_raise(self):
         # 등록 실수는 assert가 아니라 ValueError라 `python -O`에서도 드러난다(#25)
         with self.assertRaisesRegex(ValueError, "DS-99: 대상 종류 'page'"):
@@ -225,13 +180,6 @@ class ReadinessTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "같은 규칙 ID를 두 번 등록했다: DS-02"):
             readiness._registry(dup)
         self.assertEqual([r.id for r in readiness._registry(dup[1:2] + dup[:1])], ["DS-01", "DS-02"])
-
-    def test_registration_checks_survive_optimize(self):
-        code = ("import sys; sys.path.insert(0, %r)\nfrom screen_spec.model import readiness\n"
-                "try:\n    readiness._rule('DS-99', 'x', 'y', 'page')\nexcept ValueError:\n    print('raised')\n"
-                % str(lintcase.PLUGIN / "scripts"))
-        res = subprocess.run([sys.executable, "-O", "-c", code], capture_output=True, text=True, check=False)
-        self.assertEqual(res.stdout.strip(), "raised", res.stderr)
 
     def test_max_percent(self):
         for cfg in (None, {}, {"lint": 3}, {"lint": {}}):

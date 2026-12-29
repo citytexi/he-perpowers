@@ -103,7 +103,7 @@ test("leaving compare drops removed selection", async () => {
   assert.deepEqual(sections(v.document), ["basic", "summary", "checks"]);
 });
 
-test("visibility chips per state", async () => {
+test("visibility chips per state, with accessible names", async () => {
   const v = await open("inspect.html");
   pick(v, "retry-button");
   const chips = vis(v.document);
@@ -118,6 +118,9 @@ test("visibility chips per state", async () => {
   assert.equal(chips[0].type, "button");
   assert.deepEqual(keys(v.document, "visibility"), ["지정"]);
   assert.deepEqual(vals(v.document, "visibility"), ["check-failed, offline"]);
+  assert.deepEqual(chips.map((c) => c.getAttribute("aria-label")),
+    ["default · 숨김 · 지금", "loading · 숨김", "check-failed · 보임", "offline · 보임"]);
+  assert.deepEqual(chips.map((c) => c.getAttribute("aria-current")), ["true", null, null, null]);
 });
 
 test("first version chips are unspecified", async () => {
@@ -140,17 +143,6 @@ test("chip click moves state, keeps selection", async () => {
   assert.equal(v.document.querySelector(".ss-layer.is-selected").getAttribute("data-el"), "retry-button");
 });
 
-test("chip click with panels open keeps panels", async () => {
-  const v = await open("inspect.html", { narrow: true });
-  v.click(v.document.getElementById("ss-panels"));
-  pick(v, "retry-button");
-  const moved = nextHash(v.window);
-  v.click(vis(v.document).find((c) => c.getAttribute("data-state") === "loading"));
-  await moved;
-  assert.ok(v.body.classList.contains("is-panels-open"));
-  assert.equal(v.window.location.hash, "#loading");
-});
-
 test("current state missing from element version", async () => {
   const v = await open("missing.html", { hash: "compare/empty" });
   pick(v, "retry-button");
@@ -160,7 +152,7 @@ test("current state missing from element version", async () => {
   assert.equal(chips.filter((c) => c.classList.contains("is-current")).length, 0);
 });
 
-test("chip keeps keyboard focus after moving state", async () => {
+test("chip keeps keyboard focus and open panels after moving state", async () => {
   // jsdom 창 폭(1024px)에서는 오른쪽 패널이 접혀 있어 포커스가 들어가지 않는다. 좁은 창에서 패널을 연 상태로 본다
   const v = await open("inspect.html", { narrow: true });
   v.click(v.document.getElementById("ss-panels"));
@@ -173,14 +165,6 @@ test("chip keeps keyboard focus after moving state", async () => {
   const a = v.document.activeElement;
   assert.ok(a.classList.contains("ss-vis"), a.tagName);
   assert.equal(a.getAttribute("data-state"), "offline");
-});
-
-test("chip accessible name carries visibility and current", async () => {
-  const v = await open("inspect.html");
-  pick(v, "retry-button");
-  const chips = vis(v.document);
-  assert.deepEqual(chips.map((c) => c.getAttribute("aria-label")),
-    ["default · 숨김 · 지금", "loading · 숨김", "check-failed · 보임", "offline · 보임"]);
-  assert.deepEqual(chips.map((c) => c.getAttribute("aria-current")), ["true", null, null, null]);
+  assert.ok(v.body.classList.contains("is-panels-open"));
 });
 

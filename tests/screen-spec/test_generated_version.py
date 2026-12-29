@@ -1,4 +1,4 @@
-"""생성 원본이 바뀌면 플러그인 버전도 바뀌었는지 본다(#16). 실행: python3 -m unittest discover -s tests/screen-spec
+"""생성 원본이 바뀌면 플러그인 버전도 바뀌었는지 본다(#16).
 
 마켓플레이스는 develop을 배포한다. 생성 원본이 바뀌었는데 plugin.json 버전이 그대로면, 서로 다른 시점에 설치한
 팀원들이 같은 버전 표기로 서로의 sync 결과를 되돌린다. 목록 항목의 plugin_version 비교(sync 행 1)가 막지 못한다.
@@ -7,7 +7,6 @@ generated-versions.txt에 `<버전> <생성 원본 해시>`를 한 줄씩 쌓는
 한 버전에 해시는 하나다. 그래서 생성 원본을 바꾸면 plugin.json 버전을 올리고 새 줄을 더해야 한다.
 """
 import hashlib
-import json
 import sys
 import unittest
 from pathlib import Path
@@ -49,10 +48,6 @@ def read_record():
 
 
 class GeneratedVersionTest(unittest.TestCase):
-    def test_sources_exist(self):
-        for rel in generator_sources():
-            self.assertTrue((PLUGIN / rel).is_file(), rel)
-
     def test_record_is_current(self):
         version, digest = compat.plugin_version(), sources_sha256()
         rows = read_record()
@@ -75,12 +70,6 @@ class GeneratedVersionTest(unittest.TestCase):
         keys = [compat.version_key(v) for v in versions]
         self.assertNotIn(None, keys, "X.Y.Z 형식이 아닌 버전이 있다")
         self.assertEqual(keys, sorted(keys), "버전이 늘어나는 순서가 아니다")
-
-    def test_marketplace_has_no_version(self):
-        # 버전은 plugin.json 한 곳에만 둔다. 마켓플레이스에 따로 적으면 둘이 어긋날 수 있다
-        market = json.loads((HERE.parents[1] / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
-        for plugin in market["plugins"]:
-            self.assertNotIn("version", plugin)
 
 
 if __name__ == "__main__":

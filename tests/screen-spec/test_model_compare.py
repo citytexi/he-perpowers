@@ -1,4 +1,4 @@
-"""model.compare.same 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""model.compare.same 테스트."""
 import sys
 import time
 import unittest

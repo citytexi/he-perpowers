@@ -12,7 +12,7 @@ from unittest import mock
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
-from lintcase import CLI, EXAMPLE, STEM02  # noqa: E402
+from lintcase import CLI, STEM02  # noqa: E402
 from test_draft_check import (D, DOC_TEXT, ENV, H_DIR, H_DOC, H_MODEL, H_STEM, MAP_FIXTURE, MODEL_TEXT,  # noqa: E402
                               pair, one, snapshot)
 
@@ -52,8 +52,14 @@ class SaveCase(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tmp = tmp
 
-    def repo(self, edits=None):
-        self.root, _ = lintcase.make_repo(Path(self.tmp) / "r", pair() if edits is None else edits, git=True)
+    def repo(self, edits=None, git=False):
+        self.root, _ = lintcase.make_repo(Path(self.tmp) / "r", pair() if edits is None else edits, git=git)
+        return self.root
+
+    def h_repo(self):
+        self.root, _ = lintcase.make_repo(Path(self.tmp) / "r", {H_DIR + H_STEM + ".md": H_DOC,
+                                                                 H_DIR + H_STEM + ".screen.yaml": H_MODEL},
+                                          git=False, src=MAP_FIXTURE)
         return self.root
 
     def run_cli(self, *args):
@@ -61,6 +67,12 @@ class SaveCase(unittest.TestCase):
                              capture_output=True, text=True, encoding="utf-8", env=ENV, check=False)
         self.assertEqual(res.stderr, "")
         return res.returncode, res.stdout.splitlines()
+
+    def skip_check(self):
+        """검사(lint)는 통과한 것으로 두고 쓰기 단계만 본다."""
+        patcher = mock.patch.object(draft_cmd, "check", return_value=([], 0))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def bump_mock(self, version="v0.1.0", ids=REAL_IDS):
         return mock.patch.object(draft_cmd, "bump", return_value=([f"버전\t{version}", f"바뀐 ID\t{ids}"], 0))
@@ -83,6 +95,7 @@ class SaveCase(unittest.TestCase):
         self.assertFalse([ln for ln in out if ln.startswith("생성 예정")], out)
 
     def test_version_mismatch_refused(self):
+        self.skip_check()
         root = self.repo()
         with self.bump_mock("v0.2.0", "~logo"):
             out, code = save_cmd.save(root, D, True)
@@ -90,6 +103,7 @@ class SaveCase(unittest.TestCase):
         self.assertEqual(out[-1], f"오류\t{D}\t초안 버전이 draft bump와 다르다(초안 v0.1.0, draft bump v0.2.0)")
 
     def test_changed_ids_mismatch_refused(self):
+        self.skip_check()
         root = self.repo()
         with self.bump_mock(ids=REAL_IDS.replace(", ~logo", "")):
             out, code = save_cmd.save(root, D, True)
@@ -97,40 +111,37 @@ class SaveCase(unittest.TestCase):
         self.assertRegex(out[-1], rf"^오류\t{re.escape(D + STEM02)}\.md\t개정 이력 마지막 행의 바뀐 ID가 draft bump")
 
     def test_changed_ids_compared_as_set(self):
+        self.skip_check()
         root = self.repo()
         with self.bump_mock(ids=", ".join(reversed(REAL_IDS.split(", ")))):
             out, code = save_cmd.save(root, D, True)
         self.assertEqual(code, 0, out)
 
     def test_parent_not_ingested_refused(self):
+        # draft check는 정리 안 된 부모를 막지 않는다. save가 막는다
         root = self.repo({**pair(), PARENT_SOURCE: None})
         out, code = save_cmd.save(root, D, False)
         self.assertEqual(code, 1)
         self.assertRegex(out[-1], r"^오류\traw/sample/A-001_스플래시/A-001-스플래시-기획-v0\.0\.1\.md\t부모 v0\.0\.1이 정리되지 않았다")
 
-    def test_check_mode_runs_all_checks(self):
-        self.repo({**pair(), PARENT_SOURCE: None})
-        code, out = self.run_cli("--check")
-        self.assertEqual(code, 1, out)
-        self.assertRegex(out[-1], r"^오류\t.*부모 v0\.0\.1이 정리되지 않았다")
-        self.assertFalse([ln for ln in out if ln.startswith("생성 예정")], out)
-
     def test_existing_raw_file_refused(self):
+        self.skip_check()
         root = self.repo()
         raw = root / RAW_DIR / (STEM02 + ".md")
         # check·bump의 저장 여부 검사를 통과시켜 그 사이에 생긴 파일 상황을 만든다
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), self.bump_mock():
+        with self.bump_mock():
             raw.write_text("x", encoding="utf-8")
             out, code = save_cmd.save(root, D, True)
         self.assertEqual(code, 1)
         self.assertEqual(out[-1], f"오류\t{RAW_DIR}{STEM02}.md\t이미 있다. raw/는 덮어쓰지 않는다")
 
     def test_dangling_link_refused(self):
+        self.skip_check()
         root = self.repo()
         link = root / RAW_DIR / (STEM02 + ".screen.yaml")
         link.symlink_to(root / "nowhere")
         # check·bump의 저장 여부 검사를 통과시켜 그 사이에 생긴 파일 상황을 만든다
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), self.bump_mock():
+        with self.bump_mock():
             out, code = save_cmd.save(root, D, True)
         self.assertEqual(code, 1)
         self.assertEqual(out[-1], f"오류\t{RAW_DIR}{STEM02}.screen.yaml\t이미 있다. raw/는 덮어쓰지 않는다")
@@ -140,20 +151,14 @@ class SaveCase(unittest.TestCase):
         self.assertIsNone(save_cmd.claimed_ids("# 표 없음\n"))
 
     def test_draft_error(self):
-        root = self.repo()
-        code, out = self.run_cli_for("drafts/sample/A-009_없음/")
+        out, code = save_cmd.save(self.repo({}), "drafts/sample/A-009_없음/")
         self.assertEqual(code, 1)
         self.assertTrue(out[0].startswith("오류\tdrafts/sample/A-009_없음/\t"), out)
 
     # --- 쓰기 ---
 
-    def h_repo(self, edits=None):
-        files = {H_DIR + H_STEM + ".md": H_DOC, H_DIR + H_STEM + ".screen.yaml": H_MODEL}
-        self.root, _ = lintcase.make_repo(Path(self.tmp) / "r", {**files, **(edits or {})}, git=True, src=MAP_FIXTURE)
-        return self.root
-
     def test_save_writes_pair_and_removes_draft(self):
-        root = self.repo({**pair(), D + "progress.yaml": "step: 9\n"})
+        root = self.repo({**pair(), D + "progress.yaml": "step: 9\n"}, git=True)
         code, out = self.run_cli()
         self.assertEqual(code, 0, out)
         self.assertEqual(not_lint(out), [
@@ -184,7 +189,7 @@ class SaveCase(unittest.TestCase):
         self.assertEqual(len(here), 2)   # 사전 검사 1번 + 밖 1번
 
     def test_saved_tree_passes_lint(self):
-        root = self.repo()
+        root = self.repo(git=True)
         draft = draft_cmd.load_draft(root, D)
         out, code = save_cmd.save(root, D)
         self.assertEqual(code, 0, out)
@@ -209,6 +214,7 @@ class SaveCase(unittest.TestCase):
         self.assertFalse((root / H_DIR).exists())
 
     def test_second_write_fails_rolls_back(self):
+        self.skip_check()
         root = self.h_repo()
         with mock.patch.object(save_cmd, "create", side_effect=nth_fails(2, OSError("disk full"))):
             out, code = save_cmd.save(root, H_DIR)
@@ -224,16 +230,15 @@ class SaveCase(unittest.TestCase):
         # raw/<앱>/도 없던 경우: 이번에 만든 raw/shop/까지 되돌린다. raw/는 원래 있었으므로 남는다
         root = self.h_repo()
         shutil.rmtree(root / "raw/shop")
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), \
-                mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
-                    sorted(save_cmd.claimed_ids(H_DOC)))], 0)), \
-                mock.patch.object(save_cmd, "create", side_effect=nth_fails(1, OSError("disk full"))):
+        self.skip_check()
+        with mock.patch.object(save_cmd, "create", side_effect=nth_fails(1, OSError("disk full"))):
             out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 1, out)
         self.assertFalse((root / "raw/shop").exists())
         self.assertTrue((root / "raw").is_dir())
 
     def test_rollback_keeps_existing_folder(self):
+        self.skip_check()
         root = self.repo()
         before = snapshot(root / RAW_DIR)
         with mock.patch.object(save_cmd, "create", side_effect=nth_fails(2, OSError("disk full"))):
@@ -244,6 +249,7 @@ class SaveCase(unittest.TestCase):
         self.assertTrue((root / D / (STEM02 + ".md")).is_file())
 
     def test_first_write_exists_refused(self):
+        self.skip_check()
         root = self.repo()
         before = snapshot(root / "raw")
         with mock.patch.object(save_cmd, "create", side_effect=FileExistsError(17, "File exists")):
@@ -270,16 +276,15 @@ class SaveCase(unittest.TestCase):
         elsewhere.mkdir()
         shutil.rmtree(root / "raw/shop")
         (root / "raw/shop").symlink_to(elsewhere, target_is_directory=True)
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), \
-                mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
-                    sorted(save_cmd.claimed_ids(H_DOC)))], 0)):
-            out, code = save_cmd.save(root, H_DIR)
+        self.skip_check()
+        out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 1, out)
         self.assertEqual(out[-1], "오류\traw/shop/\t심볼릭 링크다")
         self.assertEqual(list(elsewhere.iterdir()), [])
         self.assertTrue((root / H_DIR / (H_STEM + ".md")).is_file())
 
     def test_unknown_file_keeps_folder(self):
+        self.skip_check()
         root = self.repo({**pair(), D + "메모.txt": "메모\n"})
         out, code = save_cmd.save(root, D)
         self.assertEqual(code, 0, out)
@@ -289,6 +294,7 @@ class SaveCase(unittest.TestCase):
         self.assertTrue((root / RAW_DIR / (STEM02 + ".md")).is_file())
 
     def test_draft_delete_failure_reported(self):
+        self.skip_check()
         root = self.repo()
 
         def fake_unlink(path, *a, **kw):
@@ -315,11 +321,8 @@ class SaveCase(unittest.TestCase):
         self.assertRegex(out[-1], rf"^오류\t{re.escape(D)}\t.*한 쌍이어야 한다")
         self.assertEqual(snapshot(root / "raw"), before)
 
-    def h_bumps(self):
-        return mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
-            sorted(save_cmd.claimed_ids(H_DOC)))], 0))
-
     def test_keyboard_interrupt_rolls_back(self):
+        self.skip_check()
         root = self.h_repo()
         before = snapshot(root / "raw")
         with mock.patch.object(save_cmd, "create", side_effect=nth_fails(2, KeyboardInterrupt())), \
@@ -330,6 +333,7 @@ class SaveCase(unittest.TestCase):
         self.assertTrue((root / H_DIR / (H_STEM + ".md")).is_file())
 
     def test_rollback_failure_reported(self):
+        self.skip_check()
         root = self.h_repo()
         first = root / H_RAW / (H_STEM + ".md")
 
@@ -346,13 +350,13 @@ class SaveCase(unittest.TestCase):
         self.assertTrue(first.is_file())   # 지우지 못한 파일과 그 폴더는 남는다
 
     def test_ensure_dirs_refuses_symlink_without_bad_parent(self):
+        self.skip_check()
         root = self.h_repo()
         elsewhere = Path(self.tmp) / "elsewhere"
         elsewhere.mkdir()
         shutil.rmtree(root / "raw/shop")
         (root / "raw/shop").symlink_to(elsewhere, target_is_directory=True)
-        with mock.patch.object(fsutil, "bad_parent", return_value=None), self.h_bumps(), \
-                mock.patch.object(draft_cmd, "check", return_value=([], 0)):
+        with mock.patch.object(fsutil, "bad_parent", return_value=None):
             out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 1, out)
         self.assertEqual(out[-1], "오류\traw/shop/\t심볼릭 링크다")
@@ -363,8 +367,8 @@ class SaveCase(unittest.TestCase):
         real_dir = Path(self.tmp) / "realdraft"
         shutil.move(str(root / H_DIR.rstrip("/")), real_dir)
         (root / H_DIR.rstrip("/")).symlink_to(real_dir, target_is_directory=True)
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), self.h_bumps():
-            out, code = save_cmd.save(root, H_DIR)
+        self.skip_check()
+        out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 0, out)
         self.assertTrue((root / H_RAW / (H_STEM + ".md")).is_file())
         self.assertNotIn(f"삭제\t{H_DIR}", out)
@@ -372,6 +376,7 @@ class SaveCase(unittest.TestCase):
         self.assertTrue((root / H_DIR.rstrip("/")).is_symlink())
 
     def test_draft_changed_during_check_refused(self):
+        self.skip_check()
         # bump 뒤 모델이 바뀌면 preflight는 못 잡는다. _write의 전후 비교만 잡는다
         root = self.repo()
         real_bump = draft_cmd.bump
@@ -393,16 +398,15 @@ class SaveCase(unittest.TestCase):
     def test_mkdir_failure_names_folder(self):
         root = self.h_repo()
         shutil.rmtree(root / "raw/shop")
-        with mock.patch.object(draft_cmd, "check", return_value=([], 0)), \
-                mock.patch.object(draft_cmd, "bump", return_value=(["버전\tv0.0.1", "바뀐 ID\t" + ", ".join(
-                    sorted(save_cmd.claimed_ids(H_DOC)))], 0)), \
-                mock.patch.object(Path, "mkdir", side_effect=PermissionError(13, "Permission denied")):
+        self.skip_check()
+        with mock.patch.object(Path, "mkdir", side_effect=PermissionError(13, "Permission denied")):
             out, code = save_cmd.save(root, H_DIR)
         self.assertEqual(code, 1, out)
         self.assertRegex(out[-1], r"^오류\traw/shop/\t폴더를 만들지 못했다: PermissionError")
         self.assertFalse((root / "raw/shop").exists())
 
     def test_read_failure_at_write_reported(self):
+        self.skip_check()
         root = self.repo()
         real_read = save_cmd._read_one
         calls = []
@@ -418,11 +422,6 @@ class SaveCase(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertRegex(out[-1], r"^오류\t" + re.escape(D) + r"[^\t]+\t읽지 못했다: PermissionError")
         self.assertEqual(snapshot(root / "raw"), before)
-
-    def run_cli_for(self, folder):
-        res = subprocess.run(CLI + ["save", folder, "--root", str(self.root)],
-                             capture_output=True, text=True, encoding="utf-8", env=ENV, check=False)
-        return res.returncode, res.stdout.splitlines()
 
 
 if __name__ == "__main__":

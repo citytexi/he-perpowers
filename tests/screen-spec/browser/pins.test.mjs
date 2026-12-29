@@ -1,24 +1,16 @@
 // 와이어프레임 ID 핀 위치: 아이콘·로딩 핀이 요소 가운데에 놓이는지, 핀이 바로 위 요소와 겹치지 않는지
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { EPS, launch, open } from "./harness.mjs";
+import { test } from "node:test";
+import { EPS, withPage as onPage } from "./harness.mjs";
 
 const OUTLINE = 4; // 요소 아래 윤곽 띠 높이(확대 전 px)
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-// layout.html을 1280×800, 기본 확대(맞춤)로 열고 핀을 켠다. 테스트가 끝나면 context를 닫는다
-async function withPage(fn) {
-  const { page, errors } = await open(browser, "layout.html", { width: 1280, height: 800 });
-  try {
+// layout.html을 1280×800, 기본 확대(맞춤)로 열고 핀을 켠다
+function withPage(fn) {
+  return onPage("layout.html", { width: 1280, height: 800 }, async (page) => {
     await page.evaluate(() => document.body.classList.add("show-ids"));
     await fn(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await page.context().close();
-  }
+  });
 }
 
 // 보이는(높이 > 0) 요소마다 요소 상자(el)와 ::before 핀 상자(pin), 바로 앞 형제 상자(prev, 보이는 .ss-el일 때만), 확대 배율(scale).
@@ -82,5 +74,48 @@ test("a pin does not overlap the element above it or its outline band", async ()
       const d = (pin.top - prev.bottom) / scale;
       assert.ok(d >= OUTLINE - EPS, `${id}: pin is ${d} unscaled px below the element above, needs ${OUTLINE}`);
     }
+  });
+});
+
+// 핀은 요소 폭에서 줄임표로 잘리고(이웃 핀과 겹치지 않게), 선택·마우스 때 왼쪽 맞춤으로 전체를 보인다.
+// 가운데 놓인 아이콘·로딩 핀이 양쪽으로 자라면 프레임 왼쪽 끝에서 잘린다. 노출 미지정 글자표도 핀과 같은 자리·규칙이다
+test("a pin is cut at the element width, and shown whole from the left when hovered or selected", async () => {
+  await withPage(async (page) => {
+    for (const item of await pinBox(page, ".ss-el[data-el]")) {
+      // max-width: 100%는 글자 폭이다. 좌우 여백(xs 둘)은 그 밖에 붙는다
+      const over = (item.pin.right - item.pin.left - item.el.width) / item.scale;
+      assert.ok(over <= 8 + EPS, `${item.id}: pin is ${over} unscaled px wider than its element`);
+    }
+    for (const kind of ["ss-icon", "ss-loading"]) {
+      for (const ids of [true, false]) {
+        for (const state of ["is-hover", "is-selected"]) {
+          const got = await page.evaluate(([k, on, st]) => {
+            const el = document.querySelector(`.ss-row[data-row="after"] .ss-el.${k}[data-el]`);
+            document.body.classList.toggle("show-ids", on);
+            el.classList.add("is-unspecified", st);
+            const s = getComputedStyle(el, "::before");
+            const out = { id: el.dataset.el, content: s.content, left: s.left, transform: s.transform, max: s.maxWidth };
+            el.classList.remove("is-unspecified", st);
+            return out;
+          }, [kind, ids, state]);
+          assert.deepEqual(got, { id: got.id, content: ids ? `"${got.id} · 노출 미지정"` : '"노출 미지정"', left: "0px", transform: "none", max: "none" }, `${kind} ${state} ids ${ids}`);
+        }
+      }
+    }
+  });
+});
+
+test("selection, hover and change outlines win over the dashed unspecified outline", async () => {
+  await onPage("first.html", { width: 1280, height: 800 }, async (page) => {
+    const styles = await page.evaluate(() => {
+      const el = document.querySelector('.ss-row[data-row="after"] .ss-el.is-unspecified:not(.ss-container)');
+      return ["", "is-hover", "is-selected", "d-add", "d-mod", "d-mov", "d-del", "d-warn"].map((c) => {
+        if (c) el.classList.add(c);
+        const style = getComputedStyle(el).outlineStyle;
+        if (c) el.classList.remove(c);
+        return style;
+      });
+    });
+    assert.deepEqual(styles, ["dashed", ...Array(7).fill("solid")]);
   });
 });

@@ -1,37 +1,20 @@
 // 흐름 바 배치: 가로 넘침·잘림이 없는지, 조건 없는 줄이 있어도 칸이 맞는지, 현재 노드가 보이는지, 낮은 창에서 캔버스 높이가 남고 흐름 바 끝 줄에 닿는지
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { EPS, launch, open, rect, rects } from "./harness.mjs";
+import { test } from "node:test";
+import { EPS, near, rect, rects, withPage as onPage } from "./harness.mjs";
 
 const BAR = ".ss-flow-bar";
 const WIDTHS = [900, 1100, 1280, 1300, 1400]; // 900: 패널이 접히는 좁은 창, 1300: 세 칸 최소 폭은 되지만 스크롤 막대 몫이 모자란 폭
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-// 페이지를 열고 테스트가 끝나면 context를 닫는다
-async function withPage(opts, fn) {
-  const { page, errors } = await open(browser, "layout.html", opts);
-  try {
-    await fn(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await page.context().close();
-  }
-}
+const withPage = (opts, fn) => onPage("layout.html", opts, fn);
 
 // 흐름 바의 grid 열 개수(3이면 3열, 1이면 세로 쌓기)
 function columns(page) {
   return page.locator(BAR).evaluate((el) => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
 }
 
-function near(a, b, what) {
-  assert.ok(Math.abs(a - b) <= EPS, `${what}: ${a} vs ${b}`);
-}
-
 for (const width of WIDTHS) {
-  test(`flow bar has no horizontal overflow and no clipped node at ${width}px`, async () => {
+  test(`flow bar fits, no node is clipped, and hops line up in each column at ${width}px`, async () => {
     await withPage({ width, height: 800 }, async (page) => {
       const size = await page.locator(BAR).evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
       assert.ok(size.scroll <= size.client + EPS, `scrollWidth ${size.scroll} > clientWidth ${size.client}`);
@@ -47,11 +30,9 @@ for (const width of WIDTHS) {
       for (const t of texts) {
         assert.ok(t.scroll - t.client <= EPS, `node text clipped: "${t.text}" scrollWidth ${t.scroll} > clientWidth ${t.client}`);
       }
-    });
-  });
 
-  test(`flow hops line up in each column even with a row without condition at ${width}px`, async () => {
-    await withPage({ width, height: 800 }, async (page) => {
+      // 조건 없는 줄이 있어도 칸이 맞는다
+      for (const side of ["in", "out"]) assert.equal(await page.locator(`.ss-flow-col.is-${side} .ss-flow-row:not(:has(.ss-flow-when))`).count(), 1);
       const out = await rects(page, ".ss-flow-col.is-out .ss-flow-hop");
       assert.equal(out.length, 6);
       for (const h of out) near(h.left, out[0].left, "is-out hop left");
@@ -62,6 +43,9 @@ for (const width of WIDTHS) {
       assert.ok(cols === 3 || cols === 1, `unexpected column count ${cols}`);
       if (cols === 3) for (const h of hops) near(h.right, hops[0].right, "is-in hop right (three columns)");
       else for (const h of hops) near(h.left, hops[0].left, "is-in hop left (stacked)");
+      // 쌓으면 진입 · 이 화면 · 다음이 위에서 아래로 이어지므로 화살표도 아래를 향한다
+      const turned = await page.locator(".ss-flow-arrow").evaluateAll((els) => els.every((el) => Math.round(new DOMMatrixReadOnly(getComputedStyle(el).transform).b) === 1 && getComputedStyle(el).display !== "inline"));
+      assert.equal(turned, cols === 1, "arrows point down only when stacked");
     });
   });
 }
@@ -115,3 +99,39 @@ for (const height of [350, 500, 700]) {
     });
   });
 }
+
+test("a clipped condition is shown whole when focused", async () => {
+  await withPage({ width: 1100, height: 800 }, async (page) => {
+    // 글꼴마다 글자 폭이 달라, 어디서나 잘리도록 문구를 늘리고 창 크기를 바꿔 다시 재게 한다
+    const when = page.locator(".ss-flow-when").first();
+    await when.evaluate((el) => { el.textContent = "아주 긴 조건 문구 ".repeat(60); el.removeAttribute("tabindex"); });
+    await page.setViewportSize({ width: 1120, height: 800 });
+    await page.waitForFunction(() => document.querySelector(".ss-flow-when").hasAttribute("tabindex"));
+    const hidden = () => when.evaluate((el) => el.scrollHeight - el.clientHeight);
+    assert.ok(await hidden() > EPS, "the long condition is not clipped");
+    await when.focus();
+    assert.ok(await hidden() <= EPS, "the focused condition is still clipped");
+  });
+});
+
+// 긴 화면 이름은 줄임표로 줄고, 조건은 8em, 노드 덩이는 12em 밑으로 줄지 않는다(이 화면 칸이 넓어도)
+test("long screen names squeeze neither the conditions nor the nodes", async () => {
+  for (const width of [900, 1100, 1300, 1600]) {
+    await withPage({ width, height: 800 }, async (page) => {
+      const got = await page.evaluate((sel) => {
+        for (const n of document.querySelectorAll(".ss-flow-node")) n.lastChild.textContent = " 아주 긴 화면 이름".repeat(8);
+        const bar = document.querySelector(sel);
+        const em = (el) => el.getBoundingClientRect().width / parseFloat(getComputedStyle(bar).fontSize);
+        return { over: bar.scrollWidth - bar.clientWidth, whens: [...bar.querySelectorAll(".ss-flow-when")].map(em), hops: [...bar.querySelectorAll(".ss-flow-hop")].map(em) };
+      }, BAR);
+      assert.ok(got.over <= EPS, `${width}: bar overflows by ${got.over}`);
+      assert.ok(Math.min(...got.whens) >= 7.9, `${width}: condition ${Math.min(...got.whens)}em`);
+      assert.ok(Math.min(...got.hops) >= 11.9, `${width}: node ${Math.min(...got.hops)}em`);
+      if (await columns(page) === 3) {   // 한쪽 줄이 적어도 두 칸 머리는 같은 줄에 있다
+        await page.evaluate(() => document.querySelectorAll(".ss-flow-col.is-in .ss-flow-row ~ .ss-flow-row").forEach((r) => r.remove()));
+        const heads = await rects(page, ".ss-flow-col:not(.is-me) .ss-flow-head");
+        near(heads[0].top, heads[1].top, "heads of both sides");
+      }
+    });
+  }
+});

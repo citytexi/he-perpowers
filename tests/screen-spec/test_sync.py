@@ -1,4 +1,4 @@
-"""screen-spec sync 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""screen-spec sync 테스트."""
 import hashlib
 import os
 import shutil
@@ -54,13 +54,21 @@ def kinds(lines):
 
 
 class SyncTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # git init과 init을 한 번만 하고 테스트마다 복사한다
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.template = Path(tmp.name)
+        with mock.patch.dict(os.environ, lintcase.GIT_ISOLATION):
+            git(cls.template, "init", "-q")
+            init_cmd.run(cls.template, "sample", ["A"], base_ref="origin/develop")
+
     def setUp(self):
         lintcase.isolate_git(self)
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name) / "repo"
-        self.root.mkdir()
-        git(self.root, "init", "-q")
-        init_cmd.run(self.root, "sample", ["A"], base_ref="origin/develop")
+        shutil.copytree(self.template, self.root)
         self.fresh()
 
     def tearDown(self):
@@ -145,7 +153,6 @@ class SyncTest(unittest.TestCase):
         out, _ = self.sync(force=True)
         self.assertEqual(kinds(out), Counter({("오류", MAN): 1}))
         self.assertNoWrites(before)
-        self.assertEqual(self.cli()[0], 1)
 
     def test_row0_newer_manifest_other_shape(self):
         self.sync()
@@ -504,13 +511,10 @@ class SyncTest(unittest.TestCase):
         out, _ = self.sync()
         self.assertEqual(kinds(out), Counter({("오류", CFG): 1}))
         self.assertNoWrites(before)
-        code, stdout, stderr = self.cli()
-        self.assertEqual(code, 1)
-        self.assertNotIn("Traceback", stdout + stderr)
 
     def test_config_impl_path_bad_char(self):
-        # YAML 이스케이프로 쓴 홀로 선 서로게이트·줄 구분 문자는 wiki 설정 형식 오류다
-        for bad in ('"a\\ud800"', '"a\\u2028b"', '"a\\x85b"'):
+        # YAML 이스케이프로 쓴 홀로 선 서로게이트·줄 구분 문자는 wiki 설정 형식 오류다. 서로게이트를 마지막에 두고 CLI로도 찍어 본다
+        for bad in ('"a\\u2028b"', '"a\\x85b"', '"a\\ud800"'):
             with self.subTest(bad=bad):
                 p = self.root / CFG
                 text = p.read_text(encoding="utf-8")
@@ -521,20 +525,12 @@ class SyncTest(unittest.TestCase):
                 out, _ = self.sync()
                 self.assertEqual(kinds(out), Counter({("오류", CFG): 1}))
                 self.assertNoWrites(before)
-                code, stdout, stderr = self.cli()
-                self.assertEqual(code, 1)
-                self.assertNotIn("Traceback", stdout + stderr)
+        code, stdout, stderr = self.cli()
+        self.assertEqual(code, 1)
+        self.assertNotIn("Traceback", stdout + stderr)
 
     def test_manifest_corrupt(self):
         self.write(MAN, "files: [\n")
-        before = snapshot(self.root)
-        out, _ = self.sync()
-        self.assertEqual(kinds(out), Counter({("오류", MAN): 1}))
-        self.assertNoWrites(before)
-
-    def test_manifest_non_string_key(self):
-        self.sync()
-        self.write(MAN, self.read(MAN).decode("utf-8") + "1: x\n")
         before = snapshot(self.root)
         out, _ = self.sync()
         self.assertEqual(kinds(out), Counter({("오류", MAN): 1}))

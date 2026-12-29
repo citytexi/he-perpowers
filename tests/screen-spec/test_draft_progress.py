@@ -11,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
 from lintcase import CLI  # noqa: E402
+from screen_spec import draft_progress, yamlio  # noqa: E402
 
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 D = "drafts/sample/A-001_스플래시/"
@@ -52,6 +53,9 @@ class DraftProgressCase(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def run_cmd(self, arg=D):
+        return draft_progress.run(self.root, arg)[::-1]
+
+    def run_cli(self, arg=D):
         res = subprocess.run(CLI + ["draft", "progress", arg, "--root", str(self.root)],
                              capture_output=True, text=True, encoding="utf-8", env=ENV, check=False)
         self.assertEqual(res.stderr, "")
@@ -72,9 +76,12 @@ class DraftProgressCase(unittest.TestCase):
             self.assertIn(needle, joined)
         return out
 
-    def test_good(self):
+    def test_good_and_cli(self):
         self.write(GOOD)
         self.assertEqual(self.run_cmd(), (0, ["통과"]))
+        self.assertEqual(self.run_cli(), (0, ["통과"]))
+        self.write("- 1\n")
+        self.assertEqual(self.run_cli(), (1, ["오류\t" + P + "\t최상위가 매핑이 아니다"]))
 
     def test_good_storage_rules_example(self):
         rules = (lintcase.PLUGIN / "docs" / "storage-rules.md").read_text(encoding="utf-8")
@@ -82,6 +89,9 @@ class DraftProgressCase(unittest.TestCase):
         block = body[body.index("```yaml\n") + 8:body.index("```", body.index("```yaml\n") + 8)]
         self.write(block)
         self.assertEqual(self.run_cmd(), (0, ["통과"]))
+        checklist = yamlio.load_text_strict((lintcase.PLUGIN / "docs" / "checklist.yaml").read_text(encoding="utf-8"))
+        self.assertLessEqual({c["id"] for c in yamlio.load_text_strict(block)["checklist"]},
+                             {c["id"] for c in checklist["categories"]})
 
     def test_good_revise_and_no_trailing_slash(self):
         self.write(GOOD.replace("mode: new", "mode: revise").replace("parent: none", "parent: v0.1.0")
@@ -108,9 +118,6 @@ class DraftProgressCase(unittest.TestCase):
         self.assertIn("YAML로 읽지 못했다", out[0])
         self.assertIn("중복 키", out[0])
 
-    def test_not_mapping(self):
-        self.assertEqual(self.errors("- 1\n"), ["오류\t" + P + "\t최상위가 매핑이 아니다"])
-
     def test_missing_file(self):
         (self.root / D).mkdir(parents=True)
         self.assertEqual(self.run_cmd(), (1, ["오류\t" + P + "\t없다"]))
@@ -123,12 +130,6 @@ class DraftProgressCase(unittest.TestCase):
 
     def test_missing_folder(self):
         self.assertEqual(self.run_cmd(), (1, ["오류\t" + D + "\t초안 폴더가 없다"]))
-
-    def test_no_draft_pair_needed(self):
-        # 새 기획 3에서 progress.yaml을 만들고, 초안 한 쌍은 5에서 만든다
-        self.write(GOOD)
-        self.assertEqual(list((self.root / D).iterdir()), [self.root / P])
-        self.assertEqual(self.run_cmd()[0], 0)
 
     def test_unknown_progress_version_stops(self):
         out = self.errors(GOOD.replace("progress_version: 1", "progress_version: 2").replace("mode: new", "mode: x"))
@@ -204,19 +205,14 @@ class DraftProgressCase(unittest.TestCase):
         self.write(GOOD + "extra: 1\n")
         self.assertEqual(self.run_cmd(), (0, ["경고\t" + P + "\textra: 모르는 키다"]))
 
-    def test_reports_all_errors(self):
-        out = self.errors(GOOD.replace("mode: new", "mode: x").replace("status: na", "status: y"))
-        self.assertEqual(len(out), 2, out)
-
     def test_alias_rejected(self):
         self.assert_error(GOOD.replace("registered: [A-001]", "registered: &r [A-001]\nx: *r"), "YAML로 읽지 못했다")
 
-    def test_does_not_write(self):
-        self.write(GOOD.replace("status: na", "status: y"))
-        before = (self.root / P).read_bytes()
-        self.run_cmd()
-        self.assertEqual((self.root / P).read_bytes(), before)
-        self.assertEqual(sorted(p.name for p in (self.root / D).iterdir()), ["progress.yaml"])
+    def test_reports_all_errors_without_writing(self):
+        text = GOOD.replace("mode: new", "mode: x").replace("status: na", "status: y")
+        self.assertEqual(len(self.errors(text)), 2)
+        self.assertEqual((self.root / P).read_text(encoding="utf-8"), text)
+        self.assertEqual(list((self.root / D).iterdir()), [self.root / P])
 
 
 if __name__ == "__main__":

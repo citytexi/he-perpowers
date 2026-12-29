@@ -1,6 +1,4 @@
 """화면 지도 완료 조건 예제 앱. 모든 알림 사례를 담은 대상 저장소 fixture의 그래프·알림·lint·페이지를 고정한다.
-
-실행: python3 -m unittest discover -s tests/screen-spec -k map_example
 """
 import sys
 import tempfile
@@ -46,6 +44,7 @@ NODES = [
     ("Z-001", "admin", CURRENT, None, True),
 ]
 ALERTS = [
+    # S-001 <-> S-002는 두 쪽 모두 by 전이로만 오가므로 자동 순환이 아니다
     ("SM-03", "A-001", "A-001 → M-001 → A-001"),
     ("SM-02", "A-002", "A-002 → S-001: 다음 화면에 없음"),
     ("SS-20", "A-002", "H-001: 기획 없음"),
@@ -64,11 +63,13 @@ LINT = Counter({
 
 
 class MapExampleTest(unittest.TestCase):
-    def setUp(self):
+    @classmethod
+    def setUpClass(cls):
+        # 모든 테스트가 읽기만 한다
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root, self.first = lintcase.make_repo(tmp.name, src=FIXTURE)
-        self.fm = flowmap.build(core.build_context(self.root, None))
+        cls.addClassCleanup(tmp.cleanup)
+        cls.root, cls.first = lintcase.make_repo(tmp.name, src=FIXTURE)
+        cls.fm = flowmap.build(core.build_context(cls.root, None))
 
     def test_expected_graph(self):
         fm = self.fm
@@ -89,24 +90,8 @@ class MapExampleTest(unittest.TestCase):
     def test_expected_alerts(self):
         self.assertEqual([(a.rule, a.screen_id, a.text) for a in self.fm.alerts], ALERTS)
 
-    def test_user_action_cycle_not_alerted(self):
-        # S-001 <-> S-002는 두 쪽 모두 by 전이로만 오가므로 자동 순환이 아니다
-        self.assertEqual(self.fm.auto["S-001"], ())
-        self.assertEqual(self.fm.auto["S-002"], ())
-        self.assertIn(("S-002", "S-001"), [(e.src, e.dst) for e in self.fm.edges])
-        self.assertFalse([a for a in self.fm.alerts if a.rule == "SM-03" and ("S-001" in a.text or "S-002" in a.text)])
-        _, out = lintcase.lint(self.root, self.first, rules=("SM-03",))
-        self.assertEqual(sum(out.values()), 1)   # A-001 순환 하나뿐이다
-
     def test_expected_lint(self):
-        code, out = lintcase.lint(self.root, self.first, rules=None)
-        self.assertEqual(out, LINT)
-        self.assertEqual(code, 1)   # WK-06 오류 하나뿐이다. 다른 오류는 위 Counter에 없다
-        self.assertEqual(Counter(k[1] for k in out.elements() if k[1] == ERR), Counter({ERR: 1}))
-
-    def test_expected_lint_rule_filter(self):
-        _, out = lintcase.lint(self.root, self.first, rules=("SM-", "SS-20"))
-        self.assertEqual(out, Counter({k: v for k, v in LINT.items() if k[0] != "WK-06"}))
+        self.assertEqual(lintcase.lint(self.root, self.first, rules=None), (1, LINT))
 
     def test_page_snapshot(self):
         self.assertTrue(SNAPSHOT.is_file(), f"스냅숏이 없다: {SNAPSHOT}")

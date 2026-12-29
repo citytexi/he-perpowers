@@ -1,4 +1,4 @@
-"""init의 위키 소유 파일·생성 파일·목록 파일 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""init의 위키 소유 파일·생성 파일·목록 파일 테스트."""
 import hashlib
 import sys
 import tempfile
@@ -327,6 +327,7 @@ class InitWikiTest(unittest.TestCase):
         self.assertIn(f"생성\t{CONV}", lines)
         self.assertIn(f"생성\t{MAN}", lines)
         self.assertIn(f"추가\t.gitignore\t{PRIVATE}", lines)
+        self.assertEqual(lines[-1], f"생성\t{CFG}")
 
 
 if __name__ == "__main__":

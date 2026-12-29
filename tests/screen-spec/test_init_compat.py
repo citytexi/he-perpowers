@@ -1,4 +1,4 @@
-"""init과 호환성 검사 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""init과 호환성 검사 테스트."""
 import hashlib
 import os
 import shutil
@@ -121,11 +121,6 @@ class InitTest(Tmp):
             with self.assertRaises(init_cmd.InitError):
                 init_cmd.normalize_impl_paths([bad])
 
-    def test_rerun_with_different_wiki_options_notifies(self):
-        self.init()
-        lines = self.init(private_pages=True)
-        self.assertIn(f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)", lines)
-
     def test_wiki_notice_conditions(self):
         notice = f"알림\t{CFG}\t옵션 대신 기존 설정의 wiki 값을 따른다(impl_paths=[], private_pages=false, mask_names=false)"
         self.init()
@@ -216,11 +211,6 @@ class InitTest(Tmp):
         with self.assertRaises(init_cmd.InitError):
             self.init()
         self.assertFalse((self.root / CFG).exists())
-
-    def test_dry_run_writes_nothing(self):
-        lines = self.init(dry_run=True)
-        self.assertEqual(snapshot(self.root), {})
-        self.assertEqual(lines[-1], f"생성\t{CFG}")
 
     def test_invalid_input(self):
         for kw in [dict(app="Sample"), dict(app="1app"), dict(app="on"), dict(app="demo\n"),
@@ -364,14 +354,10 @@ class CompatTest(Tmp):
         self.assertIssues([(ERR, CFG, "플러그인을 업데이트한다")])
 
     def test_readable_schema(self):
-        self.model('schema_version: "0.1"\n')
-        self.assertIssues([])
-
-    def test_older_readable_schema_passes(self):
-        self.model('schema_version: "0.1"\n')
-        with mock.patch.object(compat, "SCHEMA_VERSION", "0.2"), \
-                mock.patch.object(compat, "READABLE_SCHEMA_VERSIONS", ("0.1", "0.2")):
-            self.assertIssues([])
+        for version in compat.READABLE_SCHEMA_VERSIONS:
+            with self.subTest(version=version):
+                self.model(f'schema_version: "{version}"\n')
+                self.assertIssues([])
 
     def test_schema_values(self):
         cases = [("schema_version: 0.1", "따옴표로 감싼다"), ('schema_version: "9.0"', "플러그인을 업데이트한다"),
@@ -436,14 +422,12 @@ class CliTest(Tmp):
                          {"impl_paths": ["app/docs/", "lib/"], "private_pages": True, "mask_names": True})
 
     def test_init_impl_path_bad_char_no_traceback(self):
-        # 설정 파일을 다시 읽을 수 없는 글자(C1 제어 문자 등)는 오류 한 줄로 거부한다
-        for bad in ("docs/\x80x", "a\u2028b"):
-            with self.subTest(bad=bad):
-                r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A",
-                             "--base-ref", "origin/x", "--impl-path", bad, "--dry-run")
-                self.assertNotEqual(r.returncode, 0)
-                self.assertNotIn("Traceback", r.stdout + r.stderr)
-                self.assertFalse((self.root / CFG).exists())
+        # 설정 파일을 다시 읽을 수 없는 글자(C1 제어 문자 등)는 오류 한 줄로 거부한다. 글자별 판정은 test_normalize_impl_paths가 본다
+        r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A",
+                     "--base-ref", "origin/x", "--impl-path", "docs/\x80x", "--dry-run")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+        self.assertFalse((self.root / CFG).exists())
 
     def test_privacy_policy_option_removed(self):
         r = self.cli("init", "--root", str(self.root), "--app", "sample", "--prefixes", "A", "--privacy-policy")

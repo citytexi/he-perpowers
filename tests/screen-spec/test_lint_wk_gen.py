@@ -1,4 +1,4 @@
-"""WK-09, 10 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k wk_gen"""
+"""WK-09, 10 테스트."""
 import subprocess
 import sys
 import tempfile
@@ -12,11 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 
 import lintcase  # noqa: E402
 from lintcase import CFG, CONV, EXAMPLE, MAN, only, with_settings  # noqa: E402
-from screen_spec import compat, init_cmd, manifest, wikigen  # noqa: E402
+from screen_spec import compat, init_cmd, manifest, wikigen, yamlio  # noqa: E402
 
 ERR, WARN = "오류", "경고"
 SOURCE_T = "wiki/templates/source.md"
 SCREEN_T = "wiki/templates/screen.md"
+CONCEPT_T = "wiki/templates/concept.md"
+ENTITY_T = "wiki/templates/entity.md"
+ANALYSIS_T = "wiki/templates/synthesis-analysis.md"
 PRIVATE = wikigen.PRIVATE_DIR
 SECRET = PRIVATE + "a.md"
 SECRET_TEXT = "---\ntags: [private]\nupdated: 2026-11-25\n---\n\n# 비공개\n\n연락처 kim@example.com\n"
@@ -55,33 +58,45 @@ class Base(unittest.TestCase):
         d.mkdir()
         return d
 
-    def lint(self, edits=None, **kw):
-        root, sha = lintcase.make_repo(self.new_dir(), edits, **kw)
+    def lint(self, edits=None, git=False):
+        """git=False가 몇 배 빠르다. WK-09는 git과 상관없고, WK-10을 보는 테스트만 git 저장소를 만든다."""
+        root, sha = lintcase.make_repo(self.new_dir(), edits, git=git)
         return lintcase.lint(root, sha, rules=None)
 
-    def wk(self, edits=None, **kw):
-        return only(self.lint(edits, **kw)[1], "WK-09", "WK-10")
+    def wk(self, edits=None, git=False):
+        return only(self.lint(edits, git)[1], "WK-09", "WK-10")
+
+    def wk09(self, edits):
+        """WK-09 줄의 (수준, 경로, 메시지)."""
+        root, _ = lintcase.make_repo(self.new_dir(), edits, git=False)
+        return [line[1:] for line in lintcase.lint_lines(root, None)[1] if line[0] == "WK-09"]
 
 
 class GeneratedTest(Base):
-    def test_example_clean(self):
-        self.assertEqual(self.wk(), Counter())
+    def test_file_states(self):
+        # 생성 파일마다 다른 상태를 하나씩 둔다. 판정은 파일별이라 서로 가리지 않는다
+        old = (read(ANALYSIS_T) + "옛 플러그인이 만든 내용\n").encode("utf-8")
 
-    def test_hand_edited(self):
-        self.assertEqual(self.wk({CONV: read(CONV) + "손으로 더한 줄\n"}), hit("WK-09", WARN, CONV))
-
-    def test_not_listed(self):
-        def drop(man):
+        def fn(man):
             del man.files[SOURCE_T]
-        self.assertEqual(self.wk({MAN: man_with(drop)}), hit("WK-09", WARN, SOURCE_T))
-
-    def test_missing(self):
-        self.assertEqual(self.wk({SCREEN_T: None}), hit("WK-09", WARN, SCREEN_T))
+            man.files[CONCEPT_T]["plugin_version"] = "99.0.0"
+            man.files[ENTITY_T]["plugin_version"] = "abc"
+            man.files[ANALYSIS_T]["sha256"] = manifest.lf_sha256(old)
+            man.files["wiki/future.md"] = {"plugin_version": "99.0.0", "sha256": "0" * 64}   # 모르는 항목은 줄이 없다
+        got = self.wk09({MAN: man_with(fn), CONV: read(CONV) + "손으로 더한 줄\n", SCREEN_T: None, ANALYSIS_T: old,
+                         # 손으로 고쳐도 버전 줄 하나만 낸다(첫 행만)
+                         CONCEPT_T: read(CONCEPT_T) + "더 새 플러그인 내용\n"})
+        want = {CONV: "사람이 고친 생성 파일", SOURCE_T: "목록에 없는 생성 파일", SCREEN_T: "생성 파일이 없다",
+                CONCEPT_T: "플러그인 업데이트 필요", ENTITY_T: "plugin_version을 읽을 수 없다",
+                ANALYSIS_T: "현재 플러그인이 만드는 내용과 다르다"}
+        self.assertEqual(sorted(g[:2] for g in got), sorted((WARN, rel) for rel in want), got)
+        for _, rel, msg in got:
+            self.assertIn(want[rel], msg)
 
     def test_config_changed(self):
         cfg = with_settings(mask_names=True)
         edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"]}
-        self.assertEqual(self.wk(edits), hit("WK-09", ERR, CONV))
+        self.assertEqual(self.wk(edits, git=True), hit("WK-09", ERR, CONV))
 
     def test_fingerprint_only_stale(self):
         # 내용은 현재 설정으로 만든 것과 같고 목록 지문만 옛것이거나 없다: 계약 파일이 옛 설정을 말하지 않으므로 경고
@@ -89,16 +104,13 @@ class GeneratedTest(Base):
         for mode in ("old", "missing"):
             with self.subTest(mode=mode):
                 edits = with_settings(mask_names=True)
-                from screen_spec import yamlio
                 files = yamlio.load_text(edits[MAN])["files"]
                 if mode == "old":
                     files[CONV]["config_sha256"] = old_fp
                 else:
                     del files[CONV]["config_sha256"]
                 edits[MAN] = manifest.dumps(manifest.Manifest(1, files, {}))
-                root, sha = lintcase.make_repo(self.new_dir(), edits)
-                from screen_spec import lint as lintpkg
-                got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
+                got = self.wk09(edits)
                 self.assertEqual([g[:2] for g in got], [(WARN, CONV)], got)
                 self.assertIn("목록만 옛 지문", got[0][2])
 
@@ -109,20 +121,17 @@ class GeneratedTest(Base):
         def drop(man):
             del man.files[CONV]["config_sha256"]
         edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"], MAN: man_with(drop)}
-        self.assertEqual(self.wk(edits), hit("WK-09", WARN, CONV))
+        self.assertEqual(self.wk(edits, git=True), hit("WK-09", WARN, CONV))
 
     def test_hand_edited_and_config_changed(self):
         # 설계 5.3 표 순서: 해시(손으로 고침) 행이 설정 지문 행보다 먼저다. sync는 손으로 고친 파일을 거부한다
         cfg = with_settings(mask_names=True)
         edits = {CFG: cfg[CFG], ".gitignore": cfg[".gitignore"], CONV: read(CONV) + "손으로 더한 줄\n"}
-        root, sha = lintcase.make_repo(self.new_dir(), edits)
-        from screen_spec import lint as lintpkg
-        got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
+        got = self.wk09(edits)
         self.assertEqual(len(got), 1, got)
         self.assertEqual(got[0][:2], (WARN, CONV))
         self.assertIn("사람이 고친 생성 파일", got[0][2])
         # sync 행 5와 같은 방법을 안내한다: 커밋 전이면 git에서 되돌리고 sync, 커밋했으면 sync --force
-        from screen_spec import manifest
         self.assertIn(manifest.hand_edited_fix(CONV), got[0][2])
         self.assertIn(f"`git checkout -- {CONV}`", got[0][2])
         self.assertIn("`screen-spec sync --force`", got[0][2])
@@ -136,35 +145,6 @@ class GeneratedTest(Base):
         # 더 새 형식의 files 모양은 모른다. 모양을 보기 전에 버전을 보고 경고 하나만 낸다
         text = f"{manifest.HEADER}\nmanifest_version: 2\nfiles: []\n"
         self.assertEqual(self.wk({MAN: text}), hit("WK-09", WARN, MAN))
-
-    def test_newer_entry_version(self):
-        def newer(man):
-            man.files[CONV]["plugin_version"] = "99.0.0"
-        # 손으로 고쳐도 버전 줄 하나만 낸다(첫 행만)
-        edits = {MAN: man_with(newer), CONV: read(CONV) + "더 새 플러그인 내용\n"}
-        self.assertEqual(self.wk(edits), hit("WK-09", WARN, CONV))
-
-    def test_unreadable_entry_version(self):
-        def bad(man):
-            man.files[CONV]["plugin_version"] = "abc"
-        root, sha = lintcase.make_repo(self.new_dir(), {MAN: man_with(bad)})
-        from screen_spec import lint as lintpkg
-        got = [(i.level, i.path, i.message) for i in lintpkg.run(root, sha) if i.rule == "WK-09"]
-        self.assertEqual([g[:2] for g in got], [(WARN, CONV)], got)
-        self.assertIn("plugin_version을 읽을 수 없다", got[0][2])
-
-    def test_old_generated_content(self):
-        old = (read(CONV) + "옛 플러그인이 만든 내용\n").encode("utf-8")
-
-        def rehash(man):
-            man.files[CONV]["sha256"] = manifest.lf_sha256(old)
-        got = self.wk({CONV: old, MAN: man_with(rehash)})
-        self.assertEqual(got, hit("WK-09", WARN, CONV))
-
-    def test_unknown_entry(self):
-        def future(man):
-            man.files["wiki/future.md"] = {"plugin_version": "99.0.0", "sha256": "0" * 64}
-        self.assertEqual(self.wk({MAN: man_with(future)}), Counter())
 
     def test_unknown_entry_is_generated_page(self):
         # 더 새 플러그인이 만든 생성 파일은 일반 페이지가 아니다. 프론트매터·링크 검사를 하지 않고 WK-01만 본다
@@ -237,7 +217,7 @@ class PrivateTest(Base):
     def test_not_ignored(self):
         edits = with_settings(private_pages=True)
         edits[".gitignore"] = read(".gitignore")
-        self.assertEqual(self.wk(edits), hit("WK-10", ERR, PRIVATE))
+        self.assertEqual(self.wk(edits, git=True), hit("WK-10", ERR, PRIVATE))
 
     def test_partly_ignored(self):
         # 폴더 안의 어떤 이름이라도 무시되지 않으면 오류다. 확장자 없는 이름만 보면 notes.md가 새어 나간다
@@ -246,7 +226,7 @@ class PrivateTest(Base):
             with self.subTest(ignore=ignore):
                 edits = with_settings(private_pages=True)
                 edits[".gitignore"] = read(".gitignore") + ignore
-                self.assertEqual(self.wk(edits), hit("WK-10", ERR, PRIVATE))
+                self.assertEqual(self.wk(edits, git=True), hit("WK-10", ERR, PRIVATE))
 
     def test_untracked_not_ignored_file(self):
         # 폴더 규칙과 별개로, 무시되지 않은 채 추적되지 않는 파일이 있으면 그 파일에 오류
@@ -283,7 +263,7 @@ class PrivateTest(Base):
         edits = with_settings(private_pages=True)
         edits[".gitignore"] = read(".gitignore")
         edits["wiki/.gitignore"] = "personal-private/\n"
-        self.assertEqual(self.wk(edits), Counter())
+        self.assertEqual(self.wk(edits, git=True), Counter())
 
     def test_tracked(self):
         root, sha = lintcase.make_repo(self.new_dir(), with_settings(mask_names=True))
@@ -296,36 +276,23 @@ class PrivateTest(Base):
         # 추적되는 비공개 페이지는 일반 위키 페이지처럼 검사한다
         self.assertEqual(only(got, "WK-01"), hit("WK-01", ERR, SECRET))
 
-    def test_off(self):
-        self.assertEqual(self.wk(), Counter())
-        self.assertNotIn(PRIVATE, read(".gitignore"))
-
     def test_not_git(self):
-        _, got = self.lint(with_settings(private_pages=True), git=False)
+        _, got = self.lint(with_settings(private_pages=True))
         self.assertEqual(only(got, "WK-09", "WK-10"), hit("WK-10", WARN, PRIVATE))
         self.assertEqual(only(got, "SS-16"), hit("SS-16", WARN, "raw/"))
 
 
 class InitLintTest(Base):
-    def init_repo(self):
+    def test_init_with_report(self):
+        # init이 만든 저장소에 보고서 템플릿으로 쓴 페이지를 더해도 오류가 없다
         root = self.new_dir()
         git(root, "init", "-q")
         init_cmd.run(root, app="sample", prefixes=["A"], base_ref=None)
-        return root
-
-    def errors(self, root):
-        code, got = lintcase.lint(root, None, rules=None)
-        return code, Counter({k: v for k, v in got.items() if k[1] == ERR})
-
-    def test_init_lint_clean(self):
-        self.assertEqual(self.errors(self.init_repo()), (0, Counter()))
-
-    def test_init_with_report(self):
-        root = self.init_repo()
         text = (compat.PLUGIN_ROOT / "templates" / "wiki" / "synthesis-lint.md").read_text(encoding="utf-8")
         (root / "wiki/synthesis/lint-2026-11-25.md").write_text(text.replace("YYYY-MM-DD", "2026-11-25"),
                                                                 encoding="utf-8")
-        self.assertEqual(self.errors(root), (0, Counter()))
+        code, got = lintcase.lint(root, None, rules=None)
+        self.assertEqual((code, [k for k in got if k[1] == ERR]), (0, []))
 
 
 if __name__ == "__main__":

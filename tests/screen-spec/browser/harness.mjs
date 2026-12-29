@@ -3,10 +3,12 @@
 //   npm ci && npx playwright-core install --only-shell chromium
 //   npm test
 // 원칙: 단언은 상자 사이 관계만 쓴다. 스크린샷·픽셀 값 비교는 하지 않는다(허용 오차 EPS).
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { after } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -20,10 +22,15 @@ export const EPS = 1;
 
 let cached = null;
 
-// 픽스처 이름 → 경로. 프로세스마다 render_fixtures.py를 한 번만 돌린다
+// 픽스처 이름 → 경로. run.mjs가 넘긴 폴더(SS_FIXTURES)를 쓰고, 파일 하나만 직접 돌리면 여기서 그린다
 export function fixtures() {
   if (!cached) {
     cached = new Promise((resolve) => {
+      const shared = process.env.SS_FIXTURES;
+      if (shared) {
+        resolve(Object.fromEntries(NAMES.map((n) => [n, join(shared, n)])));
+        return;
+      }
       const dir = mkdtempSync(join(tmpdir(), "ss-browser-fixtures-"));
       process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
       execFileSync(process.env.PYTHON || "python3", [join(HERE, "..", "js", "render_fixtures.py"), dir], { stdio: ["ignore", "ignore", "inherit"] });
@@ -60,21 +67,32 @@ export async function open(browser, name, { width = 1280, height = 800, hash = "
   return { page, errors };
 }
 
-// getBoundingClientRect 값을 일반 객체로. 브라우저 안에서 도는 함수라 바깥 변수를 쓰지 못한다
-function box(el) {
-  const r = el.getBoundingClientRect();
-  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+let shared = null;
+after(async () => { if (shared) await (await shared).close(); });
+
+// name 픽스처를 열어 fn(page)를 돌리고 context를 닫는다. 브라우저는 프로세스마다 하나를 같이 쓴다. 페이지 스크립트 예외가 있으면 실패한다
+export async function withPage(name, opts, fn) {
+  shared ??= launch();
+  const { page, errors } = await open(await shared, name, opts);
+  try {
+    page.setDefaultTimeout(5000);
+    await fn(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.context().close();
+  }
+}
+
+export function near(a, b, what) {
+  assert.ok(Math.abs(a - b) <= EPS, `${what}: ${a} vs ${b}`);
 }
 
 // 첫 번째 일치 요소의 상자
 export function rect(page, selector) {
-  return page.locator(selector).first().evaluate(box);
+  return page.locator(selector).first().evaluate((el) => el.getBoundingClientRect().toJSON());
 }
 
 // 일치하는 모든 요소의 상자
 export function rects(page, selector) {
-  return page.locator(selector).evaluateAll((els) => els.map((el) => {
-    const r = el.getBoundingClientRect();
-    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
-  }));
+  return page.locator(selector).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
 }

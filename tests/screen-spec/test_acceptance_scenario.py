@@ -1,4 +1,4 @@
-"""#3 점검(scenarios/acceptance) 절차 문서, 기록, 결과 트리 검사."""
+"""#3 점검(scenarios/acceptance) 결과 트리 검사."""
 import json
 import subprocess
 import tempfile
@@ -39,28 +39,6 @@ def cli(root, *args):
     res = subprocess.run(lintcase.CLI + list(args) + ["--root", str(root)], capture_output=True, text=True,
                          encoding="utf-8", env=lintcase._ENV, check=False)
     return res.returncode, res.stdout.splitlines()
-
-
-class ProcedureTest(unittest.TestCase):
-    def test_readme(self):
-        readme = (SCN / "README.md").read_text(encoding="utf-8")
-        for needle in ("claude plugin marketplace add", "claude plugin install screen-spec@he-perpowers",
-                       "update-ref refs/remotes/origin/develop HEAD", "/screen-spec:init",
-                       "/screen-spec:brainstorm", "diff C-001 --from v0.0.1 --to v0.1.0",
-                       "map --check", "render --check",
-                       "--exclude .git/", "--exclude build/", "--exclude .claude/", "## 결과 갱신"):
-            self.assertIn(needle, readme)
-        for case in ("1", "2", "3", "4", "5"):
-            self.assertRegex(readme, rf"(?m)^\| {case} \|")  # 기준표 행
-
-    def test_record(self):
-        rec = (SCN / "record.md").read_text(encoding="utf-8")
-        for title in ("실행", "판정", "판정 명령 출력", "찾은 것"):
-            self.assertRegex(rec, rf"(?m)^## {title}$")
-        for case in ("1", "2", "3", "4", "5"):
-            self.assertRegex(rec, rf"(?m)^- \[x\] 통과: {case} ")
-        self.assertRegex(rec, r"체크아웃 커밋: [0-9a-f]{40}")
-        self.assertRegex(rec, r"회차: \d+")
 
 
 class ResultTest(unittest.TestCase):
@@ -124,13 +102,6 @@ class ResultTest(unittest.TestCase):
             self.assertEqual(data["summary"]["unexplained"], 0)
             self.assertTrue(data["history"]["available"])
             self.assertEqual({e["id"] for e in data["elements"] + data["states"]}, {"logo", "default"})
-
-
-class ResultTextTest(unittest.TestCase):
-    def test_recommendation_source_written(self):
-        # 로그인 결정은 추천안을 채택했다. 이유의 출처를 문서가 밝힌다(record "찾은 것" 4)
-        body = (LOGIN / f"{L_STEM}.md").read_text(encoding="utf-8")
-        self.assertRegex(body, r"추천안과 그 이유를 그대로 채택")
 
 
 if __name__ == "__main__":

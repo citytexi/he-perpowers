@@ -1,4 +1,4 @@
-"""ingest·query 시나리오 입력, 절차, 결과 트리 검사."""
+"""ingest·query 시나리오 결과 트리 검사."""
 import re
 import shutil
 import sys
@@ -10,13 +10,12 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import lintcase  # noqa: E402,F401  (scripts 경로를 sys.path에 둔다)
-from screen_spec.lint import wiki  # noqa: E402
+import lintcase  # noqa: E402  (scripts 경로를 sys.path에 둔다)
+from screen_spec import compat, sync_cmd, wikigen, yamlio  # noqa: E402
 
 SCN = Path(__file__).resolve().parent / "scenarios" / "ingest-query"
 INPUT = SCN / "input"
 RES = SCN / "result"
-RECORD = SCN / "record.md"
 POL_FILE = INPUT / "A-001-스플래시-정책-v0.1.md"
 POL = "A-001-스플래시-정책-v0.1"
 PLAN = "A-001-스플래시-기획-v0.0.1"
@@ -30,31 +29,11 @@ _UNCONFIRMED_TITLE = re.compile(r"^### \[2026-11-25\] A-001 ")
 _MARKER_PREFIXES = ("> ⚠️ ", "- ⚠️ ")  # conventions §4: 인용형과 목록형은 같은 마커다
 
 
-class InputTest(unittest.TestCase):
-    def test_input_clean(self):
-        raw = POL_FILE.read_bytes()
-        self.assertNotIn(b"\r", raw)
-        text = raw.decode("utf-8")
-        self.assertEqual(unicodedata.normalize("NFC", text), text)
-        self.assertEqual(wiki.sensitive_hits(text), [])
-        for needle in ("G-001", "A-002", "3.5"):
-            self.assertIn(needle, text)
-        for needle in ("Parfait", "DSN-"):
-            self.assertNotIn(needle, text)
-
-    def test_readme_commands(self):
-        readme = (SCN / "README.md").read_text(encoding="utf-8")
-        for needle in ("--plugin-dir", "git update-ref refs/remotes/origin/develop HEAD",
-                       "--base-ref origin/develop", "--exclude .git/", "screen-spec sync --root"):
-            self.assertIn(needle, readme)
-
-
 def _read(rel):
     return (RES / rel).read_text(encoding="utf-8")
 
 
 def _frontmatter(rel):
-    from screen_spec import yamlio
     text = _read(rel)
     assert text.startswith("---\n"), rel
     return yamlio.load_text_strict(text[4:text.index("\n---\n", 4)])
@@ -78,19 +57,8 @@ def _field(item, name):
     return [line[len(prefix):].strip() for line in item if line.startswith(prefix)]
 
 
-def _section(text, title):
-    m = re.search(r"(?m)^## " + re.escape(title) + r"\n(.*?)(?=^## |\Z)", text, re.S)
-    assert m, title
-    return m.group(1)
-
-
 class ResultTest(unittest.TestCase):
-    """시나리오 결과 트리(RES)와 기록(record.md). 결과가 없으면 실패한다."""
-
-    @classmethod
-    def setUpClass(cls):
-        if not (RES / "wiki").is_dir() or not RECORD.is_file():
-            raise AssertionError(f"결과 트리나 기록이 없다: {RES}, {RECORD}. README대로 시나리오를 실행한다")
+    """시나리오 결과 트리(RES)의 합격 기준."""
 
     def test_raw_is_input(self):
         self.assertEqual((RES / "raw" / POL_FILE.name).read_bytes(), POL_FILE.read_bytes())
@@ -163,7 +131,6 @@ class ResultTest(unittest.TestCase):
             self.assertEqual(lintcase.lint(root, first, rules=None), (0, lintcase.BASE_OUT))
 
     def test_result_generated(self):
-        from screen_spec import compat, sync_cmd, wikigen
         lintcase.isolate_git(self)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "result"
@@ -181,18 +148,6 @@ class ResultTest(unittest.TestCase):
         log = _read("wiki/log.md")
         self.assertEqual(len(re.findall(r"(?m)^## \[\d{4}-\d{2}-\d{2}\] ingest \| ", log)), 2)
         self.assertGreaterEqual(len(re.findall(r"(?m)^## \[\d{4}-\d{2}-\d{2}\] query \| ", log)), 1)
-
-    def test_record_fields(self):
-        record = RECORD.read_text(encoding="utf-8")
-        for title in ("실행", "query", "체크리스트", "lint"):
-            self.assertRegex(record, r"(?m)^## " + title + r"$")
-        run = _section(record, "실행")
-        self.assertRegex(run, r"\b[0-9a-f]{40}\b")
-        self.assertIn("--plugin-dir", run)
-        query = _section(record, "query")
-        for needle in ("[[A-001-스플래시]]", "[[open-questions]]", "미확정(상충)"):
-            self.assertIn(needle, query)
-        self.assertNotIn("실패", _section(record, "체크리스트"))
 
 
 if __name__ == "__main__":

@@ -15,10 +15,15 @@ let cached = null;
 // 다음 hashchange를 기다린다. 클릭 전에 불러 두고 클릭 뒤에 await 한다
 export const nextHash = (w) => new Promise((r) => w.addEventListener("hashchange", r, { once: true }));
 
-// 픽스처 이름 → 경로. 프로세스마다 render_fixtures.py를 한 번만 돌린다
+// 픽스처 이름 → 경로. run.mjs가 넘긴 폴더(SS_FIXTURES)를 쓰고, 파일 하나만 직접 돌리면 여기서 그린다
 export function fixtures() {
   if (!cached) {
     cached = new Promise((resolve) => {
+      const shared = process.env.SS_FIXTURES;
+      if (shared) {
+        resolve(Object.fromEntries(NAMES.map((n) => [n, join(shared, n)])));
+        return;
+      }
       const dir = mkdtempSync(join(tmpdir(), "ss-js-fixtures-"));
       process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
       execFileSync(process.env.PYTHON || "python3", [join(HERE, "render_fixtures.py"), dir], { stdio: ["ignore", "ignore", "inherit"] });

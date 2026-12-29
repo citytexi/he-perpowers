@@ -1,4 +1,4 @@
-"""WK-03, 04, 05, 07 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k wk_links"""
+"""WK-03, 04, 05, 07 테스트."""
 import sys
 import tempfile
 import unicodedata
@@ -11,10 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, EXAMPLE, replace, with_settings  # noqa: E402
-from screen_spec import lint as lintpkg  # noqa: E402
+from lintcase import BASE_OUT, EXAMPLE, replace, tally, with_settings  # noqa: E402
 
-SRC = "wiki/sources/A-001-스플래시-기획-v0.0.1.md"
 CON = "wiki/concepts/A-001-스플래시.md"
 IDX = "wiki/index.md"
 LOCAL = "wiki/conventions.local.md"
@@ -26,19 +24,25 @@ ERR, WARN, NOTE = "오류", "경고", "참고"
 FM = "---\ntags: [synthesis]\nupdated: 2026-11-25\n---\n\n"
 ORPHAN_TEXT = "---\ntags: [concept]\nsources: []\nupdated: 2026-11-25\n---\n\n# 고아\n"
 IMPL = ["app/docs/"]
+# git 없이 lint하면 raw/ 변경 검사를 건너뛴다는 경고가 하나 붙는다. WK 규칙은 대부분 git과 상관없고 git 없는 쪽이 몇 배 빠르다
+BASE = BASE_OUT + Counter({("SS-16", WARN, "raw/"): 1})
 
 
 def read(rel):
     return (EXAMPLE / rel).read_text(encoding="utf-8")
 
 
-def append(rel, *lines, base=None):
-    text = read(rel) if base is None else base[rel]
-    return rel, text + "".join(line + "\n" for line in lines)
+def append(rel, *lines):
+    return rel, read(rel) + "".join(line + "\n" for line in lines)
 
 
 def hit(rule, level, path, n=1):
     return Counter({(rule, level, path): n})
+
+
+def by_line(lines, rel, first):
+    """rel의 (규칙, 덧붙인 줄 순번) 목록. 순번은 append한 첫 줄이 0이다."""
+    return sorted((rule, int(msg.split("행", 1)[0]) - first) for rule, _, path, msg in lines if path == rel)
 
 
 class Base(unittest.TestCase):
@@ -47,162 +51,95 @@ class Base(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        self.n = 0
 
-    def repo(self, edits):
-        self.n += 1
-        d = self.dir / str(self.n)
-        d.mkdir()
-        return lintcase.make_repo(d, edits)
+    def lines(self, edits, *, notes=False, git=False):
+        """(종료 코드, 출력 줄). 한 테스트에서 한 번만 부른다."""
+        root, sha = lintcase.make_repo(self.dir, edits, git=git)
+        return lintcase.lint_lines(root, sha if git else None, notes=notes)
 
-    def lint(self, edits=None, *, notes=False):
-        root, sha = self.repo(edits)
-        return lintcase.lint(root, sha, rules=None, notes=notes)
-
-    def issues(self, edits=None, notes=False):
-        root, sha = self.repo(edits)
-        return lintpkg.run(root, sha, notes=notes)
+    def lint(self, edits, **kw):
+        code, lines = self.lines(edits, **kw)
+        return code, tally(lines, None)
 
 
 class BrokenLinkTest(Base):
-    def test_content(self):
-        self.assertEqual(self.lint(dict([append(CON, "[[없는-페이지]]")])), (1, BASE_OUT + hit("WK-03", ERR, CON)))
-
-    def test_index(self):
-        self.assertEqual(self.lint(dict([append(IDX, "- [[없는]]")])), (1, BASE_OUT + hit("WK-03", ERR, IDX)))
-
-    def test_other(self):
-        self.assertEqual(self.lint(dict([append(LOCAL, "[[없는]]")])), (0, BASE_OUT + hit("WK-03", WARN, LOCAL)))
-
-    def test_log_and_report_not_checked(self):
-        edits = dict([append(LOG, "[[없는]]")])
+    def test_broken(self):
+        # 콘텐츠와 index.md는 오류, 그 밖의 페이지는 경고, log.md와 보고서는 검사하지 않는다. 생성 페이지는 대상이 아니다.
+        # 같은 줄의 같은 대상은 똑같은 줄이 되므로 한 번만 낸다(lint.run이 같은 줄을 합친다)
+        added = ["[[없는-페이지]]", "[[conventions]]", "[[없는]] [[없는]]", "[[없는]]"]
+        edits = dict([append(CON, *added), append(IDX, "- [[없는]]"), append(LOCAL, "[[없는]]"), append(LOG, "[[없는]]")])
         edits[REPORT] = FM + "[[없는]]\n"
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_generated_page_not_target(self):
-        self.assertEqual(self.lint(dict([append(CON, "[[conventions]]")])), (1, BASE_OUT + hit("WK-03", ERR, CON)))
+        code, lines = self.lines(edits)
+        self.assertEqual((code, tally(lines, None)),
+                         (1, BASE + hit("WK-03", ERR, CON, 4) + hit("WK-03", ERR, IDX) + hit("WK-03", WARN, LOCAL)))
+        first = len(read(CON).split("\n"))
+        self.assertEqual(by_line(lines, CON, first), [("WK-03", n) for n in range(4)])
+        self.assertIn("없는-페이지", next(m for _, _, path, m in lines if path == CON and m.startswith(f"{first}행")))
 
     def test_private_page_link(self):
+        # git이 무시하는 비공개 페이지는 검사 대상도 링크 대상도 아니다
         edits = dict([append(CON, "[[비밀]]"), append(".gitignore", "wiki/personal-private/")])
         edits["wiki/personal-private/비밀.md"] = FM + "# 비밀\n"
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-03", ERR, CON)))
-
-    def test_message_has_line_and_target(self):
-        rel, text = append(CON, "[[없는-페이지]]")
-        line = len(text.split("\n")) - 1
-        msgs = [i.message for i in self.issues({rel: text}) if i.rule == "WK-03"]
-        self.assertEqual(len(msgs), 1)
-        self.assertIn(f"{line}행", msgs[0])
-        self.assertIn("없는-페이지", msgs[0])
-
-    def test_one_line_per_link(self):
-        # 같은 줄의 같은 대상은 똑같은 줄이 되므로 한 번만 낸다(lint.run이 같은 줄을 합친다)
-        self.assertEqual(self.lint(dict([append(CON, "[[없는]] [[없는]]", "[[없는]]")])),
-                         (1, BASE_OUT + hit("WK-03", ERR, CON, 2)))
+        self.assertEqual(self.lint(edits, git=True), (1, BASE_OUT + hit("WK-03", ERR, CON)))
 
     def test_not_links(self):
         edits = dict([append(CON, "<!-- [[x]] -->", "```", "[[x]]", "```", "`[[x]]`",
                              "[[A-001-스플래시-기획-v0.0.1\\|v1]]", "[[A-001-스플래시-기획-v0.0.1|v1]]",
                              "[[A-001-스플래시-기획-v0.0.1#핵심]]", "![[logo.png]]")])
         edits["raw/assets/logo.png"] = b"\x89PNG"
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
+        self.assertEqual(self.lint(edits), (0, BASE))
 
     def test_nfd_page(self):
         nfd = unicodedata.normalize("NFD", CON)
         self.assertNotEqual(nfd, CON)
         edits = {CON: None, nfd: read(CON)}
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_untracked_private(self):
-        edits = dict([append(".gitignore", "wiki/personal-private/")])
-        edits["wiki/personal-private/a.md"] = FM + "# a\n"
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
+        self.assertEqual(self.lint(edits, git=True), (0, BASE_OUT))
 
 
 class ImplLinkTest(Base):
-    def test_leading_slash_or_dot(self):
-        # `[[/app/docs/x]]`, `[[./app/docs/x]]`도 구현 문서 링크다(앞 `/`·`./`를 떼고 접두사를 본다)
-        for target in ("/app/docs/x", "./app/docs/x"):
-            with self.subTest(target=target):
-                edits = with_settings(dict([append(CON, f"[[{target}]]")]), impl_paths=IMPL)
-                edits["app/docs/x.md"] = "# x\n"
-                self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-04", ERR, CON)))
-
-    def test_missing(self):
-        edits = with_settings(dict([append(CON, "[[app/docs/x]]")]), impl_paths=IMPL)
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-03", ERR, CON) + hit("WK-04", ERR, CON)))
-
-    def test_present(self):
-        edits = with_settings(dict([append(CON, "[[app/docs/x]]")]), impl_paths=IMPL)
-        edits["app/docs/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-04", ERR, CON)))
-
-    def test_markdown(self):
-        edits = with_settings(dict([append(CON, "[a](../../app/docs/y.md)")]), impl_paths=IMPL)
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-04", ERR, CON)))
-
-    def test_markdown_outside_repo_ignored(self):
-        edits = with_settings(dict([append(CON, "[a](../../../app/docs/y.md)", "[b](https://x/app/docs/y.md)")]),
+    def test_direction(self):
+        # (줄, 나와야 할 규칙). 앞 `/`·`./`를 떼고 접두사를 본다. app/docs2/는 app/docs/ 아래가 아니어서 위키 링크는
+        # stem 해석을 받고(x라는 페이지가 없어 WK-03), 마크다운 링크는 아무것도 내지 않는다(설계 5.3 "링크 해석")
+        cases = [("[[app/docs/x]]", ["WK-04"]), ("[[/app/docs/x]]", ["WK-04"]), ("[[./app/docs/x]]", ["WK-04"]),
+                 ("[[app/docs/none]]", ["WK-03", "WK-04"]), ("[a](../../app/docs/y.md)", ["WK-04"]),
+                 ("[a](../../../app/docs/y.md)", []), ("[b](https://x/app/docs/y.md)", []),
+                 ("[[app/docs2/x]]", ["WK-03"]), ("[a](../../app/docs2/x.md)", [])]
+        edits = with_settings(dict([append(CON, *[line for line, _ in cases]), append(IDX, "- [[app/docs/x]]")]),
                               impl_paths=IMPL)
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_index_allowed(self):
-        edits = with_settings(dict([append(IDX, "- [[app/docs/x]]")]), impl_paths=IMPL)
-        edits["app/docs/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_other_note(self):
-        edits = with_settings(dict([append(LOCAL, "[[app/docs/x]]")]), impl_paths=IMPL)
-        edits["app/docs/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE + hit("WK-04", NOTE, LOCAL)))
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_boundary(self):
-        # app/docs2/는 app/docs/ 아래가 아니다: WK-04가 없다. 위키 링크는 구현 링크가 아니라 stem 해석을 받으므로
-        # x라는 위키 페이지·raw 파일이 없어 WK-03은 난다(설계 5.3 "링크 해석")
-        edits = with_settings(dict([append(CON, "[[app/docs2/x]]")]), impl_paths=IMPL)
-        edits["app/docs2/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-03", ERR, CON)))
-
-    def test_boundary_markdown(self):
-        edits = with_settings(dict([append(CON, "[a](../../app/docs2/x.md)")]), impl_paths=IMPL)
-        edits["app/docs2/x.md"] = "# x\n"
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
+        edits.update({"app/docs/x.md": "# x\n", "app/docs2/x.md": "# x\n"})
+        code, lines = self.lines(edits)
+        # index.md의 구현 문서 링크는 허용이다
+        self.assertEqual((code, tally(lines, None)), (1, BASE + hit("WK-03", ERR, CON, 2) + hit("WK-04", ERR, CON, 5)))
+        self.assertEqual(by_line(lines, CON, len(read(CON).split("\n"))),
+                         sorted((rule, n) for n, (_, rules) in enumerate(cases) for rule in rules))
 
     def test_invalid_settings_skip(self):
         # WK-14이면 WK-04는 돌지 않는다. impl 해석도 없으니 stem 해석으로 x를 찾지 못해 WK-03만 남는다
         edits = dict([append(CON, "[[app/docs/x]]")])
         edits[lintcase.CFG] = read(lintcase.CFG).replace("impl_paths: []", "impl_paths: app/docs/")
-        self.assertEqual(self.lint(edits),
-                         (1, BASE_OUT + hit("WK-03", ERR, CON) + hit("WK-14", ERR, lintcase.CFG)))
+        self.assertEqual(self.lint(edits), (1, BASE + hit("WK-03", ERR, CON) + hit("WK-14", ERR, lintcase.CFG)))
 
 
 class OrphanTest(Base):
     def test_orphan(self):
-        self.assertEqual(self.lint({ORPHAN: ORPHAN_TEXT}), (1, BASE_OUT + hit("WK-05", ERR, ORPHAN)))
+        # log.md, 자기 자신, 보고서의 링크는 인바운드로 세지 않는다
+        in_log, by_self = "wiki/concepts/로그만.md", "wiki/concepts/자기만.md"
+        edits = dict([append(LOG, "[[로그만]]")])
+        edits.update({ORPHAN: ORPHAN_TEXT, in_log: ORPHAN_TEXT, by_self: ORPHAN_TEXT + "[[자기만]]\n",
+                      REPORT: FM + "[[자기만]]\n", ANALYSIS: FM + "# 분석\n"})
+        want = BASE + sum((hit("WK-05", ERR, rel) for rel in (ORPHAN, in_log, by_self, ANALYSIS)), Counter())
+        self.assertEqual(self.lint(edits), (1, want))
 
-    def test_log_only(self):
-        edits = dict([append(LOG, "[[고아]]")])
-        edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-05", ERR, ORPHAN)))
-
-    def test_self_and_report_not_counted(self):
-        edits = {ORPHAN: ORPHAN_TEXT + "[[고아]]\n", REPORT: FM + "[[고아]]\n"}
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-05", ERR, ORPHAN)))
-
-    def test_weak(self):
-        edits = dict([append(LOG, "[[고아]]"), append(IDX, "- [[고아]]", "- [[고아]]")])
-        edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE + hit("WK-05", NOTE, ORPHAN)))
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_two_pages(self):
-        edits = dict([append(IDX, "- [[고아]]"), append(LOCAL, "[[고아]]")])
-        edits[ORPHAN] = ORPHAN_TEXT
-        self.assertEqual(self.lint(edits, notes=True), (0, BASE_OUT + lintcase.DS_EXAMPLE))
-
-    def test_synthesis(self):
-        self.assertEqual(self.lint({ANALYSIS: FM + "# 분석\n"}), (1, BASE_OUT + hit("WK-05", ERR, ANALYSIS)))
+    def test_notes(self):
+        # 약연결(WK-05)과 콘텐츠가 아닌 페이지의 구현 문서 링크(WK-04)는 참고다. 두 페이지가 링크하면 약연결이 아니다.
+        # index.md의 구현 문서 링크는 참고 줄도 없다
+        two = "wiki/concepts/둘.md"
+        edits = with_settings(dict([append(LOG, "[[고아]]"), append(IDX, "- [[고아]]", "- [[고아]]", "- [[둘]]", "- [[app/docs/x]]"),
+                                    append(LOCAL, "[[둘]]", "[[app/docs/x]]")]), impl_paths=IMPL)
+        edits.update({ORPHAN: ORPHAN_TEXT, two: ORPHAN_TEXT, "app/docs/x.md": "# x\n"})
+        self.assertEqual(self.lint(edits, notes=True), (0, BASE + lintcase.DS_EXAMPLE + hit("WK-05", NOTE, ORPHAN)
+                                                        + hit("WK-04", NOTE, LOCAL)))
+        self.assertEqual(lintcase.lint(self.dir, None, rules=None), (0, BASE))
 
 
 class SourceTraceTest(Base):
@@ -210,8 +147,9 @@ class SourceTraceTest(Base):
         rel, text = replace(CON, "sources: [A-001-스플래시-기획-v0.0.1.md, ", "sources: [")
         links = text.split("---\n", 2)[2].count("[[A-001-스플래시-기획-v0.0.1]]")
         self.assertGreater(links, 0)
-        self.assertEqual(self.lint({rel: text}), (1, BASE_OUT + hit("WK-07", ERR, CON, links)))
-        msgs = [i.message for i in self.issues({rel: text}) if i.rule == "WK-07"]
+        code, lines = self.lines({rel: text})
+        self.assertEqual((code, tally(lines, None)), (1, BASE + hit("WK-07", ERR, CON, links)))
+        msgs = [m for rule, _, _, m in lines if rule == "WK-07"]
         self.assertTrue(all("A-001-스플래시-기획-v0.0.1.md" in m and "행" in m for m in msgs))
 
 

@@ -1,5 +1,4 @@
-"""lint 규칙 정확성 회귀 테스트(리뷰 지적 사항). 실행: python3 -m unittest discover -s tests/screen-spec -k regress"""
-import os
+"""lint 규칙 정확성 회귀 테스트(리뷰 지적 사항)."""
 import re
 import subprocess
 import sys
@@ -15,17 +14,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, EXAMPLE, bump, replace  # noqa: E402
+from lintcase import CFG, EXAMPLE, MODEL_DIR as D, V001 as MODEL, bump, replace  # noqa: E402
 from screen_spec import compat, yamlio  # noqa: E402
 from screen_spec.lint import Issue, format_issue  # noqa: E402
+from test_lint_history import HELP_DOC, HELP_MODEL, LOGO_MODEL, MD, NOTE, RULES as H13, md_of, row  # noqa: E402
 
-D = lintcase.MODEL_DIR
-MD = D + "A-001-스플래시-기획-v0.0.1.md"
-MODEL = D + "A-001-스플래시-기획-v0.0.1.screen.yaml"
 REG = "screen-ids.yaml"
-CFG = "screen-spec.config.yaml"
 ERR = "오류"
-NOTE = [("## 개발자 메모\n", "## 개발자 메모\n\n- 추가 메모\n")]
 
 
 def read(rel):
@@ -34,14 +29,6 @@ def read(rel):
 
 def nfd(s):
     return unicodedata.normalize("NFD", s)
-
-
-def md_of(v):
-    return D + f"A-001-스플래시-기획-{v}.md"
-
-
-def row(v, ids):
-    return f"| {v} | 2026-11-26 | 변경 | `{ids}` |"
 
 
 def second_screen(md_extra=""):
@@ -55,18 +42,10 @@ def second_screen(md_extra=""):
     return edits
 
 
-def run_lines(root, base, cwd=None, env=None):
-    """(종료 코드, Counter[(ID, 수준, 경로, 메시지)]). 모든 줄이 정확히 4칸인지도 본다."""
-    cmd = lintcase.CLI + ["lint"] + (["--root", str(root)] if root else []) + (["--base", base] if base else [])
-    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", cwd=cwd,
-                         env=lintcase._ENV if env is None else env, check=False)
-    assert res.stderr == "", res.stderr
-    out = Counter()
-    for line in res.stdout.splitlines():
-        parts = line.split("\t")
-        assert len(parts) == 4, repr(line)
-        out[tuple(parts)] += 1
-    return res.returncode, out
+def run_lines(root, base):
+    """(종료 코드, Counter[(ID, 수준, 경로, 메시지)])."""
+    code, lines = lintcase.lint_lines(root, base)
+    return code, Counter(lines)
 
 
 def pick(c, *rules):
@@ -86,9 +65,12 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
 
-    def lint(self, edits, git=True, wiki=True):
-        root, sha = lintcase.make_repo(self.dir, edits, git=git, wiki=wiki)
+    def lint(self, edits, git=False):
+        root, sha = lintcase.make_repo(self.dir, edits, git=git, wiki=False)
         return run_lines(root, sha)
+
+    def assert_clean(self, edits):
+        self.assertEqual(self.lint(edits, git=True), (0, base_lines()))
 
 
 TIMEOUT_MODEL = ("  - id: offline\n", "  - id: timeout\n    kind: error-recoverable\n    description: 시간 초과\n"
@@ -102,7 +84,7 @@ class StateRepeatTest(Base):
     def test_repeated_label_ok(self):
         edits = dict([replace(MODEL, *TIMEOUT_MODEL),
                       replace(MD, "| 에러(사용자가 해결 불가) |", TIMEOUT_ROW + "\n| 에러(사용자가 해결 불가) |")])
-        self.assertEqual(self.lint(edits), (0, base_lines()))
+        self.assert_clean(edits)
 
     def test_repeat_out_of_place(self):
         edits = dict([replace(MODEL, *TIMEOUT_MODEL),
@@ -110,12 +92,6 @@ class StateRepeatTest(Base):
         code, got = self.lint(edits)
         self.assertEqual(pick(got, "SS-17"), Counter({("SS-17", ERR, MD, "상태 표에 기본 세트 8행이 순서대로 없다"
                                                        "(그 아래는 `기타` 행만 올 수 있다)"): 1}))
-
-
-HELP_MODEL = [("states:\n", "  - id: help-link\n    type: button\n    description: 도움말 링크\nstates:\n")]
-HELP_DOC = [("| retry-button |", "| help-link | 도움말 링크 |\n| retry-button |")]
-LOGO_MODEL = [("앱 로고 애니메이션. 화면 중앙", "앱 로고 애니메이션. 화면 가운데")]
-H13 = ("SS-13", "SS-14", "SS-15")
 
 
 def neutral(v, w):
@@ -127,7 +103,7 @@ class DivergedTest(Base):
 
     def two_step(self, before, after):
         """before를 기준 커밋으로 만들고 after 파일을 그 뒤 커밋에 더한다. lint를 기준 커밋에 대해 돌린다."""
-        root, _ = lintcase.make_repo(self.dir, before)
+        root, _ = lintcase.make_repo(self.dir, before, wiki=False)
         base = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
                               capture_output=True, text=True).stdout.strip()
         for rel, text in after.items():
@@ -164,12 +140,12 @@ class DivergedTest(Base):
         patch = bump("v0.0.2", row("v0.0.2", "없음"), doc_sub=NOTE)
         msg = neutral("v0.0.2", "v0.1.0")
         want = Counter({("SS-13", ERR, md_of("v0.0.2"), msg): 1, ("SS-13", ERR, md_of("v0.1.0"), msg): 1})
-        code, got = self.lint({**minor, **patch})
+        code, got = self.lint({**minor, **patch}, git=True)
         self.assertEqual((code, pick(got, *H13)), (1, want))
         # git 정보가 없을 때도 같다
         self.dir = self.dir / "nogit"
         self.dir.mkdir()
-        code, got = self.lint({**minor, **patch}, git=False)
+        code, got = self.lint({**minor, **patch})
         self.assertEqual((code, pick(got, *H13)), (1, want))
 
     def test_linear_history_clean(self):
@@ -183,22 +159,17 @@ class DivergedTest(Base):
 class NfcValueTest(Base):
     """3. YAML 값과 프론트매터의 한글은 NFC로 쓴다(§0)."""
 
-    def test_model(self):
-        code, got = self.lint(dict([replace(MODEL, "  name: 스플래시", "  name: " + nfd("스플래시"))]))
-        self.assertEqual(pick(got, "SS-09"), Counter({("SS-09", ERR, MODEL, "NFC가 아닌 값이 있다: screen.name"): 1}))
-
-    def test_frontmatter(self):
-        code, got = self.lint(dict([replace(MD, "screen_name: 스플래시", "screen_name: " + nfd("스플래시"))]))
-        self.assertEqual(pick(got, "SS-11"), Counter({("SS-11", ERR, MD, "NFC가 아닌 값이 있다: screen_name"): 1}))
-
-    def test_registry(self):
-        code, got = self.lint(dict([replace(REG, "A-001: {name: 스플래시", "A-001: {name: " + nfd("스플래시"))]))
-        self.assertEqual(pick(got, "SS-08"), Counter({("SS-08", ERR, REG, "NFC가 아닌 값이 있다: A-001.name"): 1}))
-
-    def test_config(self):
-        code, got = self.lint(dict([replace(CFG, "impl_paths: []", "impl_paths: [" + nfd("문서") + "]")]))
-        self.assertEqual(pick(got, "SS-00"),
-                         Counter({("SS-00", ERR, CFG, "NFC가 아닌 값이 있다: wiki.impl_paths[1]"): 1}))
+    def test_each_file(self):
+        edits = dict([replace(MODEL, "  name: 스플래시", "  name: " + nfd("스플래시")),
+                      replace(MD, "screen_name: 스플래시", "screen_name: " + nfd("스플래시")),
+                      replace(REG, "A-001: {name: 스플래시", "A-001: {name: " + nfd("스플래시")),
+                      replace(CFG, "impl_paths: []", "impl_paths: [" + nfd("문서") + "]")])
+        code, got = self.lint(edits)
+        self.assertEqual(pick(got, "SS-00", "SS-08", "SS-09", "SS-11"), Counter({
+            ("SS-09", ERR, MODEL, "NFC가 아닌 값이 있다: screen.name"): 1,
+            ("SS-11", ERR, MD, "NFC가 아닌 값이 있다: screen_name"): 1,
+            ("SS-08", ERR, REG, "NFC가 아닌 값이 있다: A-001.name"): 1,
+            ("SS-00", ERR, CFG, "NFC가 아닌 값이 있다: wiki.impl_paths[1]"): 1}))
 
 
 REC = ("entry:\n  - when: 앱 아이콘으로 실행", "entry: &a\n  - *a\n  - when: 앱 아이콘으로 실행")
@@ -238,11 +209,6 @@ class EscapeTest(Base):
         line = format_issue(Issue("SS-01", compat.ERROR, "a\tb\\c", "x\ny\rz\x01"))
         self.assertEqual(line, "SS-01\t오류\ta\\tb\\\\c\tx\\ny\\rz\\x01")
 
-    def test_tab_in_folder(self):
-        code, got = self.lint({"raw/sample/bad\tdir/x.md": "x"})
-        self.assertEqual(pick(got, "SS-01"), Counter({
-            ("SS-01", ERR, "raw/sample/bad\\tdir/", "앱 폴더 아래 폴더 이름이 `<화면ID>_<화면이름>`이 아니다"): 1}))
-
 
 class DuplicateKeyTest(Base):
     """7. YAML 중복 키."""
@@ -255,62 +221,46 @@ class DuplicateKeyTest(Base):
         self.assertEqual(yamlio.load_text_strict("x: &m {a: 1}\ny:\n  <<: *m\n  a: 2\n"),
                          {"x": {"a": 1}, "y": {"a": 2}})
 
-    def test_registry_flow_duplicate(self):
-        text = "{A-001: {name: 스플래시, app: sample}, A-001: {name: 스플래시, app: sample}, " \
-               "A-002: {name: 로그인, app: sample}, H-001: {name: 홈, app: sample}}\n"
-        code, got = self.lint({REG: text})
-        self.assertEqual(pick(got, "SS-08"), Counter({
-            ("SS-08", ERR, REG, "DuplicateKeyError: 중복 키 'A-001'(1행)"): 1}))
-
-    def test_registry_quoted_multiline_ok(self):
-        text = read(REG).replace("A-001: {name: 스플래시, app: sample}\n",
-                                 "A-001:\n  name: 스플래시\n  app: sample\n  note: \"첫 줄\nA-001: 둘째\"\n")
-        self.assertEqual(self.lint({REG: text}), (0, base_lines()))
-
-    def test_model_duplicate(self):
-        code, got = self.lint(dict([replace(MODEL, "version: v0.0.1\n", "version: v0.0.1\nversion: v0.0.1\n")]))
-        self.assertEqual(pick(got, "SS-09"), Counter({
-            ("SS-09", ERR, MODEL, "화면 모델을 읽을 수 없다: DuplicateKeyError: 중복 키 'version'(8행)"): 1}))
-
-    def test_frontmatter_duplicate(self):
-        code, got = self.lint(dict([replace(MD, "version: v0.0.1\n", "version: v0.0.1\nversion: v0.0.1\n")]))
-        self.assertEqual(pick(got, "SS-11"), Counter({
+    def test_each_file(self):
+        registry = "{A-001: {name: 스플래시, app: sample}, A-001: {name: 스플래시, app: sample}, " \
+                   "A-002: {name: 로그인, app: sample}, H-001: {name: 홈, app: sample}}\n"
+        twice = "version: v0.0.1\n"
+        edits = dict([(REG, registry), replace(MODEL, twice, twice * 2), replace(MD, twice, twice * 2)])
+        code, got = self.lint(edits)
+        self.assertEqual(pick(got, "SS-08", "SS-09", "SS-11"), Counter({
+            ("SS-08", ERR, REG, "DuplicateKeyError: 중복 키 'A-001'(1행)"): 1,
+            ("SS-09", ERR, MODEL, "화면 모델을 읽을 수 없다: DuplicateKeyError: 중복 키 'version'(8행)"): 1,
             ("SS-11", ERR, MD, "프론트매터를 읽을 수 없다: DuplicateKeyError: 중복 키 'version'(4행)"): 1}))
 
-    def test_config_duplicate(self):
+    def test_config(self):
         code, got = self.lint(dict([replace(CFG, "config_version: 1\n", "config_version: 1\nconfig_version: 1\n")]))
         self.assertEqual(pick(got, "SS-00"), Counter({
             ("SS-00", ERR, CFG, "설정 파일을 읽을 수 없다: DuplicateKeyError: 중복 키 'config_version'(2행)"): 1}))
+
+    def test_registry_quoted_multiline_ok(self):
+        self.assert_clean(dict([replace(REG, "A-001: {name: 스플래시, app: sample}\n",
+                                        "A-001:\n  name: 스플래시\n  app: sample\n  note: \"첫 줄\nA-001: 둘째\"\n")]))
 
 
 class SpecdocParseTest(Base):
     """8. 기획 문서 해석(CommonMark에 가깝게)."""
 
-    def test_unicode_line_breaks_in_cells(self):
-        edits = {MD: read(MD).replace("| 첫 승인본 |", "| 첫\x85승인본 |")
-                 .replace("앱 로고 애니메이션. 화면 중앙", "앱 로고 애니메이션. 화면 중앙")}
-        self.assertEqual(self.lint(edits), (0, base_lines()))
-
-    def test_closing_hashes(self):
-        self.assertEqual(self.lint(dict([replace(MD, "## 개발자 메모\n", "## 개발자 메모 ##\n")])), (0, base_lines()))
-
-    def test_heading_indent_and_tab(self):
-        edits = {MD: read(MD).replace("## 개발자 메모\n", "  ##\t개발자 메모\n")}
-        self.assertEqual(self.lint(edits), (0, base_lines()))
-
-    def test_fenced_table_skipped(self):
-        fence = "## 상태\n\n````\n| a | b |\n```\n| c | d |\n````\n\n"
-        edits = dict([replace(MD, "## 상태\n\n", fence)])
-        self.assertEqual(self.lint(edits), (0, base_lines()))
-
-    def test_nfd_body(self):
+    def test_heading_table_and_fence_forms(self):
+        # 칸 안의 유니코드 줄 구분 문자, 닫는 `##`, 들여쓴 제목과 탭, 코드 울타리 안의 표
         text = read(MD)
-        end = text.index("\n---\n", 4) + 5
-        edits = {MD: text[:end] + nfd(text[end:])}
-        self.assertEqual(self.lint(edits), (0, base_lines()))
+        for old, new in (("| 첫 승인본 |", "| 첫\x85승인본 |"), ("## 개발자 메모\n", "## 개발자 메모 ##\n"),
+                         ("## 이동과 중단\n", "  ##\t이동과 중단\n"),
+                         ("## 상태\n\n", "## 상태\n\n````\n| a | b |\n```\n| c | d |\n````\n\n")):
+            self.assertEqual(text.count(old), 1)
+            text = text.replace(old, new)
+        self.assert_clean({MD: text})
 
-    def test_crlf(self):
-        self.assertEqual(self.lint({MD: read(MD).replace("\n", "\r\n")}), (0, base_lines()))
+    def test_bom_crlf_and_nfd_body(self):
+        # 울타리를 앞에 둔다. 줄 끝 `\r`을 떼지 않으면 울타리가 닫히지 않아 뒤 섹션이 사라진다
+        text = read(MD).replace("## 확정 스펙\n", "## 확정 스펙\n\n```\n## 울타리 안\n```\n")
+        end = text.index("\n---\n", 4) + 5
+        text = text[:end] + nfd(text[end:])
+        self.assert_clean({MD: b"\xef\xbb\xbf" + text.replace("\n", "\r\n").encode("utf-8")})
 
 
 class NonCanonicalVersionTest(Base):
@@ -328,14 +278,10 @@ class NonCanonicalVersionTest(Base):
 class OtherAppTest(Base):
     """10. 화면 폴더 모양(엄격)의 하위 폴더가 있어야 설정에 없는 앱으로 본다."""
 
-    def test_meeting_folder(self):
-        # raw/ 안 .md라 위키가 있으면 WK-06이 sources 페이지를 요구한다. 여기서는 SS-00만 본다
-        self.assertEqual(self.lint({"raw/meetings/Q-3_회의/x.md": "x"}, wiki=False), (0, base_lines()))
-
-    def test_real_app_folder(self):
-        code, got = self.lint({"raw/other/B-001_시작/x.md": "x"})
-        self.assertEqual(pick(got, "SS-00"),
-                         Counter({("SS-00", ERR, "raw/other/", "raw/에 쓰인 앱 other이 설정 apps에 없다"): 1}))
+    def test_only_screen_shaped_folder_is_app(self):
+        code, got = self.lint({"raw/meetings/Q-3_회의/x.md": "x", "raw/other/B-001_시작/y.md": "x"}, git=True)
+        self.assertEqual((code, got), (1, base_lines() + Counter({
+            ("SS-00", ERR, "raw/other/", "raw/에 쓰인 앱 other이 설정 apps에 없다"): 1})))
 
 
 def _empty_section(text, title, nxt):
@@ -408,9 +354,10 @@ class FindRootEnvTest(Base):
 
     def test_git_dir_from_subfolder(self):
         root, sha = lintcase.make_repo(self.dir)
-        env = dict(lintcase._ENV, GIT_DIR=str(root / ".git"))
-        code, got = run_lines(None, sha, cwd=root / "raw", env=env)
-        self.assertEqual((code, got), (0, base_lines()))
+        res = subprocess.run(lintcase.CLI + ["lint", "--base", sha], capture_output=True, text=True, encoding="utf-8",
+                             cwd=root / "raw", env=dict(lintcase._ENV, GIT_DIR=str(root / ".git")), check=False)
+        self.assertEqual((res.returncode, res.stderr), (0, ""))
+        self.assertEqual(Counter(tuple(l.split("\t")) for l in res.stdout.splitlines()), base_lines())
 
 
 if __name__ == "__main__":

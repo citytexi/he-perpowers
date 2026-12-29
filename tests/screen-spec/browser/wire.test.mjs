@@ -1,25 +1,12 @@
 // 와이어프레임 본문과 선택 표시(#99): 끊을 수 없는 긴 문구, 숨은 요소의 선택 윤곽, 레이어 줄의 종류 꼬리표
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { EPS, launch, open } from "./harness.mjs";
+import { test } from "node:test";
+import { EPS, withPage as onPage } from "./harness.mjs";
 
 const NAMES = ["text", "button", "link", "input", "icon", "image"];
 const DEVICES = ["phone", "small", "tablet", "font200", "dark"];
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-async function withPage(name, fn, opts = {}) {
-  const { page, errors } = await open(browser, name, { width: 1440, height: 900, ...opts });
-  page.setDefaultTimeout(5000);
-  try {
-    await fn(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await page.context().close();
-  }
-}
+const withPage = (name, fn) => onPage(name, { width: 1440, height: 900 }, fn);
 
 for (const direction of ["horizontal", "vertical", "stack"]) {
   test(`unbreakable copy stays inside a ${direction} body container`, async () => {
@@ -33,11 +20,12 @@ for (const direction of ["horizontal", "vertical", "stack"]) {
             frame: x(outer.closest(".ss-frame")), box: x(outer),
             // 글자가 상자 밖으로 나가는지는 안쪽 요소까지 봐야 안다. 인라인 요소는 clientWidth가 0이라 상자만 본다
             els: [...outer.querySelectorAll(".ss-el")].map((el) => ({
-              id: el.dataset.el, ...x(el), over: Math.max(...[el, ...el.querySelectorAll("*")].map((n) => n.clientWidth ? n.scrollWidth - n.clientWidth : 0)),
+              id: el.dataset.el, ...x(el), top: el.getBoundingClientRect().top, over: Math.max(...[el, ...el.querySelectorAll("*")].map((n) => n.clientWidth ? n.scrollWidth - n.clientWidth : 0)),
             })),
           };
         }, `long-${direction}`);
         assert.deepEqual(got.els.map((e) => e.id), NAMES.map((n) => `long-${direction}-${n}`));
+        if (direction === "stack") assert.equal(new Set(got.els.map((e) => e.top)).size, 1, "stacked elements do not share one place");
         for (const e of [{ id: "container", over: 0, ...got.box }, ...got.els]) {
           const outer = e.id === "container" ? got.frame : got.box;
           assert.ok(e.right > e.left, `${d} ${e.id} has no box`);
@@ -67,6 +55,7 @@ for (const [name, id, other] of [["overlay.html", "dialog-text", null], ["overla
       const before = await strength(page, id);
       assert.ok(before.some((e) => e.hidden), `${id} is never hidden`);
       assert.ok(faded(before), "an unselected hidden element is not faded");
+      if (name === "overlay.html") assert.ok(before.filter((e) => e.hidden).every((e) => e.product === 0.35), "the fade is applied more than once");
       await page.locator(`.ss-layer[data-el="${id}"]`).click();
       for (const e of await strength(page, id)) {
         assert.ok(e.visible, `${id} is not visible`);

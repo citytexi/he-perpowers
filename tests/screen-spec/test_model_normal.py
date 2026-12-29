@@ -1,4 +1,4 @@
-"""화면 모델 0.1→0.2 변환과 정규화 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k model_normal"""
+"""화면 모델 0.1→0.2 변환과 정규화 테스트."""
 import copy
 import subprocess
 import sys

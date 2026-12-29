@@ -42,7 +42,7 @@ def overlay_input(version="v0.1.0", edits=None):
     from screen_spec.lint.core import build_context
     from screen_spec.render import source
     with tempfile.TemporaryDirectory() as tmp:
-        root, _ = make_repo(tmp, with_overlay(edits, upto=version))
+        root, _ = make_repo(tmp, with_overlay(edits, upto=version), git=False, map=False)
         col = source.collect(build_context(root, None), None)
     want = HDIR + stem(version) + ".screen.yaml"
     return next(i for i in col.inputs if i.model_rel == want)

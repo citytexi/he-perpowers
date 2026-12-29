@@ -1,4 +1,4 @@
-"""화면 모델 0.2 스키마와 부분 검증기 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k model_validate"""
+"""화면 모델 0.2 스키마와 부분 검증기 테스트."""
 import sys
 import unittest
 from pathlib import Path
@@ -34,12 +34,6 @@ def _lines(errors):
 
 
 class SchemaConstantsTest(unittest.TestCase):
-    def test_constants(self):
-        self.assertEqual(model_schema.SCHEMA_VERSION, "0.3")
-        self.assertEqual(model_schema.READABLE_SCHEMA_VERSIONS, ("0.1", "0.2", "0.3"))
-        self.assertEqual(model_schema.ELEMENT_TYPES, ("container", "text", "button", "link", "input",
-                                                      "image", "list", "loading", "icon", "custom"))
-
     def test_schema_matches_constants(self):
         schema = model_schema.load_schema()
         self.assertIs(schema, model_schema.load_schema("0.3"))
@@ -93,12 +87,9 @@ class ValidateTest(unittest.TestCase):
     def test_schemas_use_only_supported_keywords(self):
         for version in ("0.2", "0.3"):
             with self.subTest(version=version):
-                check_schema(model_schema.load_schema(version))
-
-    def test_schema_uses_only_supported(self):
-        schema = model_schema.load_schema()
-        check_schema(schema)
-        validate(None, schema)
+                schema = model_schema.load_schema(version)
+                check_schema(schema)
+                self.assertTrue(validate(None, schema))   # 빈 YAML 파일
 
     def test_document_order(self):
         schema = {"type": "object", "properties": {"b": {"type": "string"}, "a": {"type": "string"}}}

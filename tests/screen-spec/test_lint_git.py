@@ -1,4 +1,4 @@
-"""SS-16(raw/ 변경 금지) 사례 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k lint_git"""
+"""SS-16(raw/ 변경 금지) 사례 테스트."""
 import os
 import shutil
 import subprocess
@@ -38,14 +38,15 @@ def head(root):
                           capture_output=True, text=True).stdout.strip()
 
 
+def ss16(root, base):
+    """(종료 코드, SS-16 줄의 (수준, 경로, 메시지) 목록)."""
+    code, lines = lintcase.lint_lines(root, base)
+    return code, sorted(l[1:] for l in lines if l[0] == RULE)
+
+
 def ss16_lines(stdout):
-    """SS-16 출력 줄을 (수준, 경로, 메시지)로. 경로에 탭이 있어도 앞 두 칸과 마지막 칸으로 가른다."""
-    out = []
-    for line in stdout.splitlines():
-        parts = line.split("\t")
-        if parts[0] == RULE:
-            out.append((parts[1], "\t".join(parts[2:-1]), parts[-1]))
-    return sorted(out)
+    """CLI 출력의 SS-16 줄을 (수준, 경로, 메시지)로."""
+    return sorted(tuple(l.split("\t")[1:]) for l in stdout.splitlines() if l.startswith(RULE + "\t"))
 
 
 def run_lint(args, env=None, cwd=None):
@@ -56,14 +57,20 @@ def run_lint(args, env=None, cwd=None):
 
 
 class LintGitTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.template, cls.c1 = lintcase.make_repo(tmp.name, wiki=False)
+        cls.c2 = head(cls.template)
+
     def setUp(self):
+        # 커밋까지 끝난 저장소를 한 번만 만들고 테스트마다 폴더째 복사한다
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
         self.root = self.tmp / "repo"
-        self.root.mkdir()
-        self.root, self.c1 = lintcase.make_repo(self.root)
-        self.c2 = head(self.root)
+        shutil.copytree(self.template, self.root)
 
     def check(self, base, expected, code=None):
         got_code, out = lintcase.lint(self.root, base)
@@ -79,79 +86,32 @@ class LintGitTest(unittest.TestCase):
         with open(self.root / MD, "a", encoding="utf-8") as f:
             f.write("\n추가 한 줄\n")
 
-    def test_additions_only(self):
-        self.check(self.c1, NONE)
-
-    def test_committed_modify(self):
-        self.append()
-        self.commit3()
-        self.check(self.c1, hit(ERR, MD), 1)
-
-    def test_committed_delete(self):
-        (self.root / MD).unlink()
-        self.commit3()
-        self.check(self.c1, hit(ERR, MD), 1)
-
-    def test_rename(self):
-        git(self.root, "mv", MD, D + "x.md")
-        self.commit3()
-        self.check(self.c1, hit(ERR, MD), 1)
-
-    def test_type_change(self):
-        (self.root / MD).unlink()
-        os.symlink("elsewhere", self.root / MD)
-        self.commit3()
-        self.check(self.c1, hit(ERR, MD), 1)
-
-    def test_worktree_modify(self):
-        self.append()
-        self.check(self.c2, hit(ERR, MD) + hit(WARN, "raw/"), 1)  # HEAD=기준, upstream 없음 경고가 함께 난다
-
-    def test_staged_only(self):
+    def test_index_and_worktree(self):
+        # 스테이지한 수정과 스테이지하지 않은 수정. HEAD=기준이고 upstream이 없어 경고가 함께 난다
         self.append()
         git(self.root, "add", MD)
-        self.check(self.c2, hit(ERR, MD) + hit(WARN, "raw/"), 1)  # HEAD=기준, upstream 없음 경고가 함께 난다
+        with open(self.root / lintcase.V001, "a", encoding="utf-8") as f:
+            f.write("# 추가\n")
+        self.assertEqual(ss16(self.root, self.c2), (1, [
+            (WARN, "raw/", f"HEAD가 기준 ref {self.c2}와 같고 upstream이 없어 커밋 범위 검사를 생략한다"),
+            (ERR, MD, "raw/의 기존 파일이 인덱스에서 수정되었다"),
+            (ERR, lintcase.V001, "raw/의 기존 파일이 작업 트리에서 수정되었다")]))
 
     def test_missing_base_ref(self):
         self.check("no-such-ref", hit(WARN, "raw/"))
 
-    def test_no_upstream_head_is_base(self):
-        self.check(self.c2, hit(WARN, "raw/"))
-
     def test_shallow_clone(self):
-        (self.root / "extra.txt").write_text("x", encoding="utf-8")
-        self.commit3()
-        shallow = self.tmp / "shallow"
-        subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{self.root}", str(shallow)],
-                       check=True, capture_output=True)
-        git(shallow, "fetch", "-q", "--depth", "1", "origin", f"{self.c1}:refs/remotes/origin/base")
-        code, out = lintcase.lint(shallow, "origin/base")
-        self.assertEqual(only(out, RULE), hit(ERR, "raw/"))
-        self.assertEqual(code, 1)
-
-    def test_subfolder_run(self):
-        self.append()
-        self.commit3()
-        res = subprocess.run(CLI + ["lint", "--base", self.c1], cwd=self.root / D,
-                             capture_output=True, text=True, encoding="utf-8", check=False)
-        self.assertEqual(res.stderr, "")
-        lines = [ln for ln in res.stdout.splitlines() if ln.split("\t")[0] == RULE]
-        self.assertEqual(lines, [f"{RULE}\t{ERR}\t{MD}\traw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다"])
-
-    def test_shallow_without_base(self):
-        (self.root / "extra.txt").write_text("x", encoding="utf-8")
-        self.commit3()
+        # 기준 ref가 없어도, 받아 두었어도 오류다. 인덱스·작업 트리 범위는 얕은 clone에서도 검사한다
         shallow = self.tmp / "shallow"
         subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{self.root}", str(shallow)],
                        check=True, capture_output=True, env=lintcase._ENV)
-        res = run_lint(["--root", str(shallow), "--base", "origin/base"])
-        self.assertEqual(ss16_lines(res.stdout), [(ERR, "raw/", SHALLOW_MSG)])
-        self.assertEqual(res.returncode, 1)
-        # 인덱스·작업 트리 범위는 얕은 clone에서도 검사한다
+        git(shallow, "fetch", "-q", "--depth", "1", "origin", f"{self.c1}:refs/remotes/origin/base")
         with open(shallow / MD, "a", encoding="utf-8") as f:
             f.write("\n추가\n")
-        code, out = lintcase.lint(shallow, None)
-        self.assertEqual(only(out, RULE), hit(ERR, "raw/") + hit(ERR, MD))
+        for base in ("origin/none", "origin/base"):
+            with self.subTest(base=base):
+                self.assertEqual(ss16(shallow, base), (1, [
+                    (ERR, "raw/", SHALLOW_MSG), (ERR, MD, "raw/의 기존 파일이 작업 트리에서 수정되었다")]))
 
     def branch_point(self):
         """c2에서 feat 브랜치를 만들고 기본 브랜치 이름을 돌려준다."""
@@ -200,41 +160,32 @@ class LintGitTest(unittest.TestCase):
         self.append()
         git(self.root, "add", "-A")
         git(self.root, "commit", "-q", "-S", "-m", "signed")
-        res = run_lint(["--root", str(self.root), "--base", self.c1])
-        self.assertEqual(ss16_lines(res.stdout),
-                         [(ERR, MD, f"raw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다")])
-        self.assertEqual(res.returncode, 1)
+        self.assertEqual(ss16(self.root, self.c1),
+                         (1, [(ERR, MD, f"raw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 수정되었다")]))
 
-    def ours_merge(self, base_change):
-        """기준 브랜치가 base_change()를 커밋한 뒤 feat가 기준을 `-s ours`로 병합한다. 기준 tip을 돌려준다."""
+    def test_ours_merge_drops_base_changes(self):
+        # 기준 브랜치가 raw/에 파일을 더하고 기존 파일을 고친 뒤, feat가 `-s ours`로 병합해 둘 다 버린다
+        note = D + "note.txt"
         main = self.branch_point()
         git(self.root, "checkout", "-q", main)
-        base_change()
+        (self.root / note).write_text("n\n", encoding="utf-8")
+        self.append()
         self.commit3()
         dev_tip = head(self.root)
         git(self.root, "checkout", "-q", "feat")
         (self.root / "extra.txt").write_text("x", encoding="utf-8")
         self.commit3()
         git(self.root, "merge", "-q", "--no-edit", "-s", "ours", main)
-        return dev_tip
-
-    def test_ours_merge_drops_base_addition(self):
-        note = D + "note.txt"
-        dev_tip = self.ours_merge(lambda: (self.root / note).write_text("n\n", encoding="utf-8"))
-        res = run_lint(["--root", str(self.root), "--base", dev_tip])
-        self.assertEqual(ss16_lines(res.stdout), [(ERR, note, "raw/의 기존 파일이 기준과 비교해 삭제되었다")])
-        self.assertEqual(res.returncode, 1)
-
-    def test_ours_merge_reverts_base_edit(self):
-        dev_tip = self.ours_merge(self.append)
-        res = run_lint(["--root", str(self.root), "--base", dev_tip])
-        self.assertEqual(ss16_lines(res.stdout), [(ERR, MD, "raw/의 기존 파일이 기준과 비교해 수정되었다")])
-        self.assertEqual(res.returncode, 1)
+        self.assertEqual(ss16(self.root, dev_tip), (1, [
+            (ERR, MD, "raw/의 기존 파일이 기준과 비교해 수정되었다"),
+            (ERR, note, "raw/의 기존 파일이 기준과 비교해 삭제되었다")]))
 
     def test_every_commit_checked(self):
+        # 뒤 커밋에서 되돌려 기준과 트리가 같아도, 고친 커밋이 범위에 있으면 위반이다
+        before = (self.root / MD).read_bytes()
         self.append()
         self.commit3()
-        (self.root / "extra.txt").write_text("x", encoding="utf-8")
+        (self.root / MD).write_bytes(before)
         self.commit3()
         self.check(self.c1, hit(ERR, MD), 1)
 
@@ -252,47 +203,41 @@ class LintGitTest(unittest.TestCase):
         self.check(self.c1, NONE, 0)
 
     def test_message_kinds(self):
-        def kinds(base):
-            return ss16_lines(run_lint(["--root", str(self.root), "--base", base]).stdout)
+        def rename():
+            git(self.root, "mv", MD, D + "x.md")
+
+        def retype():
+            (self.root / MD).unlink()
+            os.symlink("elsewhere", self.root / MD)
 
         git(self.root, "config", "diff.renames", "false")  # -M이 없으면 이름 변경이 삭제+추가로 보이는 설정
-        git(self.root, "mv", MD, D + "x.md")
-        self.commit3()
-        (level, path, msg), = kinds(self.c1)
-        self.assertEqual((level, path), (ERR, MD))
-        self.assertIn("이름 변경", msg)
-        self.assertNotIn("삭제", msg)
-        git(self.root, "reset", "-q", "--hard", self.c2)
-        (self.root / MD).unlink()
-        os.symlink("elsewhere", self.root / MD)
-        self.commit3()
-        (level, path, msg), = kinds(self.c1)
-        self.assertEqual((level, path), (ERR, MD))
-        self.assertIn("타입 변경", msg)
+        for kind, change in (("이름 변경", rename), ("타입 변경", retype), ("삭제", (self.root / MD).unlink)):
+            with self.subTest(kind=kind):
+                change()
+                self.commit3()
+                self.assertEqual(ss16(self.root, self.c1), (1, [
+                    (ERR, MD, f"raw/의 기존 파일이 커밋 {head(self.root)[:7]}에서 {kind}되었다")]))
+                git(self.root, "reset", "-q", "--hard", self.c2)
 
-    def special_names(self, subdir=None):
-        quote, tab, back = D + 'a"b.md', D + "t\tb.md", D + "b\\c.md"
-        tmp = self.tmp / ("sp-" + (subdir or "top"))
+    def mono(self, edits=None):
+        """예시를 하위 폴더 mono/에 둔 저장소. (git 최상위, 커밋1 sha)."""
+        tmp = self.tmp / "top"
         tmp.mkdir()
-        top, c1 = lintcase.make_repo(tmp, {quote: "q\n", tab: "t\n", back: "b\n"}, subdir=subdir)
-        root = top / subdir if subdir else top
+        return lintcase.make_repo(tmp, edits, subdir="mono", wiki=False)
+
+    def test_special_names_under_subfolder_root(self):
+        # 경로는 따옴표 없이, 탭과 역슬래시만 이스케이프해 --root 기준으로 나온다(storage-rules §9 실행)
+        quote, tab, back = D + 'a"b.md', D + "t\tb.md", D + "b\\c.md"
+        top, c1 = self.mono({quote: "q\n", tab: "t\n", back: "b\n"})
+        root = top / "mono"
         (root / quote).write_text("q2\n", encoding="utf-8")
         git(top, "add", "-A")
         git(top, "commit", "-q", "-m", "third")
         (root / tab).write_text("t2\n", encoding="utf-8")
         git(top, "add", "-A")
         (root / back).write_text("b2\n", encoding="utf-8")
-        res = run_lint(["--root", str(root), "--base", c1])
-        got = [(lv, path) for lv, path, _ in ss16_lines(res.stdout)]
-        # 출력은 경로의 탭과 역슬래시를 이스케이프한다(storage-rules §9 실행)
-        esc_tab, esc_back = D + "t\\tb.md", D + "b\\\\c.md"
-        self.assertEqual(got, sorted([(ERR, quote), (ERR, esc_tab), (ERR, esc_back)]))
-
-    def test_special_names_unquoted(self):
-        self.special_names()
-
-    def test_special_names_under_subfolder_root(self):
-        self.special_names("mono")
+        got = [(lv, path) for lv, path, _ in ss16(root, c1)[1]]
+        self.assertEqual(got, sorted([(ERR, quote), (ERR, D + "t\\tb.md"), (ERR, D + "b\\\\c.md")]))
 
     def fake_git(self, body):
         bindir = self.tmp / "fakebin"
@@ -325,68 +270,55 @@ class LintGitTest(unittest.TestCase):
         self.assertEqual([(lv, p) for lv, p, _ in lines], [(WARN, "raw/")])
         self.assertTrue(lines[0][2].startswith("git 실행 파일을 찾을 수 없어"), lines[0][2])
 
-    def test_hook_env_git_dir(self):
-        tmp = self.tmp / "hook"
-        tmp.mkdir()
-        top, c1 = lintcase.make_repo(tmp, subdir="mono")
+    def test_hook_env(self):
+        # 훅이 물려주는 GIT_DIR·GIT_INDEX_FILE. git은 상대 GIT_INDEX_FILE을 작업 트리 최상위 기준으로 푼다.
+        # 실행 위치와 무관하게 같은 저장소와 인덱스를 봐야 한다
+        top, c1 = self.mono()
         with open(top / "mono" / MD, "a", encoding="utf-8") as f:
             f.write("\n추가\n")
         git(top, "add", "-A")
-        git(top, "commit", "-q", "-m", "third")
-        env = dict(lintcase._ENV, GIT_DIR=str(top / ".git"))
-        code, out = lintcase.lint(top / "mono", c1, env=env)
-        self.assertEqual(only(out, RULE), hit(ERR, MD))
-        self.assertEqual(code, 1)
-
-    def test_hook_env_relative_index_file(self):
-        tmp = self.tmp / "hook2"
-        tmp.mkdir()
-        top, c1 = lintcase.make_repo(tmp, subdir="mono")
-        with open(top / "mono" / MD, "a", encoding="utf-8") as f:
-            f.write("\n추가\n")
-        git(top, "add", "-A")
-        # git은 상대 GIT_INDEX_FILE을 작업 트리 최상위 기준으로 푼다. 실행 위치와 무관하게 같은 인덱스를 봐야 한다
-        env = dict(lintcase._ENV, GIT_INDEX_FILE=".git/index")
-        for cwd in (top, top / "mono"):
-            res = run_lint(["--root", str(top / "mono"), "--base", c1], env=env, cwd=cwd)
-            self.assertEqual([(lv, p) for lv, p, _ in ss16_lines(res.stdout)], [(ERR, MD)], cwd)
+        for extra, cwd in (({"GIT_DIR": str(top / ".git")}, None), ({"GIT_INDEX_FILE": ".git/index"}, top),
+                           ({"GIT_INDEX_FILE": ".git/index"}, top / "mono")):
+            with self.subTest(extra=extra, cwd=cwd):
+                res = run_lint(["--root", str(top / "mono"), "--base", c1], env=dict(lintcase._ENV, **extra), cwd=cwd)
+                self.assertEqual(ss16_lines(res.stdout), [(ERR, MD, "raw/의 기존 파일이 인덱스에서 수정되었다")])
+                self.assertEqual(res.returncode, 1)
 
     def test_hook_env_absolute_temp_index(self):
         # pre-commit 훅처럼 GIT_INDEX_FILE이 임시 인덱스를 가리키면 그 인덱스의 변경을 본다(develop과 같다).
         # 작업 트리와 기본 인덱스는 HEAD와 같고, 임시 인덱스에만 raw/ 변경이 있다
-        tmp = self.tmp / "hook3"
-        tmp.mkdir()
-        top, c1 = lintcase.make_repo(tmp)
-        temp_index = self.tmp / "hook3-index"
-        shutil.copy(top / ".git" / "index", temp_index)
-        path = top / MD
-        before = path.read_bytes()
-        path.write_bytes(before + "\n추가\n".encode())
-        subprocess.run(["git", "-C", str(top), "add", MD], check=True, capture_output=True,
-                       env=dict(lintcase._ENV, GIT_INDEX_FILE=str(temp_index)))
-        path.write_bytes(before)
+        temp_index = self.tmp / "temp-index"
+        shutil.copy(self.root / ".git" / "index", temp_index)
         env = dict(lintcase._ENV, GIT_INDEX_FILE=str(temp_index))
-        res = run_lint(["--root", str(top), "--base", c1], env=env)
+        before = (self.root / MD).read_bytes()
+        self.append()
+        subprocess.run(["git", "-C", str(self.root), "add", MD], check=True, capture_output=True, env=env)
+        (self.root / MD).write_bytes(before)
+        res = run_lint(["--root", str(self.root), "--base", self.c1], env=env)
         # develop(ed440fb)에서 같은 조작으로 본 줄
         self.assertEqual(ss16_lines(res.stdout), [(ERR, MD, "raw/의 기존 파일이 인덱스에서 수정되었다")], res.stdout)
-        res = run_lint(["--root", str(top), "--base", c1])
-        self.assertEqual(ss16_lines(res.stdout), [], res.stdout)
+        self.assertEqual(ss16(self.root, self.c1), (0, []))
 
-    def test_show_prefix_failure_warns(self):
-        self.append()
-        self.commit3()
-        ctx = lintpkg.build_context(self.root, self.c1)
-        real = ctx.git
+    def test_failing_git_command_warns(self):
+        """git 호출 하나가 실패하면 그 검사만 생략한다는 경고 한 줄(stderr 첫 줄 포함)을 낸다."""
+        def worktree_diff(args):
+            return ("diff" in args and "--name-status" in args and "--cached" not in args
+                    and not any(".." in a for a in args))
 
-        def flaky(*args):
-            if "--show-prefix" in args:
-                return subprocess.CompletedProcess(args, 128, "", "fatal: prefix broken")
-            return real(*args)
-
-        ctx.git = flaky
-        out = list(ss_git.check(ctx))
-        self.assertEqual([(i.level, i.path) for i in out], [(WARN, "raw/")])
-        self.assertIn("fatal: prefix broken", out[0].message)
+        cases = (("raw/ 변경 검사를 생략", lambda args: "--show-prefix" in args),
+                 ("커밋 범위 검사를 생략", lambda args: "log" in args and "--reverse" in args),
+                 ("작업 트리 검사를 생략", worktree_diff),
+                 ("트리 비교를 생략", lambda args: "diff" in args and any(a.endswith("..HEAD") for a in args)))
+        for text, fails in cases:
+            with self.subTest(text):
+                ctx = lintpkg.build_context(self.root, self.c1)
+                real = ctx.git
+                ctx.git = lambda *args: (subprocess.CompletedProcess(args, 128, "", "fatal: broken\nmore")
+                                         if fails(args) else real(*args))
+                issue, = ss_git.check(ctx)
+                self.assertEqual((issue.level, issue.path), (WARN, "raw/"))
+                self.assertIn("(종료 코드 128, fatal: broken)", issue.message)
+                self.assertIn(text, issue.message)
 
     def test_not_git(self):
         root = self.tmp / "plain"
