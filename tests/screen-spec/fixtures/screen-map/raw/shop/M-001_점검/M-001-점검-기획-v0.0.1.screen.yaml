@@ -1,0 +1,25 @@
+schema_version: "0.2"
+screen:
+  id: M-001
+  name: 점검
+  title: 점검
+  app: shop
+version: v0.0.1
+entry:
+  - when: 스플래시에서 이동
+    from: [A-001]
+next:
+  - when: 점검 안내를 확인함
+    to: [A-001]
+elements:
+  - id: notice
+    type: text
+    description: 점검 안내 문구
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 점검 안내를 보임
+    transitions:
+      - when: 안내를 확인함
+        to: next

@@ -1,0 +1,21 @@
+schema_version: "0.2"
+screen:
+  id: Z-001
+  name: 관리자
+  title: 관리자
+  app: admin
+version: v0.0.1
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+next: []
+elements:
+  - id: admin-text
+    type: text
+    description: 관리자 안내
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 관리자 화면을 보임
+    transitions: []

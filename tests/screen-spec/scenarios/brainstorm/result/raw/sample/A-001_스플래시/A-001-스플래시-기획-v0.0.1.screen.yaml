@@ -1,0 +1,57 @@
+schema_version: "0.3"
+screen:
+  id: A-001
+  name: 스플래시
+  title: 스플래시
+  app: sample
+version: v0.0.1
+entry:
+  - when: 앱 아이콘을 눌러 앱을 실행하면 들어온다
+    from: [external]
+next:
+  - when: 로그인됨
+    to: [H-001]
+    transition: replace
+  - when: 로그인 안 됨
+    to: [A-002]
+    transition: replace
+elements:
+  - id: logo
+    type: image
+    description: 로고 애니메이션
+    props:
+      animation: {kind: lottie}
+  - id: retry-button
+    type: button
+    description: 재시도 버튼
+    visible_in: [check-failed, offline]
+  - id: exit-button
+    type: button
+    description: 앱 종료 버튼
+    visible_in: [retry-failed]
+states:
+  - id: default
+    kind: default
+    description: 로고 애니메이션을 보여 주고 버전과 로그인 상태를 확인한다
+    transitions:
+      - when: 3.5초를 채우고 로그인됨
+        to: next
+      - when: 3.5초를 채우고 로그인 안 됨
+        to: next
+      - when: 확인 실패
+        to: check-failed
+      - when: 오프라인
+        to: offline
+  - id: check-failed
+    kind: error-recoverable
+    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 준다
+  - id: offline
+    kind: offline
+    description: 확인 실패나 오프라인이면 재시도 버튼을 보여 준다
+  - id: retry-failed
+    kind: error-unrecoverable
+    description: 재시도가 거듭 실패하면 앱 종료 버튼만 남긴다
+    transitions:
+      - when: 탭
+        by: exit-button
+        to: external

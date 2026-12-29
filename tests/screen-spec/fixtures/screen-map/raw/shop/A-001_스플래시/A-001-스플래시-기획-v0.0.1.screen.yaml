@@ -1,0 +1,29 @@
+schema_version: "0.2"
+screen:
+  id: A-001
+  name: 스플래시
+  title: 스플래시
+  app: shop
+version: v0.0.1
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+  - when: 점검이 끝나 돌아옴
+    from: [M-001]
+next:
+  - when: 점검 중이 아님
+    to: [A-002]
+  - when: 점검 중임
+    to: [M-001]
+elements:
+  - id: logo
+    type: image
+    description: 앱 로고
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 로고를 보이며 점검 여부를 확인
+    transitions:
+      - when: 확인이 끝남
+        to: next

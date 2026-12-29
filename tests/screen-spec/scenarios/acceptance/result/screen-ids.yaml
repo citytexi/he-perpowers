@@ -1,0 +1,6 @@
+# 화면 ID 등록부. 형식: 플러그인 문서 docs/storage-rules.md §2
+# 예: A-001: {name: 스플래시, app: sample}
+C-001: {name: 스플래시, app: sample-todo-list}
+C-002: {name: 로그인, app: sample-todo-list}
+C-003: {name: 홈, app: sample-todo-list}
+C-004: {name: 회원가입, app: sample-todo-list}

@@ -1,0 +1,101 @@
+# expect: elements[0].props.label: 문자열 또는 문자열 매핑이어야 한다
+schema_version: "0.2"
+screen:
+  id: A-001
+  name: 스플래시
+  title: 스플래시
+  app: sample
+version: v0.1.0
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+  - when: 푸시 알림이나 딥링크로 실행
+    from: [external]
+next:
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 유효함
+    to: [H-001]
+    transition: replace
+  - when: 앱 버전이 지원 범위이고 로그인 토큰이 없거나 만료됨
+    to: [A-002]
+    transition: replace
+elements:
+  - id: ok-button
+    type: button
+    props:
+      label: 404
+  - id: brand-area
+    type: container
+    name: 브랜드 영역
+    layout: {direction: vertical, align: center}
+    children:
+      - id: logo
+        type: image
+        description: 앱 로고 애니메이션. 화면 중앙
+        visible_in: [default, loading, check-failed, offline]
+        props:
+          asset: splash_logo.json
+          alt: 앱 이름 로고
+          dark_asset: splash_logo_dark.json
+          animation: {kind: lottie, duration_ms: 3500, loop: false}
+  - id: feedback-area
+    type: container
+    visible_in: [check-failed, offline]
+    children:
+      - id: status-message
+        type: text
+        description: 확인 실패 이유 안내. 로고 아래
+        visible_in: [check-failed, offline]
+        a11y: {role: status, live: polite}
+        props:
+          text:
+            check-failed: 연결을 확인하지 못했어요. 다시 시도해 주세요.
+            offline: 인터넷에 연결되어 있지 않아요.
+          max_length: {chars: 40, lines: 2}
+          i18n_key: splash.status
+      - id: retry-button
+        type: button
+        description: 토큰·버전 확인 다시 시도. 안내 문구 아래
+        visible_in: [check-failed, offline]
+        a11y: {label: 다시 시도}
+        props:
+          label: 다시 시도
+          max_length: {chars: 10, lines: 1}
+states:
+  - id: default
+    kind: default
+    description: 로고 애니메이션 1회 재생(3.5초) 중에 토큰·버전 확인
+    transitions:
+      - when: 애니메이션과 확인이 모두 끝남
+        to: next
+      - when: 애니메이션이 끝났는데 확인 중
+        to: loading
+      - when: 확인 실패. 애니메이션이 끝난 뒤
+        to: check-failed
+      - when: 네트워크 없음. 애니메이션이 끝난 뒤
+        to: offline
+  - id: loading
+    kind: loading
+    description: 확인 중. 로고 마지막 프레임 유지
+    transitions:
+      - when: 확인 끝남
+        to: next
+      - when: 확인 실패
+        to: check-failed
+      - when: 네트워크 끊김
+        to: offline
+      - when: 시간 제한(미확정)
+        to: check-failed
+  - id: check-failed
+    kind: error-recoverable
+    description: 서버 오류, 둘 중 하나만 확인됨, 시간 초과로 확인 실패. 안내 문구와 재시도 버튼
+    transitions:
+      - when: 탭
+        by: retry-button
+        to: loading
+  - id: offline
+    kind: offline
+    description: 네트워크 없음. 안내 문구와 재시도 버튼
+    transitions:
+      - when: 탭
+        by: retry-button
+        to: loading

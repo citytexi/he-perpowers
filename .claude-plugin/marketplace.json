@@ -1,0 +1,12 @@
+{
+  "name": "he-perpowers",
+  "owner": { "name": "citytexi" },
+  "description": "PRD, 화면 기획, 와이어프레임, 디자인을 만드는 스킬 모음",
+  "plugins": [
+    {
+      "name": "screen-spec",
+      "source": "./plugins/screen-spec",
+      "description": "화면 단위 기획: 브레인스토밍, llm-wiki 저장, 와이어프레임, 버전 비교, 화면 지도"
+    }
+  ]
+}

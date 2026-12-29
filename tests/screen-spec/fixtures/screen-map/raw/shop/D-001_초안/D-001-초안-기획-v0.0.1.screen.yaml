@@ -1,0 +1,21 @@
+schema_version: "0.2"
+screen:
+  id: D-001
+  name: 초안
+  title: 초안
+  app: shop
+version: v0.0.1
+entry:
+  - when: 앱 아이콘으로 실행
+    from: [external]
+next: []
+elements:
+  - id: draft-text
+    type: text
+    description: 초안 안내
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 안내를 보임
+    transitions: []

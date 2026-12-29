@@ -1,0 +1,35 @@
+schema_version: "0.2"
+screen:
+  id: A-002
+  name: 로그인
+  title: 로그인
+  app: shop
+version: v0.0.1
+entry:
+  - when: 스플래시에서 이동
+    from: [A-001]
+next:
+  - when: 로그인에 성공함
+    to: [H-001]
+  - when: 알림 설정을 엶
+    to: [S-002]
+elements:
+  - id: login-button
+    type: button
+    description: 로그인 버튼
+    visible_in: [default]
+  - id: notify-button
+    type: button
+    description: 알림 설정 열기
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 로그인 입력을 기다림
+    transitions:
+      - when: 로그인 성공
+        by: login-button
+        to: H-001
+      - when: 알림 설정을 탭
+        by: notify-button
+        to: S-002

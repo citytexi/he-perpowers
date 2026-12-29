@@ -1,0 +1,13 @@
+# screen-spec 설정. 키의 뜻: 플러그인 문서 docs/install.md, docs/storage-rules.md §1
+config_version: 1
+apps:
+  "sample-todo-list":
+    id_prefixes: ["C"]
+build:
+  commit: false
+lint:
+  base_ref: "origin/develop"
+wiki:
+  impl_paths: []
+  private_pages: false
+  mask_names: false

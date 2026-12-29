@@ -1,0 +1,17 @@
+# 지금까지 낸 체크리스트 범주 ID. 줄을 지우거나 고치지 않는다. 범주를 더하면 줄을 더한다.
+data-loading
+timing
+assets
+error-offline
+empty
+permission
+dark-mode
+size-orientation-font
+a11y
+back-reentry
+transition-stack
+deeplink-push
+copy-i18n
+interruption
+input-during-loading
+keyboard

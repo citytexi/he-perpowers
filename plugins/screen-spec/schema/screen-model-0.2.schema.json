@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "screen-spec 화면 모델 0.2",
+  "$comment": "정본 형식 문서. 검증기(scripts/screen_spec/model/validate.py)는 이 문서가 쓰는 키워드만 처리한다. ID 정규식과 상태 kind 값은 SS-10이 검사하므로 여기서는 문자열인지만 본다.",
+  "type": "object",
+  "required": ["schema_version", "screen", "version", "entry", "next", "elements", "states"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "0.2"},
+    "screen": {
+      "type": "object",
+      "required": ["id", "name", "title", "app"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": "string"},
+        "title": {"type": "string"},
+        "app": {"type": "string"}
+      }
+    },
+    "version": {"type": "string"},
+    "entry": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["when", "from"],
+        "additionalProperties": false,
+        "properties": {
+          "when": {"type": "string"},
+          "from": {"$ref": "#/$defs/string-list"}
+        }
+      }
+    },
+    "next": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["when", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "when": {"type": "string"},
+          "to": {"$ref": "#/$defs/string-list"},
+          "transition": {"enum": ["push", "replace", "modal", "reset"]}
+        }
+      }
+    },
+    "elements": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/element"}
+    },
+    "states": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/state"}
+    }
+  },
+  "$defs": {
+    "string-list": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "copy": {
+      "title": "문자열 또는 문자열 매핑",
+      "$comment": "문구 값. 문자열이거나 {상태 ID: 문자열} 매핑이다. 매핑 키가 그 요소의 노출 상태인지는 SS-22가 본다.",
+      "oneOf": [
+        {"type": "string"},
+        {"type": "object", "additionalProperties": {"type": "string"}}
+      ]
+    },
+    "max-length": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "chars": {"type": "integer", "minimum": 1},
+        "lines": {"type": "integer", "minimum": 1}
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": ["id", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "type": {"enum": ["container", "text", "button", "link", "input", "image", "list", "loading", "icon", "custom"]},
+        "name": {"type": "string"},
+        "description": {"type": "string"},
+        "visible_in": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "a11y": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {"type": "string"},
+            "label": {"type": "string"},
+            "live": {"enum": ["polite", "assertive"]}
+          }
+        },
+        "props": {"type": "object"},
+        "layout": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "direction": {"enum": ["vertical", "horizontal", "stack"]},
+            "align": {"enum": ["start", "center", "end"]}
+          }
+        },
+        "scroll": {"type": "boolean"},
+        "children": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/element"}},
+        "item": {"$ref": "#/$defs/element"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "container"}}},
+          "then": {
+            "required": ["children"],
+            "properties": {"props": {"$ref": "#/$defs/props-container"}, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "text"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-text"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "button"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-button"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "link"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-link"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "input"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-input"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "image"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-image"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "list"}}},
+          "then": {
+            "required": ["item"],
+            "properties": {"props": {"$ref": "#/$defs/props-list"}, "layout": false, "scroll": false, "children": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "loading"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-loading"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "icon"}}},
+          "then": {
+            "properties": {"props": {"$ref": "#/$defs/props-icon"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        },
+        {
+          "if": {"required": ["type"], "properties": {"type": {"const": "custom"}}},
+          "then": {
+            "required": ["props"],
+            "properties": {"props": {"$ref": "#/$defs/props-custom"}, "layout": false, "scroll": false, "children": false, "item": false}
+          }
+        }
+      ]
+    },
+    "props-container": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "props-text": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": {"$ref": "#/$defs/copy"},
+        "max_length": {"$ref": "#/$defs/max-length"},
+        "i18n_key": {"type": "string"}
+      }
+    },
+    "props-button": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {"$ref": "#/$defs/copy"},
+        "max_length": {"$ref": "#/$defs/max-length"},
+        "i18n_key": {"type": "string"},
+        "disabled_in": {"$ref": "#/$defs/string-list"}
+      }
+    },
+    "props-link": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {"$ref": "#/$defs/copy"},
+        "max_length": {"$ref": "#/$defs/max-length"},
+        "i18n_key": {"type": "string"},
+        "disabled_in": {"$ref": "#/$defs/string-list"}
+      }
+    },
+    "props-input": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {"$ref": "#/$defs/copy"},
+        "placeholder": {"$ref": "#/$defs/copy"},
+        "input_kind": {"enum": ["text", "number", "email", "password", "phone", "multiline"]},
+        "max_length": {"$ref": "#/$defs/max-length"},
+        "validation": {"type": "string"},
+        "i18n_key": {"type": "string"}
+      }
+    },
+    "props-image": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset": {"type": "string"},
+        "alt": {"type": "string"},
+        "dark_asset": {"type": "string"},
+        "animation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["none", "gif", "lottie", "video"]},
+            "duration_ms": {"type": "integer", "minimum": 0},
+            "loop": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "props-list": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count_hint": {"type": "string"},
+        "empty_state": {"type": "string"}
+      }
+    },
+    "props-loading": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "indicator": {"enum": ["spinner", "skeleton", "progress"]}
+      }
+    },
+    "props-icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"}
+      }
+    },
+    "props-custom": {
+      "type": "object",
+      "required": ["html", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "html": {"type": "string"},
+        "reason": {"type": "string"}
+      }
+    },
+    "state": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "kind": {"type": "string"},
+        "description": {"type": "string"},
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["when", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "when": {"type": "string"},
+              "to": {"type": "string"},
+              "by": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  }
+}

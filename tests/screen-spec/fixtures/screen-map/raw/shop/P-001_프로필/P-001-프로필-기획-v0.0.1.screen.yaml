@@ -1,0 +1,19 @@
+schema_version: "0.2"
+screen:
+  id: P-001
+  name: 프로필
+  title: 프로필
+  app: shop
+version: v0.0.1
+entry: []
+next: []
+elements:
+  - id: name-label
+    type: text
+    description: 이름 표시
+    visible_in: [default]
+states:
+  - id: default
+    kind: default
+    description: 프로필을 보임
+    transitions: []

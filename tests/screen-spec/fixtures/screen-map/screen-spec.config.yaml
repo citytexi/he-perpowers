@@ -1,0 +1,14 @@
+config_version: 1
+apps:
+  shop:
+    id_prefixes: [A, D, H, L, M, P, S, X]
+  admin:
+    id_prefixes: [Z]
+build:
+  commit: false
+lint:
+  base_ref: origin/develop
+wiki:
+  impl_paths: []
+  private_pages: false
+  mask_names: false
