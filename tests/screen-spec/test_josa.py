@@ -1,4 +1,4 @@
-"""조사 고르기 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k josa"""
+"""조사 고르기 테스트."""
 import sys
 import unittest
 from pathlib import Path

@@ -1,9 +1,10 @@
-"""lint 골격 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k lint_core"""
+"""lint 골격 테스트."""
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 
 import lintcase  # noqa: E402
 from screen_spec import compat  # noqa: E402
+from screen_spec import lint as lintpkg  # noqa: E402
 from screen_spec.lint import core  # noqa: E402
 from screen_spec.lint import Issue, build_context, format_issue, sort_key  # noqa: E402
 
@@ -64,17 +66,6 @@ class LintCoreTest(unittest.TestCase):
         self.assertIsNone(ctx.config_error)
         self.assertIsNotNone(ctx.registry)
 
-    def test_make_repo_commits_and_edits(self):
-        root, sha = lintcase.make_repo(self.dir, {"screen-ids.yaml": None, "n.bin": b"\xff"})
-        log = subprocess.run(["git", "-C", str(root), "log", "--format=%H"], capture_output=True,
-                             text=True, check=True).stdout.split()
-        self.assertEqual(len(log), 2)
-        self.assertEqual(log[1], sha)
-        ctx = build_context(root, None)
-        self.assertNotIn("screen-ids.yaml", ctx.files)
-        self.assertIsNotNone(ctx.registry_error)
-        self.assertIn("n.bin", ctx.files)
-
     def test_cli_empty_folder_exits_1_with_ss00(self):
         res = subprocess.run(lintcase.CLI + ["lint", "--root", str(self.dir)], capture_output=True,
                              text=True, encoding="utf-8", check=False)
@@ -86,8 +77,6 @@ class LintCoreTest(unittest.TestCase):
         self.assertIn(("SS-00", "오류", "screen-spec.config.yaml"), [tuple(f[:3]) for f in lines])
 
     def test_guarded_keeps_issues_before_crash(self):
-        from screen_spec.lint import core
-
         def rule():
             yield Issue("SS-13", compat.ERROR, MD, "먼저 낸 위반")
             raise ValueError("boom")
@@ -98,37 +87,59 @@ class LintCoreTest(unittest.TestCase):
         self.assertIn("ss_fake", got[1].message)
         self.assertIn("ValueError: boom", got[1].message)
 
-    def test_helpers(self):
-        rel, text = lintcase.replace(MD, "A-001", "A-009", count=2)
-        self.assertIn("A-009", text)
-        with self.assertRaises(AssertionError):
-            lintcase.replace(MD, "없는문자열-zzz", "x")
-        c = lintcase.BASE_OUT
-        self.assertEqual(lintcase.only(c, "SS-20"), c)
-        self.assertEqual(len(lintcase.only(c, "SS-01")), 0)
+    def test_rule_exception_becomes_issue(self):
+        root, _ = lintcase.make_repo(self.dir, git=False, wiki=False)
 
-    def test_lint_lines_matches_lint(self):
-        # lint_lines는 거르지 않은 줄 전체이고, tally로 센 값이 lint와 같다(#62)
-        root, sha = lintcase.make_repo(tempfile.mkdtemp(dir=self.dir))
-        code, lines = lintcase.lint_lines(root, sha, notes=True)
-        _, text = lintcase._lint_in_process(root, sha, True)
-        self.assertEqual(["\t".join(l) for l in lines], text.splitlines())
-        for rules in (("SS-", "LINT-ERR"), ("DS-",), None):
-            self.assertEqual(lintcase.lint(root, sha, rules=rules, notes=True), (code, lintcase.tally(lines, rules)))
+        def boom(ctx):
+            raise ValueError("첫 줄\n둘째 줄")
+            yield  # noqa: unreachable
+
+        with mock.patch.object(lintpkg, "RULES", [boom, lintpkg.ss_layout.check]):
+            errs = [i for i in lintpkg.run(root, None) if i.rule == "LINT-ERR"]
+        self.assertEqual([(i.level, i.path) for i in errs], [(compat.ERROR, ".")])
+        self.assertIn("ValueError: 첫 줄", errs[0].message)
+        self.assertNotIn("둘째", errs[0].message)
+        self.assertIn("플러그인 저장소에 이슈를 연다", errs[0].message)
+
+
+class ConfigCodeTest(unittest.TestCase):
+    """설정 위반은 메시지 글이 아니라 코드로 고른다."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
+
+    def _findings(self, text):
+        (self.dir / compat.CONFIG_FILE).write_text(text, encoding="utf-8")
+        return compat.config_findings(self.dir)
+
+    def test_codes(self):
+        base = "apps:\n  a: {id_prefixes: [A]}\n"
+        self.assertEqual([f.code for f in self._findings("config_version: 2\n" + base)], [compat.CODE_VERSION])
+        self.assertEqual([f.code for f in self._findings("config_version: 1\napps: {}\n")], [compat.CODE_APPS])
+        legacy = self._findings("config_version: 1\n" + base + "wiki: {privacy_policy: true}\n")
+        self.assertEqual([(f.level, f.code) for f in legacy], [(compat.WARNING, compat.CODE_LEGACY)])
+        self.assertEqual([f.code for f in compat.config_findings(self.dir / "none")], [compat.CODE_READ])
+
+    def test_ss00_selects_by_code_not_text(self):
+        # 메시지가 "config_version"으로 시작하지 않아도, 앱 위반은 SS-00 버전 줄로 새지 않는다
+        root, _ = lintcase.make_repo(self.dir, {compat.CONFIG_FILE: "config_version: 9\napps:\n  sample: {id_prefixes: [A, H]}\n"},
+                                   git=False, wiki=False)
+        out = [i for i in lintpkg.run(root) if i.rule == "SS-00"]
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].message.startswith("config_version 9"))
 
 
 class CollectFilesTest(unittest.TestCase):
     """lint 파일 목록의 공개 함수. 다른 모듈은 비공개 _collect 대신 이것을 쓴다."""
-
-    def test_same_as_build_context(self):
-        root = Path(__file__).resolve().parent / "fixtures" / "screen-map"
-        self.assertEqual(core.collect_files(root), build_context(root, None).files)
 
     def test_non_git_root_walks(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "a.md").write_text("x", encoding="utf-8")
             Path(d, ".hidden").write_text("x", encoding="utf-8")
             self.assertEqual(core.collect_files(d), ["a.md"])
+
 
 if __name__ == "__main__":
     unittest.main()

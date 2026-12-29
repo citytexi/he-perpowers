@@ -1,6 +1,4 @@
 """개정 이력 항목 나누기와 미확정 사항 목록 (specdoc.history_items, open_items).
-
-실행: python3 -m unittest discover -s tests/screen-spec -p 'test_specdoc_history.py'
 """
 import sys
 import unittest

@@ -1,4 +1,4 @@
-"""지도 원본이 바뀌면 MAP_VERSION도 바뀌었는지 본다. 실행: python3 -m unittest discover -s tests/screen-spec
+"""지도 원본이 바뀌면 MAP_VERSION도 바뀌었는지 본다.
 
 test_renderer_version.py와 같은 구조다. map-versions.txt에 `<버전> <원본 해시>`를 쌓는다.
 """
@@ -49,18 +49,6 @@ def read_record():
 
 
 class MapVersionTest(unittest.TestCase):
-    def test_sources_exist(self):
-        for rel in map_sources():
-            self.assertTrue((PLUGIN / rel).is_file(), rel)
-        self.assertIn("scripts/screen_spec/map_cmd.py", map_sources())
-
-    def test_sources_cover_status_modules(self):
-        # 노드 상태(현행·정리 전)를 정하는 검증·스키마·옛 형식 변환도 지도 원본이다
-        for rel in ["scripts/screen_spec/model/__init__.py", "scripts/screen_spec/model/validate.py",
-                    "scripts/screen_spec/model/schema.py", "scripts/screen_spec/model/migrate.py",
-                    *[f"schema/{p.name}" for p in sorted((PLUGIN / "schema").glob("*.json"))]]:
-            self.assertIn(rel, map_sources())
-
     def test_record_is_current(self):
         digest = sources_sha256()
         rows = read_record()

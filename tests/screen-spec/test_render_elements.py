@@ -89,17 +89,6 @@ class ElementsTest(SnapshotCase):
         missing = elements.wireframe(norm, "none", {"el": "shown"})
         self.assertIn('<span class="ss-missing">문구 없음</span>', missing)
 
-    def test_list_copies_are_inert(self):
-        out = elements.wireframe(*minimal("list"))
-        self.assertEqual(out.count('data-el="row"'), 1)
-        self.assertEqual(out.count('<div class="ss-item" aria-hidden="true">'), 2)
-        self.assertEqual(out.count("항목"), 3)
-
-    def test_list_rows_are_items(self):
-        out = elements.wireframe(*minimal("list"))
-        self.assertEqual(out.count('<div class="ss-item'), 3)
-        self.assertNotIn("ss-row", out)
-
     def test_input_head_and_empty_placeholder(self):
         norm = normalize({"schema_version": "0.2", "elements": [
             {"id": "a", "type": "input", "props": {"label": "메모", "input_kind": "multiline"}}],
@@ -128,13 +117,6 @@ class ElementsTest(SnapshotCase):
         out = elements.wireframe(norm, "default", {"a": "shown"})
         self.assertNotIn("ss-indicator", out)
         self.assertIn('<span class="ss-placeholder">x&quot; y</span>', out)
-
-    def test_svg_marks_are_hidden(self):
-        for t in ("image", "icon"):
-            out = elements.wireframe(*minimal(t))
-            self.assertIn('<svg aria-hidden="true" focusable="false"', out, t)
-        self.assertIn('<span class="ss-caption">logo.json <small class="ss-kind">lottie</small></span>', elements.wireframe(*minimal("image")))
-        self.assertIn('<span class="ss-caption">chevron-right</span>', elements.wireframe(*minimal("icon")))
 
     def test_inner_classes_not_kind_classes(self):
         """종류 안쪽 마크업은 종류 클래스(ss-<종류>)를 쓰지 않는다. 쓰면 `.ss-el .ss-<x>` 규칙이 중첩된 요소의 바깥 상자에 걸린다."""

@@ -1,8 +1,6 @@
 """렌더 입력 수집(source)과 노출 계산(visibility) 테스트.
-
-실행: python3 -m unittest discover -s tests/screen-spec -p 'test_render_data.py' -v
 """
-import json
+import re
 import sys
 import tempfile
 import unittest
@@ -14,33 +12,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen
 
 import lintcase  # noqa: E402
 from lintcase import DOC2, FIXTURE02, M2, MODEL_DIR, STEM02, fixture02, with_v010  # noqa: E402
-from screen_spec import render  # noqa: E402
 from screen_spec.lint.core import build_context  # noqa: E402
 from screen_spec.model.normal import normalize  # noqa: E402
-from screen_spec.render import data, flow, panels, source, visibility  # noqa: E402
+from screen_spec.render import data, flow, source, visibility  # noqa: E402
 from screen_spec.yamlio import load_text  # noqa: E402
 
 V001 = MODEL_DIR + "A-001-스플래시-기획-v0.0.1.screen.yaml"
 M2_MODEL = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
 
 
-def drop_section(title):
-    """DOC2 fixture에서 `## <title>` 섹션을 뺀 (경로, 텍스트)."""
-    text = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
-    out, skip = [], False
-    for line in text.split("\n"):
-        if line.startswith("## "):
-            skip = line[3:].strip() == title
-        if not skip:
-            out.append(line)
-    assert len(out) < len(text.split("\n")), title
-    return DOC2, "\n".join(out)
+def without_sections(*titles):
+    """DOC2 fixture에서 `## <title>` 섹션들을 뺀 글."""
+    head, *sections = re.split(r"(?m)^(?=## )", (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8"))
+    kept = [s for s in sections if s.split("\n", 1)[0][3:].strip() not in titles]
+    assert len(kept) == len(sections) - len(titles), titles
+    return head + "".join(kept)
 
 
 def collect(edits, screen_ids=None, *, remove=None):
+    """edits를 얹은 예시에서 모은 입력. 입력은 git과 화면 지도를 보지 않으므로 둘 다 만들지 않는다."""
     tmp = tempfile.TemporaryDirectory()
     try:
-        root, _ = lintcase.make_repo(tmp.name, edits)
+        root, _ = lintcase.make_repo(tmp.name, edits, git=False, map=False)
         if remove:
             (Path(root) / remove).unlink()
         return source.collect(build_context(root, None), screen_ids)
@@ -49,13 +42,10 @@ def collect(edits, screen_ids=None, *, remove=None):
 
 
 class CollectTest(unittest.TestCase):
-    def test_constants(self):
-        self.assertEqual((render.RENDERER_VERSION, render.DEFAULT_FORMAT, sorted(render.BACKENDS)), ("0.18.0", "html-viewer", ["html-viewer"]))
-
     def test_collect_fixture_tree(self):
         col = collect(with_v010())
         self.assertEqual([i.model_rel for i in col.inputs], [V001, M2])
-        self.assertEqual((col.issues, col.failed, col.warnings), ([], [], []))
+        self.assertEqual((col.issues, col.failed, col.warnings), ([], [], []))   # 예시의 SS-20 경고는 모으지 않는다
         second = col.inputs[1]
         self.assertEqual(second.doc.history[-1].version, "v0.1.0")
         self.assertEqual(second.version, (0, 1, 0))
@@ -65,9 +55,6 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(second.doc_rel, DOC2)
         self.assertIsInstance(second.doc.open_items, list)
         self.assertEqual((col.inputs[0].parent_version, second.parent_version), (None, "v0.0.1"))
-
-    def test_only_model_rules_block(self):
-        self.assertEqual(collect(with_v010()).issues, [])   # 예시의 SS-20 경고는 모으지 않는다
 
     def test_invalid_model_skipped(self):
         path, text = fixture02("kind: offline", "kind: nope")
@@ -80,12 +67,15 @@ class CollectTest(unittest.TestCase):
     def test_missing_doc_warns(self):
         col = collect(with_v010(), remove=DOC2)
         self.assertEqual(col.warnings, [(DOC2, "기획 문서를 읽을 수 없어 이력과 미확정 사항을 비우고 그렸다: 파일이 없다")])
-        self.assertIsNone(col.inputs[1].doc.history)
-        self.assertIsNone(col.inputs[1].doc.open_items)
-        self.assertIsNone(col.inputs[1].doc_rel)
+        inp = col.inputs[1]
+        self.assertEqual((inp.doc.history, inp.doc.open_items, inp.doc_rel), (None, None, None))
+        d = data.panel_data(inp)
+        self.assertEqual(d["history"], {"rows": [], "error": "파일이 없다"})
+        self.assertIsNone(d["screen"]["counts"]["open"])
+        self.assertEqual(d["props"]["retry-button"]["history"], [])
 
     def test_missing_history_section_warns(self):
-        col = collect(with_v010(dict([drop_section("개정 이력")])))
+        col = collect(with_v010({DOC2: without_sections("개정 이력")}))
         self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 섹션을 읽을 수 없다")])
         doc = col.inputs[1].doc
         self.assertIsNone(doc.history)
@@ -93,23 +83,19 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(doc.error, "개정 이력 섹션을 읽을 수 없다")
 
     def test_missing_open_items_section_warns(self):
-        col = collect(with_v010(dict([drop_section("미확정 사항")])))
+        """미확정 사항만 못 읽으면 이력 행은 그대로, history.error는 None, 미확정 수는 알 수 없음(None)."""
+        col = collect(with_v010({DOC2: without_sections("미확정 사항")}))
         self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "미확정 사항 섹션을 읽을 수 없다")])
         doc = col.inputs[1].doc
-        self.assertEqual(doc.history[-1].version, "v0.1.0")
         self.assertIsNone(doc.open_items)
         self.assertEqual(doc.error, "미확정 사항 섹션을 읽을 수 없다")
-        self.assertIsNone(doc.history_error)
+        d = data.panel_data(col.inputs[1])
+        self.assertEqual([r["version"] for r in d["history"]["rows"]], ["v0.1.0", "v0.0.1"])
+        self.assertIsNone(d["history"]["error"])
+        self.assertIsNone(d["screen"]["counts"]["open"])
 
     def test_both_sections_missing_one_warning(self):
-        text = drop_section("개정 이력")[1]
-        lines, skip = [], False
-        for line in text.split("\n"):
-            if line.startswith("## "):
-                skip = line[3:].strip() == "미확정 사항"
-            if not skip:
-                lines.append(line)
-        col = collect(with_v010({DOC2: "\n".join(lines)}))
+        col = collect(with_v010({DOC2: without_sections("개정 이력", "미확정 사항")}))
         self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 섹션을 읽을 수 없다, 미확정 사항 섹션을 읽을 수 없다")])
 
     def test_bad_history_header_warns(self):
@@ -117,9 +103,9 @@ class CollectTest(unittest.TestCase):
         self.assertIn("| 버전 | 날짜 |", text)
         col = collect(with_v010({DOC2: text.replace("| 버전 | 날짜 |", "| 판 | 날짜 |", 1)}))
         self.assertEqual(col.warnings, [(DOC2, source.DOC_WARNING + "개정 이력 표의 헤더가 양식과 다르다")])
-        self.assertIsNone(col.inputs[1].doc.history)
-        self.assertIsInstance(col.inputs[1].doc.open_items, list)
-        self.assertEqual(col.inputs[1].doc.history_error, "개정 이력 표의 헤더가 양식과 다르다")
+        d = data.panel_data(col.inputs[1])
+        self.assertEqual(d["history"], {"rows": [], "error": "개정 이력 표의 헤더가 양식과 다르다"})
+        self.assertEqual(d["screen"]["counts"]["open"], 5)
 
     def test_invalid_config_warning(self):
         rel, text = lintcase.replace(lintcase.CFG, "  base_ref: origin/develop\n",
@@ -172,9 +158,6 @@ class TargetsTest(unittest.TestCase):
         targets = collect(lintcase.with_home(dict(with_v010(), **broken))).inputs[0].targets
         self.assertEqual(targets["H-001"], source.FlowTarget("홈", None))
 
-    def test_default_targets_empty(self):
-        self.assertEqual(source.ScreenInput.__dataclass_fields__["targets"].default_factory(), {})
-
 
 EXT = {"when": None, "kind": "external", "id": "external", "name": None}
 
@@ -188,10 +171,6 @@ class FlowDataTest(unittest.TestCase):
         self.assertEqual(fl["next"][0], {"when": "앱 버전이 지원 범위이고 로그인 토큰이 유효함", "kind": "missing", "id": "H-001",
                                          "name": None, "transition": "replace"})
         self.assertEqual([(r["id"], r["kind"]) for r in fl["next"]], [("H-001", "missing"), ("A-002", "missing")])
-
-    def test_next_screen_kind_when_target_renders(self):
-        row = data.panel_data(fixture_input(lintcase.with_home(with_v010())))["flow"]["next"][0]
-        self.assertEqual((row["kind"], row["id"], row["name"]), ("screen", "H-001", "홈"))
 
     def test_folder_without_renderable_version_is_missing_with_name(self):
         edits = lintcase.with_home(dict(with_v010(), **{lintcase.HOME_MODEL: "schema_version: [\n"}))
@@ -220,14 +199,6 @@ class FlowDataTest(unittest.TestCase):
         self.assertEqual(flow.flow_kind(unicodedata.normalize("NFD", "홈-1"), targets), "screen")
         self.assertEqual(flow.flow_kind("external", targets), "external")
         self.assertEqual(flow.flow_kind("Z-9", targets), "missing")
-
-    def test_kinds_table_keys(self):
-        from screen_spec.render import layer_icons
-        self.assertEqual(list(flow.FLOW_KINDS), ["screen", "missing", "external"])
-        self.assertEqual(flow.FLOW_KINDS["missing"].note, "기획 없음")
-        self.assertEqual([k.link for k in flow.FLOW_KINDS.values()], [True, False, False])
-        for kind in flow.FLOW_KINDS.values():
-            self.assertIn(kind.icon, layer_icons.ICONS)
 
 
 def el(eid, vis=None, kids=()):
@@ -287,20 +258,21 @@ def fixture_input(edits=None, remove=None):
 
 
 class PanelDataTest(unittest.TestCase):
-    def setUp(self):
-        self.d = data.panel_data(fixture_input())
+    @classmethod
+    def setUpClass(cls):
+        cls.d = data.panel_data(fixture_input())
 
     def test_top_keys(self):
         self.assertEqual(sorted(self.d), ["checks", "compare", "default_state", "flow", "history", "inspect", "layers",
                                           "props", "screen", "states", "visibility"])
         self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
         self.assertEqual(self.d["default_state"], "default")
+        self.assertEqual(self.d["visibility"]["offline"]["retry-button"], "shown")
 
     def test_checks_match_lint(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as tmp:
-            root, sha = lintcase.make_repo(tmp, {})
-            _, out = lintcase._lint_in_process(root, sha, notes=True)
+            root, _ = lintcase.make_repo(tmp, git=False, map=False)
+            _, out = lintcase._lint_in_process(root, None, notes=True)
         lint_set = set()
         for line in out.splitlines():
             parts = line.split("\t")
@@ -320,7 +292,6 @@ class PanelDataTest(unittest.TestCase):
 
     def test_checks_custom(self):
         self.assertEqual(self.d["checks"]["custom"], {"count": 0, "total": 3, "max_percent": 20})
-        self.assertEqual(self.d["checks"]["summary"]["failed"], 0)
 
     def test_checks_legacy_custom_no_ds08(self):
         # 0.1 모델의 type: custom은 lint와 같이 DS-08 항목을 만들지 않는다. 수는 checks.custom에 그대로 남는다
@@ -383,40 +354,6 @@ class PanelDataTest(unittest.TestCase):
         self.assertEqual(self.d["screen"]["title"], "스플래시")
         d = data.panel_data(fixture_input(with_v010(dict([fixture02("title: 스플래시", "title: 시작")]))))
         self.assertEqual((d["screen"]["name"], d["screen"]["title"]), ("스플래시", "시작"))
-
-    def test_visibility(self):
-        self.assertEqual(self.d["visibility"]["offline"]["retry-button"], "shown")
-
-    def test_no_doc(self):
-        d = data.panel_data(fixture_input(remove=DOC2))
-        self.assertEqual(d["history"], {"rows": [], "error": "파일이 없다"})
-        self.assertIsNone(d["screen"]["counts"]["open"])
-        self.assertEqual(d["props"]["retry-button"]["history"], [])
-
-    def test_only_open_items_missing(self):
-        """미확정 사항만 못 읽으면 이력 행은 그대로, history.error는 None, 미확정 수는 알 수 없음(None)."""
-        d = data.panel_data(fixture_input(with_v010(dict([drop_section("미확정 사항")]))))
-        self.assertEqual([r["version"] for r in d["history"]["rows"]], ["v0.1.0", "v0.0.1"])
-        self.assertIsNone(d["history"]["error"])
-        self.assertIsNone(d["screen"]["counts"]["open"])
-
-    def test_bad_history_header_keeps_open_items(self):
-        text = (FIXTURE02 / (STEM02 + ".md")).read_text(encoding="utf-8")
-        inp = fixture_input(with_v010({DOC2: text.replace("| 버전 | 날짜 |", "| 판 | 날짜 |", 1)}))
-        d = data.panel_data(inp)
-        self.assertEqual(d["history"], {"rows": [], "error": "개정 이력 표의 헤더가 양식과 다르다"})
-        self.assertEqual(d["screen"]["counts"]["open"], 5)
-        self.assertEqual(len(inp.doc.open_items), 5)
-
-    def test_panel_registry(self):
-        self.assertEqual([(p.id, p.slot, p.title) for p in panels.PANELS],
-                         [("inspect", "mode", "검사"), ("compare", "mode", "비교"), ("layers", "left", "레이어"), ("states", "left", "상태 전이"), ("checks", "left", "검사"),
-                          ("flow", "center-bottom", "흐름"), ("props", "right-tab", "속성"), ("history", "right-tab", "이력")])
-
-    def test_json_stable(self):
-        a = json.dumps(data.panel_data(fixture_input()), sort_keys=True, ensure_ascii=False)
-        b = json.dumps(data.panel_data(fixture_input()), sort_keys=True, ensure_ascii=False)
-        self.assertEqual(a, b)
 
 
 if __name__ == "__main__":

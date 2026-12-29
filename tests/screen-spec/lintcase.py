@@ -63,7 +63,9 @@ def _template_git():
         with open(base / ".git" / "config", "a", encoding="utf-8") as f:
             f.write("[user]\n\tname = tester\n\temail = tester@example.com\n"
                     "[core]\n\tprecomposeunicode = false\n\tquotePath = false\n"
-                    "[commit]\n\tgpgsign = false\n")
+                    "[commit]\n\tgpgsign = false\n"
+                    # 자동 정리가 뒤에서 .git을 고치지 않게 하고, 버릴 저장소라 디스크 동기화도 기다리지 않는다
+                    "[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[core]\n\tfsync = none\n")
         _git(base, "commit", "-q", "--allow-empty", "-m", "empty")
         sha = subprocess.run(["git", "-C", str(base), "rev-parse", "HEAD"], check=True,
                              capture_output=True, text=True, env=_ENV).stdout.strip()
@@ -101,13 +103,10 @@ def make_repo(tmp, edits=None, *, git=True, subdir=None, wiki=True, src=EXAMPLE,
             path.write_bytes(value)
         else:
             path.write_text(value, encoding="utf-8")
-    if git:
-        _git(root, "add", "-A")
     if map and (dest / "wiki").exists():
         _refresh_map(dest)
-        if git:
-            _git(root, "add", "-A")
     if git:
+        _git(root, "add", "-A")
         _git(root, "commit", "-q", "-m", "example")
     return root, first
 

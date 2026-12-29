@@ -1,5 +1,4 @@
-"""체크리스트 검사: 범주 순서·형식, ID가 지워지지 않는지."""
-import re
+"""체크리스트 검사: 범주 형식, ID가 지워지지 않는지."""
 import sys
 import unittest
 from pathlib import Path
@@ -12,9 +11,6 @@ from screen_spec import yamlio  # noqa: E402
 
 CHECKLIST = PLUGIN / "docs" / "checklist.yaml"
 IDS_FILE = HERE / "checklist-ids.txt"
-SPEC_IDS = ["data-loading", "timing", "assets", "error-offline", "empty", "permission", "dark-mode",
-            "size-orientation-font", "a11y", "back-reentry", "transition-stack", "deeplink-push",
-            "copy-i18n", "interruption", "input-during-loading", "keyboard"]
 
 
 def load():
@@ -26,14 +22,10 @@ def str_list(v):
 
 
 class ChecklistTest(unittest.TestCase):
-    def test_spec_categories_in_order(self):
-        data = load()
-        self.assertEqual(data["checklist_version"], 1)
-        self.assertEqual([c["id"] for c in data["categories"]][:16], SPEC_IDS)
-
     def test_category_shape(self):
-        seen = set()
-        for c in load()["categories"]:
+        data, seen = load(), set()
+        self.assertEqual(data["checklist_version"], 1)
+        for c in data["categories"]:
             keys = set(c)
             self.assertTrue({"id", "name", "hints", "record"} <= keys <= {"id", "name", "hints", "record", "retired"}, c)
             self.assertRegex(c["id"], r"^[a-z][a-z0-9-]*$")
@@ -52,16 +44,6 @@ class ChecklistTest(unittest.TestCase):
         self.assertEqual(len(listed), len(set(listed)))
         in_file = [c["id"] for c in load()["categories"]]
         self.assertEqual(set(listed), set(in_file))
-
-    def test_record_places_match_spec_table(self):
-        rec = {c["id"]: c["record"] for c in load()["categories"]}
-        self.assertEqual(rec["assets"], ["요소 `props`(asset, animation)"])
-        self.assertEqual(rec["copy-i18n"], ["요소 `props.text`·`i18n_key`·`max_length`"])
-
-    def test_example_hint_in_assets_and_timing(self):
-        by = {c["id"]: c for c in load()["categories"]}
-        self.assertTrue(any("로띠" in h for h in by["assets"]["hints"]))
-        self.assertTrue(any("3초" in h for h in by["timing"]["hints"]))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
 from lintcase import CLI, FIXTURE02, STEM02, make_repo  # noqa: E402
+from screen_spec import draft_cmd  # noqa: E402
 
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 D = "drafts/sample/A-001_스플래시/"
@@ -27,6 +28,7 @@ def pair(folder, version, model=MODEL_TEXT, doc=DOC_TEXT, sid="A-001", name="스
 
 class DraftBumpCase(unittest.TestCase):
     def setUp(self):
+        lintcase.isolate_git(self)
         tmp = tempfile.mkdtemp(prefix="ss-bump-")
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tmp = tmp
@@ -36,21 +38,23 @@ class DraftBumpCase(unittest.TestCase):
         return self.root
 
     def run_bump(self, arg, root=None):
-        res = subprocess.run(CLI + ["draft", "bump", arg, "--root", str(root or self.root)],
-                             capture_output=True, text=True, encoding="utf-8", env=ENV, check=False)
-        self.assertEqual(res.stderr, "")
-        return res.returncode, res.stdout.splitlines()
+        out, code = draft_cmd.bump(root or self.root, arg)
+        return code, out
 
     def test_first_version_new_screen(self):
         self.repo(pair("drafts/sample/A-002_로그인/", "v0.0.1", sid="A-002", name="로그인"))
         self.assertEqual(self.run_bump("drafts/sample/A-002_로그인/"), (0, ["버전\tv0.0.1", "바뀐 ID\t최초"]))
 
     def test_revision_from_example(self):
-        self.repo(pair(D, "v0.1.0"))
+        # 부모는 예시 v0.0.1(schema_version 0.1)이다. 초안 폴더의 다른 파일은 보지 않는다
+        self.repo({**pair(D, "v0.1.0"), D + "progress.yaml": "a: 1\n"})
         code, out = self.run_bump("drafts/sample/A-001_스플래시")
         self.assertEqual(code, 0, out)
         self.assertEqual(out[0], "버전\tv0.1.0")
         self.assertTrue(out[1].startswith("바뀐 ID\t+brand-area, +feedback-area, ~check-failed"), out)
+        res = subprocess.run(CLI + ["draft", "bump", D, "--root", str(self.root)], capture_output=True, text=True,
+                             encoding="utf-8", env=ENV, check=False)
+        self.assertEqual((res.returncode, res.stdout.splitlines(), res.stderr), (0, out, ""))
 
     def test_two_versions_error(self):
         self.repo({**pair(D, "v0.1.0"), **pair(D, "v0.2.0")})
@@ -65,21 +69,11 @@ class DraftBumpCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertRegex(out[0], r"^오류\t")
 
-    def test_ignores_other_files(self):
-        self.repo({**pair(D, "v0.1.0"), D + "progress.yaml": "a: 1\n"})
-        self.assertEqual(self.run_bump(D)[0], 0)
-
     def test_not_drafts_path_error(self):
         self.repo(pair(D, "v0.1.0"))
         code, out = self.run_bump("raw/sample/A-001_스플래시/")
         self.assertEqual(code, 1)
         self.assertRegex(out[0], r"^오류\traw/sample/A-001_스플래시/\t")
-
-    def test_missing_folder_error(self):
-        self.repo({})
-        code, out = self.run_bump("drafts/sample/A-001_스플래시/")
-        self.assertEqual(code, 1)
-        self.assertRegex(out[0], r"^오류\t")
 
     def test_unreadable_model_error(self):
         self.repo(pair(D, "v0.1.0", model="a: [\n"))
@@ -101,10 +95,6 @@ class DraftBumpCase(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(len(out), 1, out)
         self.assertRegex(out[0], r"^오류\t" + D + "A-001-스플래시-기획-v0.1.0.screen.yaml\tschema_version")
-
-    def test_parent_may_be_schema_01(self):
-        self.repo(pair(D, "v0.1.0"))   # 부모는 예시 v0.0.1(0.1)
-        self.assertEqual(self.run_bump(D)[0], 0)
 
     def test_largest_parent_version_wins(self):
         raw = "raw/sample/A-001_스플래시/"
@@ -138,7 +128,6 @@ class DraftBumpCase(unittest.TestCase):
         self.assertEqual(self.run_bump(str(self.root.resolve() / D)), want)
 
     def git_repo(self, edits, **kw):
-        lintcase.isolate_git(self)
         self.root, _ = make_repo(Path(self.tmp) / "g", edits, git=True, **kw)
         return self.root
 

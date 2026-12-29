@@ -1,27 +1,19 @@
 // 왼쪽 패널 배치(#94): 상태 전이·검사 섹션이 제 안에서 스크롤하고 제목이 남는지, 현재 상태가 보이게 옮겨지는지,
 // 낮은 창에서 끝까지 닿는지, 짧은 화면의 배치는 그대로인지
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { EPS, launch, open, rect } from "./harness.mjs";
+import { test } from "node:test";
+import { EPS, near, rect, withPage as onPage } from "./harness.mjs";
 
 const LAST = "step-16"; // states.html의 마지막 상태
 const STATES = "#ss-panel-states";
 const SCROLLS = ["auto", "scroll"];
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-// 페이지를 열고 테스트가 끝나면 context를 닫는다. 좁은 창이면 "패널" 버튼으로 패널을 연다
-async function withPage(name, opts, fn) {
-  const { page, errors } = await open(browser, name, opts);
-  try {
+// 좁은 창이면 "패널" 버튼으로 패널을 연 뒤 fn을 돌린다
+function withPage(name, opts, fn) {
+  return onPage(name, opts, async (page) => {
     if (opts.width < 1100 && opts.openPanels !== false) await page.click("#ss-panels");
     await fn(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await page.context().close();
-  }
+  });
 }
 
 // 왼쪽 패널과 섹션마다의 상자·스크롤 값
@@ -39,9 +31,6 @@ function measure(page) {
   });
 }
 
-function near(a, b, what) {
-  assert.ok(Math.abs(a - b) <= EPS, `${what}: ${a} vs ${b}`);
-}
 function inside(inner, outer, what) {
   assert.ok(inner.top >= outer.top - EPS && inner.bottom <= outer.bottom + EPS, `${what}: ${inner.top}..${inner.bottom} outside ${outer.top}..${outer.bottom}`);
 }

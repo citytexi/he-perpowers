@@ -1,9 +1,8 @@
-"""화면 지도 페이지 문자열 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k map_page"""
+"""화면 지도 페이지 문자열 테스트."""
 import datetime
 import sys
 import tempfile
 import unittest
-from dataclasses import replace
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -31,36 +30,32 @@ def fmap(nodes=(), edges=(), retired=(), unknown=(), alerts=()):
 
 
 class MapPageTest(unittest.TestCase):
-    def example(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        root, _ = lintcase.make_repo(tmp.name)
-        return flowmap.build(core.build_context(root, None))
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, _ = lintcase.make_repo(tmp, git=False)
+            cls.example = flowmap.build(core.build_context(root, None))   # 고칠 수 없는 값이라 함께 쓴다
 
     def test_example_body_snapshot(self):
         self.assertTrue(SNAPSHOT.is_file(), f"스냅숏이 없다: {SNAPSHOT}")
         # 스냅숏은 본문이 같으면 다시 만들지 않으므로 표식 줄은 비교하지 않는다
-        got = map_cmd.body(self.example(), ["sample"])
+        got = map_cmd.body(self.example, ["sample"])
         self.assertTrue(map_cmd.same_body(got, SNAPSHOT.read_text(encoding="utf-8")))
         self.assertTrue(got.startswith(f"<!-- screen-spec-map {map_cmd.MAP_VERSION} -->\n"))
 
-    def test_deterministic(self):
-        fm = self.example()
-        self.assertEqual(map_cmd.body(fm, ["sample"]), map_cmd.body(fm, ["sample"]))
-
     def test_updated_kept_when_body_same(self):
-        b = map_cmd.body(self.example(), ["sample"])
+        b = map_cmd.body(self.example, ["sample"])
         old = map_cmd.page(b, D1, None)
         self.assertIn("updated: 2026-11-01\n", old)
         self.assertEqual(map_cmd.page(b, D2, old), old)
 
     def test_updated_today_when_body_differs(self):
-        b = map_cmd.body(self.example(), ["sample"])
+        b = map_cmd.body(self.example, ["sample"])
         old = map_cmd.page(b + "\n", D1, None)
         self.assertIn("updated: 2026-11-30\n", map_cmd.page(b, D2, old))
 
     def test_bad_existing_updated(self):
-        b = map_cmd.body(self.example(), ["sample"])
+        b = map_cmd.body(self.example, ["sample"])
         for bad in ("updated: 어제", "updated: [", "tags: [screen-map]"):
             old = f"---\ntags: [screen-map]\n{bad}\n---\n{b}"
             self.assertIn("updated: 2026-11-30\n", map_cmd.page(b, D2, old), bad)
@@ -120,6 +115,11 @@ class MapPageTest(unittest.TestCase):
         self.assertNotIn("n_A_001[", h_block.split("### 흐름")[1])
         self.assertIn("n_H_001 -->|\"종료\"| ext", h_block)
         self.assertIn("- X-001 옛 (a)", out)
+        # 빠진 화면과 등록부에 없는 화면으로 가는 전이도 이름표가 있는 노드로 그린다
+        out = map_cmd.body(fmap([node("A-001")], [Edge("A-001", "X-001", ()), Edge("A-001", "Y-001", ())],
+                                retired=[("X-001", "옛", "a")]), ["a"])
+        self.assertIn('n_X_001["X-001 옛 · a"]', out)
+        self.assertIn('n_Y_001["Y-001"]', out)
         for cd in map_cmd.CLASS_DEFS:
             self.assertIn(cd, a_block)
 
@@ -129,12 +129,12 @@ class MapPageTest(unittest.TestCase):
         self.assertEqual(heads[:4], ["## z", "## q", "## b", "## m"])
 
     def test_links_outside_fence(self):
-        fm = self.example()
+        fm = self.example
         text = map_cmd.page(map_cmd.body(fm, ["sample"]), D2, None)
         self.assertTrue(any("[[A-001-스플래시-기획-v0.0.1]]" in ln for ln in wiki.visible_lines(text)))
 
     def test_split_roundtrip(self):
-        b = map_cmd.body(self.example(), ["sample"])
+        b = map_cmd.body(self.example, ["sample"])
         self.assertEqual(map_cmd.split(map_cmd.page(b, D2, None)), ({"tags": ["screen-map"], "updated": D2}, map_cmd.MAP_VERSION, b))
 
     def test_split_malformed(self):

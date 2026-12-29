@@ -1,4 +1,4 @@
-"""화면 지도 노드·간선 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k flowmap"""
+"""화면 지도 노드·간선 테스트."""
 import sys
 import tempfile
 import unittest
@@ -34,16 +34,18 @@ def with_next(block):
     return head + "next:\n" + block + tail
 
 
-class FlowmapCase(unittest.TestCase):
+class MapCase(unittest.TestCase):
     def build(self, edits=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root, _ = lintcase.make_repo(tmp.name, edits)
+        root, _ = lintcase.make_repo(tmp.name, edits, git=False, map=False)
         return flowmap.build(core.build_context(root, None))
 
     def edges(self, fm):
         return {(e.src, e.dst): e.labels for e in fm.edges}
 
+
+class FlowmapCase(MapCase):
     def test_example_nodes(self):
         fm = self.build()
         self.assertEqual([n.screen_id for n in fm.nodes], ["A-001", "A-002", "H-001"])
@@ -87,19 +89,13 @@ class FlowmapCase(unittest.TestCase):
         self.assertEqual([n.screen_id for n in fm.nodes], ["A-001", "A-002"])
         self.assertEqual(fm.retired, (("H-001", "홈", "sample"),))
 
-    def test_same_pair_merged(self):
-        fm = self.build({MODEL: with_next("  - when: 가\n    to: [H-001]\n  - when: 나\n    to: [A-002, H-001]\n")})
-        self.assertEqual(self.edges(fm)[("A-001", "H-001")], ("가", "나"))
-        self.assertEqual(self.edges(fm)[("A-001", "A-002")], ("나",))
+    def test_edges_merged_labelled_and_back_dropped(self):
+        # 같은 쌍은 한 간선으로 합치고, 이동 방식은 라벨에 붙이고, back은 간선을 만들지 않는다
+        fm = self.build({MODEL: with_next("  - when: 가\n    to: [H-001]\n    transition: push\n"
+                                          "  - when: 나\n    to: [back, A-002, H-001]\n  - when: 다\n    to: [back]\n")})
+        self.assertEqual({k: v for k, v in self.edges(fm).items() if k[0] != EXTERNAL},
+                         {("A-001", "H-001"): ("가 · push", "나"), ("A-001", "A-002"): ("나",)})
         self.assertEqual(len(fm.edges), 3)
-
-    def test_transition_in_label(self):
-        fm = self.build({MODEL: with_next("  - when: 가\n    to: [H-001]\n    transition: push\n")})
-        self.assertEqual(self.edges(fm)[("A-001", "H-001")], ("가 · push",))
-
-    def test_back_dropped(self):
-        fm = self.build({MODEL: with_next("  - when: 가\n    to: [back]\n  - when: 나\n    to: [back, H-001]\n")})
-        self.assertEqual([(e.src, e.dst) for e in fm.edges if e.src != EXTERNAL], [("A-001", "H-001")])
 
     def test_folder_app_differs_from_registry(self):
         fm = self.build({REG: read(REG).replace("A-001: {name: 스플래시, app: sample}",
@@ -165,7 +161,7 @@ def reg(*ids, other=(), retired=()):
                    f"{', retired: true' if sid in retired else ''}}}\n" for sid in ids)
 
 
-class AlertCase(FlowmapCase):
+class AlertCase(MapCase):
     def screens(self, specs, ids=None, extra=None, **kw):
         """specs: (ID, entry.from, next.to[, 앱]) 목록. 예시 화면은 지우고 다시 만든다."""
         edits = {MODEL: None, DOC: None, PAGE: None, "wiki/concepts/A-001-스플래시.md": None}
@@ -180,14 +176,6 @@ class AlertCase(FlowmapCase):
 
     def rel(self, sid, app="sample", ver="v0.0.1"):
         return f"raw/{app}/{sid}_{NAMES[sid]}/{sid}-{NAMES[sid]}-기획-{ver}.screen.yaml"
-
-    def test_alert_orphan(self):
-        fm = self.screens([("A-001", ["external"], ["A-002"]), ("A-002", ["A-001"], []), ("H-001", [], [])])
-        self.assertEqual(self.tuples(fm), [("SM-01", self.rel("H-001"), "고아", ORPHAN.format("H-001", "로"))])
-
-    def test_alert_orphan_external_start_excluded(self):
-        fm = self.screens([("A-001", ["external"], []), ("H-001", ["external"], [])])
-        self.assertEqual(self.tuples(fm), [])
 
     def test_alert_orphan_entry_only_counts_as_inbound(self):
         fm = self.screens([("A-001", ["external"], []), ("A-002", ["A-001"], [])])
@@ -228,17 +216,13 @@ class AlertCase(FlowmapCase):
         self.assertEqual(self.tuples(fm), [("SS-20", rel, "A-002: 빠진 화면을 가리킴", "A-002는 등록부에서 retired: true인 화면이다"),
                                            ("SS-20", rel, "H-001: 기획 없음", "H-001은 등록만 되고 raw/에 아직 없다")])
 
-    def test_alert_particles_follow_final_sound(self):
-        # 받침 있는 ID(A-003: 삼)는 으로·이·은, ㄹ 받침(A-001: 일)은 로·이, 받침 없는 ID(A-002: 이)는 로·가
+    def test_alert_orphan(self):
+        # 조사는 ID 끝소리를 따른다. 받침 있는 A-003(삼)은 으로, ㄹ 받침 H-001(일)은 로(test_alert_self_entry_only_is_orphan)
         fm = self.screens([("A-001", ["external"], ["A-002"]), ("A-002", [], []), ("A-003", [], [])])
         self.assertEqual(self.tuples(fm), [
             ("SM-02", self.rel("A-002"), "A-001 → A-002: 진입에 없음",
              "A-001의 다음 화면에 A-002가 있지만 A-002의 진입에 A-001이 없다"),
             ("SM-01", self.rel("A-003"), "고아", ORPHAN.format("A-003", "으로"))])
-        fm = self.screens([("A-001", ["external"], ["A-003", "H-001"]), ("A-003", ["A-001"], [])],
-                          ids=["A-001", "A-003", "H-001"], retired=("A-003",))
-        self.assertEqual([a.message for a in fm.alerts if a.rule == "SS-20"],
-                         ["A-003은 등록부에서 retired: true인 화면이다", "H-001은 등록만 되고 raw/에 아직 없다"])
 
     def test_alert_ss20_same_as_lint(self):
         """지도의 SS-20 알림은 현행 모델에 대한 lint SS-20과 같은 판정·메시지다(ss_model 한 곳에서 판정)."""
@@ -250,7 +234,7 @@ class AlertCase(FlowmapCase):
         for case in (None, edits):
             tmp = tempfile.TemporaryDirectory()
             self.addCleanup(tmp.cleanup)
-            root, _ = lintcase.make_repo(tmp.name, case)
+            root, _ = lintcase.make_repo(tmp.name, case, git=False, map=False)
             ctx = core.build_context(root, None)
             fm = flowmap.build(ctx)
             rels = {n.model_rel for n in fm.nodes if n.status == CURRENT}

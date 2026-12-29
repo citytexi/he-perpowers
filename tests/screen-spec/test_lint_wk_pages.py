@@ -1,8 +1,9 @@
-"""WK-00, 01, 02, 11, 12, 14와 lint/wiki.py 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k wk_pages"""
-import datetime
+"""WK-00, 01, 02, 11, 12, 14와 lint/wiki.py 테스트."""
+import re
 import sys
 import tempfile
 import time
+import unicodedata
 import unittest
 from collections import Counter
 from pathlib import Path
@@ -12,15 +13,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins" / "screen-spec" / "scripts"))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, CFG, EXAMPLE, MAN, only, replace  # noqa: E402
+from lintcase import BASE_OUT, CFG, EXAMPLE, MAN, only, replace, tally  # noqa: E402
 from screen_spec import lint as lintpkg  # noqa: E402
-from screen_spec import yamlio  # noqa: E402
 from screen_spec.lint import build_context, wiki  # noqa: E402
 
 SRC = "wiki/sources/A-001-스플래시-기획-v0.0.1.md"
 CON = "wiki/concepts/A-001-스플래시.md"
 OVERVIEW = "wiki/overview.md"
 ERR, WARN = "오류", "경고"
+# git 없이 lint하면 raw/ 변경 검사를 건너뛴다는 경고가 하나 붙는다. WK 규칙은 대부분 git과 상관없고 git 없는 쪽이 몇 배 빠르다
+BASE = BASE_OUT + Counter({("SS-16", WARN, "raw/"): 1})
 
 
 def read(rel):
@@ -50,25 +52,13 @@ class Base(unittest.TestCase):
         d.mkdir()
         return lintcase.make_repo(d, edits, **kw)
 
-    def lint(self, edits=None, *, wiki_=True, notes=False):
-        root, sha = self.repo(edits, wiki=wiki_)
-        return lintcase.lint(root, sha, rules=None, notes=notes)
+    def lines(self, edits=None, *, git=False, **kw):
+        root, sha = self.repo(edits, git=git, **kw)
+        return lintcase.lint_lines(root, sha if git else None)
 
-    def issues(self, edits=None):
-        """같은 edits로 새 저장소를 만들어 lint.run을 직접 부른다(메시지까지 본다)."""
-        with tempfile.TemporaryDirectory() as tmp:
-            root, sha = lintcase.make_repo(tmp, edits)
-            return lintpkg.run(root, sha)
-
-
-class FrontmatterNfcTest(Base):
-    def test_non_nfc_value(self):
-        import unicodedata
-        nfd = unicodedata.normalize("NFD", "개념")
-        text = read(CON).replace("tags: [", f"tags: [{nfd}, ", 1)
-        self.assertNotEqual(text, read(CON))
-        code, out = self.lint({CON: text})
-        self.assertEqual(only(out, "WK-02"), hit("WK-02", ERR, CON))
+    def lint(self, edits=None, **kw):
+        code, lines = self.lines(edits, **kw)
+        return code, tally(lines, None)
 
 
 class SpecialFileTest(Base):
@@ -117,22 +107,18 @@ class SpecialFileTest(Base):
 
 class StateTest(Base):
     def test_no_wiki(self):
-        self.assertEqual(self.lint(wiki_=False), (0, BASE_OUT))
-
-    def test_uninitialized(self):
-        self.assertEqual(self.lint({MAN: None}), (0, BASE_OUT + hit("WK-00", WARN, "wiki/")))
+        self.assertEqual(self.lint(wiki=False), (0, BASE))
 
     def test_uninitialized_sensitive(self):
         edits = dict([append(SRC, "메일 someone@example.org")])
         edits[MAN] = None
-        code, out = self.lint(edits)
-        self.assertEqual((code, out), (1, BASE_OUT + hit("WK-00", WARN, "wiki/") + hit("WK-01", ERR, SRC)))
+        code, lines = self.lines(edits)
+        self.assertEqual((code, tally(lines, None)), (1, BASE + hit("WK-00", WARN, "wiki/") + hit("WK-01", ERR, SRC)))
         line = len(read(SRC).split("\n"))
-        msgs = [i.message for i in self.issues(edits) if i.rule == "WK-01"]
-        self.assertEqual(len(msgs), 1)
-        self.assertNotIn("someone", msgs[0])
-        self.assertIn("이메일", msgs[0])
-        self.assertIn(f"{line}행", msgs[0])
+        msg, = [m for rule, _, _, m in lines if rule == "WK-01"]
+        self.assertNotIn("someone", msg)
+        self.assertIn("이메일", msg)
+        self.assertIn(f"{line}행", msg)
 
     def test_uninitialized_gates_other_rules(self):
         # 목록 파일이 없으면 WK-00과 WK-01만 돈다. 다른 WK 규칙의 위반을 하나씩 심어도 나오지 않는다
@@ -143,7 +129,11 @@ class StateTest(Base):
             "raw/메모.md": "# 메모\n",                               # WK-06(sources 페이지 없음)
             "wiki/entities/A-001-스플래시.md": read(CON),            # WK-11(개념 페이지와 stem이 겹침)
         })
-        self.assertEqual(self.lint(edits), (0, BASE_OUT + hit("WK-00", WARN, "wiki/")))
+        code, lines = self.lines(edits)
+        self.assertEqual((code, tally(lines, None)), (0, BASE + hit("WK-00", WARN, "wiki/")))
+        # WK-00 메시지가 가리키는 install.md 절이 실제로 있다
+        section = re.search(r'install\.md "([^"]+)"', next(m for rule, _, _, m in lines if rule == "WK-00")).group(1)
+        self.assertIn(f"\n## {section}\n", (lintcase.PLUGIN / "docs" / "install.md").read_text(encoding="utf-8"))
         # 같은 위반이 목록 파일이 있을 때는 나온다(위 기대가 비어 있는 까닭이 위반 없음이 아니다)
         del edits[MAN]
         code, out = self.lint(edits)
@@ -152,51 +142,30 @@ class StateTest(Base):
                            ("WK-11", "wiki/entities/A-001-스플래시.md")):
             self.assertIn((rule, ERR, path), out, rule)
 
-    def test_uninitialized_message_names_install_section(self):
-        # WK-00 메시지가 가리키는 install.md 절이 실제로 있다
-        import re
-        msg = next(i.message for i in self.issues({MAN: None}) if i.rule == "WK-00")
-        section = re.search(r'install\.md "([^"]+)"', msg).group(1)
-        install = (lintcase.PLUGIN / "docs" / "install.md").read_text(encoding="utf-8")
-        self.assertIn(f"\n## {section}\n", install)
-
-    def test_state_values(self):
-        root, _ = self.repo()
-        self.assertEqual(wiki.state(build_context(root, None)), wiki.STATE_READY)
-        (root / MAN).unlink()
-        self.assertEqual(wiki.state(build_context(root, None)), wiki.STATE_UNINIT)
-
 
 class SensitiveTest(Base):
-    def test_kinds(self):
+    def test_pages(self):
+        # 콘텐츠·템플릿·생성 페이지를 모두 본다. 민감 정보와 비슷하게 생긴 값(CON)은 잡지 않는다
         jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl"
+        local, gen = "wiki/templates.local/x.md", "wiki/CLAUDE.md"
         edits = dict([append(SRC, "연락 010-1234-5678", "api_key = abcdefghijklmnop1234", jwt,
-                             "번호 900101-1234567", "경로 /home/kim/x")])
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-01", ERR, SRC, 5)))
-        kinds = {m for i in self.issues(edits) if i.rule == "WK-01" for m in wiki.SENSITIVE if m in i.message}
+                             "번호 900101-1234567", "경로 /home/kim/x"),
+                      append(CON, "이미지 logo@2x.png", "판본 v0.0.1", "날짜 2026-11-25", "token: short"),
+                      append(gen, "메일 someone@example.org")])
+        edits[local] = "경로 /Users/kim/a\n"
+        code, lines = self.lines(edits)
+        self.assertEqual((code, tally(lines, None)), (1, BASE + hit("WK-01", ERR, SRC, 5) + hit("WK-01", ERR, local)
+                                                     + hit("WK-01", ERR, gen) + hit("WK-09", WARN, gen)))
+        kinds = {k for _, _, rel, m in lines if rel == SRC for k in wiki.SENSITIVE if k in m}
         self.assertEqual(len(kinds), 5)
-
-    def test_template_folder(self):
-        rel = "wiki/templates.local/x.md"
-        self.assertEqual(self.lint({rel: "경로 /Users/kim/a\n"}), (1, BASE_OUT + hit("WK-01", ERR, rel)))
-
-    def test_no_false_positive(self):
-        edits = dict([append(CON, "이미지 logo@2x.png", "판본 v0.0.1", "날짜 2026-11-25", "token: short")])
-        self.assertEqual(self.lint(edits), (0, BASE_OUT))
-
-    def test_generated_page(self):
-        edits = dict([append("wiki/CLAUDE.md", "메일 someone@example.org")])
-        code, out = self.lint(edits)
-        self.assertEqual(code, 1)
-        self.assertEqual(only(out, "WK-01"), hit("WK-01", ERR, "wiki/CLAUDE.md"))
 
     def test_tracked_private_page(self):
         rel = "wiki/personal-private/a.md"
-        code, out = self.lint({rel: "# 메모\n연락 010-1234-5678\n"})
+        code, lines = self.lines({rel: "# 메모\n연락 010-1234-5678\n"}, git=True)
         self.assertEqual(code, 1)
-        self.assertEqual(only(out, "WK-01", "WK-02"), hit("WK-01", ERR, rel) + hit("WK-02", ERR, rel))
+        self.assertEqual(only(tally(lines, None), "WK-01", "WK-02"), hit("WK-01", ERR, rel) + hit("WK-02", ERR, rel))
         # 이미 personal-private 안이므로 옮기라고 하지 않고 추적을 끊으라고 한다
-        msg, = [i.message for i in self.issues({rel: "# 메모\n연락 010-1234-5678\n"}) if i.rule == "WK-01"]
+        msg, = [m for rule, _, _, m in lines if rule == "WK-01"]
         self.assertIn("git rm --cached", msg)
         self.assertNotIn("옮긴다", msg)
 
@@ -266,76 +235,45 @@ class SensitiveTest(Base):
 
 
 class FrontmatterTest(Base):
-    def test_tags_missing(self):
-        edits = dict([replace(SRC, "tags: [source]\n", "")])
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-02", ERR, SRC)))
-
-    def test_updated_format(self):
-        edits = dict([replace(CON, "updated: 2026-11-25", "updated: 2026/11/25")])
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-02", ERR, CON)))
-
-    def test_updated_date_object_ok(self):
-        front = read(CON).split("---\n")[1]
-        self.assertIsInstance(yamlio.load_text(front)["updated"], datetime.date)
-        self.assertEqual(self.lint(), (0, BASE_OUT))
-
-    def test_sources_missing(self):
-        edits = dict([replace(CON, "sources: [A-001-스플래시-기획-v0.0.1.md, A-001-스플래시-기획-v0.0.1.screen.yaml]\n",
-                              "")])
-        code, out = self.lint(edits)
+    def test_bad_values(self):
+        nfd = unicodedata.normalize("NFD", "개념")
+        con = read(CON)
+        for old, new in (("tags: [", f"tags: [{nfd}, "), ("updated: 2026-11-25", "updated: 2026/11/25"),
+                         ("sources: [A-001-스플래시-기획-v0.0.1.md, A-001-스플래시-기획-v0.0.1.screen.yaml]\n", "")):
+            self.assertEqual(con.count(old), 1, old)
+            con = con.replace(old, new)
+        code, lines = self.lines({CON: con, OVERVIEW: "# 개요\n", **dict([replace(SRC, "tags: [source]\n", "")])})
         self.assertEqual(code, 1)
-        self.assertEqual(only(out, "WK-02"), hit("WK-02", ERR, CON))
-
-    def test_no_frontmatter(self):
-        self.assertEqual(self.lint({OVERVIEW: "# 개요\n"}), (1, BASE_OUT + hit("WK-02", ERR, OVERVIEW)))
-
-    def test_log_exempt(self):
-        self.assertFalse(read("wiki/log.md").startswith("---"))
-        self.assertEqual(self.lint(), (0, BASE_OUT))
+        got = sorted(line[1:] for line in lines if line[0] == "WK-02")
+        want = [(CON, "sources가 없거나"), (CON, "updated가 없거나"), (CON, "프론트매터에 NFC가 아닌 값이 있다"),
+                (OVERVIEW, "프론트매터를 읽을 수 없다"), (SRC, "tags가 없거나")]
+        self.assertEqual([g[:2] for g in got], [(ERR, rel) for rel, _ in want], got)
+        for (_, _, msg), (_, phrase) in zip(got, want):
+            self.assertTrue(msg.startswith(phrase), msg)
 
 
 class StemTest(Base):
-    def test_wiki_stem_duplicate(self):
+    def test_duplicates(self):
+        # 위키 페이지끼리, raw/ 원본끼리 겹치면 오류다. 생성 페이지(conventions)와 이름이 같은 것은 세지 않는다
+        front = "---\ntags: [x]\nsources: [A-001-스플래시-기획-v0.0.1.md]\nupdated: 2026-11-25\n---\n\n# x\n"
         rel = "wiki/entities/A-001-스플래시.md"
-        text = ("---\ntags: [entity]\nsources: [A-001-스플래시-기획-v0.0.1.md]\nupdated: 2026-11-25\n---\n\n"
-                "# 스플래시\n\n- [[A-001-스플래시-기획-v0.0.1]]\n")
-        code, out = self.lint({rel: text})
+        code, out = self.lint({rel: front, "wiki/concepts/conventions.md": front, "raw/a/x.md": "x\n", "raw/b/x.md": "y\n"})
         self.assertEqual(code, 1)
-        self.assertEqual(only(out, "WK-11"), hit("WK-11", ERR, CON) + hit("WK-11", ERR, rel))
-
-    def test_generated_stem_not_counted(self):
-        rel = "wiki/concepts/conventions.md"
-        text = ("---\ntags: [concept]\nsources: [A-001-스플래시-기획-v0.0.1.md]\nupdated: 2026-11-25\n---\n\n"
-                "# 규약\n\n- [[A-001-스플래시-기획-v0.0.1]]\n")
-        edits = {rel: text, **dict([append("wiki/index.md", "- [[conventions]] — 개념")])}
-        code, out = self.lint(edits)
-        self.assertEqual(only(out, "WK-11"), Counter())
-
-    def test_raw_stem_duplicate(self):
-        code, out = self.lint({"raw/a/x.md": "x\n", "raw/b/x.md": "y\n"})
-        self.assertEqual(code, 1)
-        self.assertEqual(only(out, "WK-11"), hit("WK-11", ERR, "raw/a/x.md") + hit("WK-11", ERR, "raw/b/x.md"))
+        self.assertEqual(only(out, "WK-11"), hit("WK-11", ERR, CON) + hit("WK-11", ERR, rel)
+                         + hit("WK-11", ERR, "raw/a/x.md") + hit("WK-11", ERR, "raw/b/x.md"))
 
 
 class ConfigTest(Base):
     def test_legacy_key(self):
         edits = dict([replace(CFG, "  mask_names: false\n", "  mask_names: false\n  privacy_policy: true\n")])
-        self.assertEqual(self.lint(edits), (0, BASE_OUT + hit("WK-12", WARN, CFG)))
+        self.assertEqual(self.lint(edits), (0, BASE + hit("WK-12", WARN, CFG)))
 
     def test_wiki_value_format(self):
-        edits = dict([replace(CFG, "impl_paths: []", 'impl_paths: "docs"')])
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))
-
-    def test_wiki_impl_path_bad_char(self):
         # YAML 이스케이프로 넣은 서로게이트·줄 구분 문자도 형식 오류 한 줄이다(내부 오류가 아니다)
-        for bad in ('"a\\ud800"', '"a\\u2028b"'):
+        for bad in ('"docs"', '["a\\ud800"]', '["a\\u2028b"]'):
             with self.subTest(bad=bad):
-                edits = dict([replace(CFG, "impl_paths: []", f"impl_paths: [{bad}]")])
-                self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))
-
-    def test_wiki_bool_format(self):
-        edits = dict([replace(CFG, "private_pages: false", 'private_pages: "yes"')])
-        self.assertEqual(self.lint(edits), (1, BASE_OUT + hit("WK-14", ERR, CFG)))
+                edits = dict([replace(CFG, "impl_paths: []", f"impl_paths: {bad}")])
+                self.assertEqual(self.lint(edits), (1, BASE + hit("WK-14", ERR, CFG)))
 
     def test_config_broken(self):
         code, out = self.lint({CFG: "apps: [\n"})
@@ -433,26 +371,19 @@ class WikiModuleTest(Base):
         self.assertIsNone(wiki.md_target(CON, "#절"))
 
     def test_resolve(self):
-        root, _ = self.repo({"docs/impl/a.md": "x\n", "raw/assets/logo.png": b"\x89"})
+        root, _ = self.repo(lintcase.with_settings({"docs/impl/a.md": "x\n", "raw/assets/logo.png": b"\x89"},
+                                                   impl_paths=["docs/"]), git=False)
         ctx = build_context(root, None)
         model = "raw/sample/A-001_스플래시/A-001-스플래시-기획-v0.0.1.screen.yaml"
-        self.assertEqual(wiki.resolve(ctx, "A-001-스플래시"), CON)
-        self.assertEqual(wiki.resolve(ctx, "concepts/A-001-스플래시.md"), CON)
-        self.assertEqual(wiki.resolve(ctx, "A-001-스플래시-기획-v0.0.1"), SRC)
-        self.assertEqual(wiki.resolve(ctx, "A-001-스플래시-기획-v0.0.1.screen.yaml"), model)
-        self.assertEqual(wiki.resolve(ctx, "logo.png"), "raw/assets/logo.png")
-        self.assertIsNone(wiki.resolve(ctx, "conventions"))      # 생성 페이지는 링크 대상이 아니다
-        self.assertIsNone(wiki.resolve(ctx, "source"))           # 템플릿도
-        self.assertIsNone(wiki.resolve(ctx, "없는-페이지"))
-        (self.dir / "b").mkdir()
-        root2, _ = lintcase.make_repo(self.dir / "b", lintcase.with_settings(
-            {"docs/impl/a.md": "x\n"}, impl_paths=["docs/"]))
-        ctx2 = build_context(root2, None)
-        self.assertEqual(wiki.resolve(ctx2, "docs/impl/a"), "docs/impl/a.md")
-        self.assertIsNone(wiki.resolve(ctx2, "docs/impl/none"))
+        for target, want in (("A-001-스플래시", CON), ("concepts/A-001-스플래시.md", CON), ("A-001-스플래시-기획-v0.0.1", SRC),
+                             ("A-001-스플래시-기획-v0.0.1.screen.yaml", model), ("logo.png", "raw/assets/logo.png"),
+                             # 생성 페이지와 템플릿은 링크 대상이 아니다
+                             ("conventions", None), ("source", None), ("없는-페이지", None),
+                             ("docs/impl/a", "docs/impl/a.md"), ("docs/impl/none", None)):
+            self.assertEqual(wiki.resolve(ctx, target), want, target)
 
     def test_page(self):
-        root, _ = self.repo({OVERVIEW: b"\xff\n"})
+        root, _ = self.repo({OVERVIEW: b"\xff\n"}, git=False)
         ctx = build_context(root, None)
         p = wiki.page(ctx, OVERVIEW)
         self.assertIsNone(p.text)

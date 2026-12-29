@@ -1,4 +1,4 @@
-"""렌더러 원본이 바뀌면 RENDERER_VERSION도 바뀌었는지 본다. 실행: python3 -m unittest discover -s tests/screen-spec
+"""렌더러 원본이 바뀌면 RENDERER_VERSION도 바뀌었는지 본다.
 
 생성 파일 버전을 지키는 test_generated_version.py와 같은 구조다. 렌더러 원본이 바뀌면 같은 RENDERER_VERSION으로
 다른 바이트가 나와, 배포 뒤 --check가 서로 다른 결과를 낸다. renderer-versions.txt에 `<버전> <원본 해시>`를 쌓는다.
@@ -51,11 +51,6 @@ def read_record():
 
 
 class RendererVersionTest(unittest.TestCase):
-    def test_sources_exist(self):
-        for rel in renderer_sources():
-            self.assertTrue((PLUGIN / rel).is_file(), rel)
-        self.assertIn("renderer/assets/viewer.js", renderer_sources())
-
     def test_record_is_current(self):
         digest = sources_sha256()
         rows = read_record()

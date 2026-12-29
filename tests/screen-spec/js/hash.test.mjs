@@ -43,3 +43,9 @@ test("compare prefix not encoded", async () => {
   await tick();
   assert.equal(window.location.hash, "#compare/default");
 });
+
+test("malformed percent encoding falls back to the default state", async () => {
+  const { window } = await open("inspect.html", { hash: "%E0%A4%A" });
+  await tick();
+  assert.equal(window.location.hash, "#default");
+});

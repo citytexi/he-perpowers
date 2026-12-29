@@ -1,4 +1,6 @@
-"""스킬 구조 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""스킬 문서가 가리키는 명령·파일·절·규칙 ID가 실제로 있는지 본다. 문장 자체는 검사하지 않는다."""
+import contextlib
+import io
 import re
 import sys
 import unittest
@@ -6,6 +8,10 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 PLUGIN = Path(__file__).resolve().parents[2] / "plugins" / "screen-spec"
+sys.path.insert(0, str(PLUGIN / "scripts"))
+from screen_spec import cli  # noqa: E402
+
+DOCS = PLUGIN / "docs"
 SKILLS = ("brainstorm", "ingest", "init", "lint", "query")
 
 # develop의 frontmatter. 스킬이 불리는 조건이 바뀌지 않았는지 비교하는 기준이다.
@@ -22,17 +28,30 @@ def skill_text(name: str) -> str:
     return (PLUGIN / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
 
 
-class SkillStructureTest(unittest.TestCase):
-    def test_purpose_is_first_section(self):
-        for name in SKILLS:
-            t = skill_text(name)
-            with self.subTest(skill=name):
-                self.assertEqual(re.findall(r"(?m)^## .+$", t)[0], "## 목적")
+def cli_help(words: tuple[str, ...]) -> str | None:
+    """하위 명령의 --help 글. 없는 명령이면 None."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        try:
+            cli.main([*words, "--help"])
+        except SystemExit as exc:
+            return out.getvalue() if exc.code == 0 else None
 
-    def test_no_shouting(self):
-        for name in SKILLS:
-            with self.subTest(skill=name):
-                self.assertNotRegex(skill_text(name), r"\b(MUST|CRITICAL|IMPORTANT)\b|반드시")
+
+class SkillStructureTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # 스킬 이름 -> SKILL.md와 옆 참고 파일을 이은 글
+        cls.texts = {n: "\n".join(p.read_text(encoding="utf-8") for p in sorted((PLUGIN / "skills" / n).glob("*.md")))
+                     for n in SKILLS}
+
+    def check_each(self, pattern, check):
+        """pattern에 걸린 (스킬, 찾은 것)마다 check(찾은 것)를 부른다. 하나도 없으면 실패한다."""
+        found = sorted({(n, m) for n, t in self.texts.items() for m in re.findall(pattern, t)})
+        self.assertTrue(found, pattern)
+        for name, hit in found:
+            with self.subTest(skill=name, hit=hit):
+                check(hit)
 
     def test_frontmatter_unchanged(self):
         for name in SKILLS:
@@ -40,6 +59,42 @@ class SkillStructureTest(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertIsNotNone(m)
                 self.assertEqual(m.group(0), FRONTMATTER[name])
+
+    def test_plugin_paths_exist(self):
+        self.check_each(r"\$\{CLAUDE_PLUGIN_ROOT\}/([\w./-]+)", lambda rel: self.assertTrue((PLUGIN / rel).is_file()))
+
+    def test_templates_exist(self):
+        self.check_each(r"`(synthesis-[a-z]+\.md)`",
+                        lambda name: self.assertTrue((PLUGIN / "templates" / "wiki" / name).is_file()))
+
+    def test_section_refs_exist(self):
+        def check(hit):
+            doc, title = hit
+            self.assertRegex((DOCS / doc).read_text(encoding="utf-8"), r"(?m)^#{2,4} " + re.escape(title) + "$")
+        self.check_each(r'`([a-z-]+\.md)` "([^"]+)"', check)
+
+    def test_skill_names_exist(self):
+        self.check_each(r"/screen-spec:([a-z]+)", lambda name: self.assertIn(name, SKILLS))
+
+    def test_commands_exist(self):
+        def check(hit):
+            words, rest = hit
+            text = cli_help(tuple(words.split()))
+            self.assertIsNotNone(text)
+            for option in re.findall(r"--[a-z-]+", rest):
+                self.assertIn(option, text)
+        self.check_each(r"(?m)(?:^\s*|`)screen-spec ((?:draft )?[a-z]+)([^`\n]*)", check)
+
+    def test_rule_ids_exist(self):
+        code = "\n".join(p.read_text(encoding="utf-8") for p in (PLUGIN / "scripts" / "screen_spec").rglob("*.py")
+                         if "_vendor" not in p.parts)
+        self.check_each(r"\b(?:SS|WK|SM|DS)-\d\d\b", lambda rule: self.assertIn(f'"{rule}"', code))
+
+    def test_wiki_writers_mention_wk01(self):
+        # 위키를 고치는 스킬은 민감 패턴(WK-01) 예외를 다룬다
+        for name in ("brainstorm", "ingest", "lint", "query"):
+            with self.subTest(skill=name):
+                self.assertIn("WK-01", self.texts[name])
 
 
 if __name__ == "__main__":

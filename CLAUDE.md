@@ -19,6 +19,15 @@
 
 예: 설정 키는 규칙 하나에 키 하나를 두고, 값이 필요한 규칙은 처음부터 목록으로 둔다. 여러 규칙을 묶은 키는 규칙이 늘 때 뜻이 바뀌어 기존 저장소의 lint 결과가 달라진다.
 
+## 테스트
+
+통과하면 짧게, 실패하면 실패한 것만 출력한다. 고치는 동안에는 관련 모듈만 돌리고, 끝에 전체를 한 번 돌린다.
+
+- Python: `python3 tests/screen-spec/run.py [모듈...]`
+- 뷰어 JS: `tests/screen-spec/js`에서 `npm test`. 실제 배치는 `tests/screen-spec/browser`에서 `npm test`.
+- 스킬 문서와 소스의 문장이 그대로 있는지 보는 테스트는 만들지 않는다. 코드·다른 파일과 맞아야 하는 값이나 실제 동작을 본다.
+- 저장소가 필요한 테스트는 `make_repo(git=False, map=False)`로 만들고, git이나 화면 지도를 보는 테스트만 켠다.
+
 ## 커밋
 
 - Conventional Commits 형식: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`.

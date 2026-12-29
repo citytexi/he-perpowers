@@ -1,7 +1,7 @@
 // 겹쳐 뜨는 요소(#93) 배치: 종류별 자리, 본문 배치가 그대로인지, 어두운 면, 클릭, 긴 내용과 긴 문구, 창 크기와 기기 보기
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
-import { EPS, launch, open } from "./harness.mjs";
+import { test } from "node:test";
+import { EPS, near, withPage as onPage } from "./harness.mjs";
 
 const BASE = 640; // 자리의 기준 높이(device-height)
 const GAP = 24; // xl
@@ -11,19 +11,7 @@ const STATES = ["default", ...Object.keys(KINDS)];
 const DEVICES = ["phone", "small", "tablet", "font200", "dark"];
 const CLICK = { timeout: 5000 };
 
-let browser;
-before(async () => { browser = await launch(); });
-after(async () => { await browser?.close(); });
-
-async function withPage(name, fn, opts = {}) {
-  const { page, errors } = await open(browser, name, { width: 1440, height: 900, ...opts });
-  try {
-    await fn(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    await page.context().close();
-  }
-}
+const withPage = (name, fn, opts = {}) => onPage(name, { width: 1440, height: 900, ...opts }, fn);
 
 // 상태마다 프레임과 그 안 요소의 상자. 프레임 안쪽(테두리 안) 왼쪽 위가 원점이고 확대 전 px이다.
 // els는 보이는 요소 전부(같은 ID가 여럿일 수 있어 배열), body는 그중 본문 요소, over는 보이는 겹침 요소, scrim은 어두운 면이다
@@ -53,9 +41,6 @@ function measure(page) {
   }, Object.values(KINDS));
 }
 
-function near(a, b, what) {
-  assert.ok(Math.abs(a - b) <= EPS, `${what}: ${a} vs ${b}`);
-}
 function sameBox(a, b, what) {
   for (const side of ["left", "top", "right", "bottom"]) { near(a[side], b[side], `${what} ${side}`); }
 }

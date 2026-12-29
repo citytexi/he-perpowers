@@ -1,8 +1,7 @@
-"""버전 단위·바뀐 ID 계산(model/changes) 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k model_changes"""
+"""버전 단위·바뀐 ID 계산(model/changes) 테스트."""
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -11,7 +10,6 @@ import lintcase  # noqa: E402,F401  (screen_spec 경로를 sys.path에 넣는다
 from lintcase import EXAMPLE, FIXTURE02, MODEL_DIR, STEM02  # noqa: E402
 from screen_spec import yamlio  # noqa: E402
 from screen_spec.model import changes, diff  # noqa: E402
-from screen_spec.model.normal import normalize  # noqa: E402
 
 V010_TEXT = (FIXTURE02 / (STEM02 + ".screen.yaml")).read_text(encoding="utf-8")
 V001_TEXT = (EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
@@ -38,23 +36,6 @@ class ChangesTest(unittest.TestCase):
         self.assertEqual(changes.changed_ids(self.v010, self.v001), [
             "+brand-area", "+feedback-area", "~check-failed", "~default", "~loading",
             "~logo", "~next", "~offline", "~retry-button", "~status-message"])
-
-    def test_flow_keys_and_sets(self):
-        n, pn = normalize(self.v010), normalize(self.v001)
-        self.assertEqual(changes.flow_keys(n, n), set())
-        added, removed, changed, in_cur, in_old = changes.sets(
-            {"elements": n.elements, "states": n.states}, {"elements": pn.elements, "states": pn.states})
-        self.assertEqual(added, in_cur - in_old)
-        self.assertEqual(removed, in_old - in_cur)
-
-    def test_flow_keys_catches_next(self):
-        # 예시 v0.0.1 -> fixture v0.1.0은 흐름 중 next만 바뀌었다(개정 이력 행의 ~next)
-        self.assertEqual(changes.flow_keys(normalize(self.v010), normalize(self.v001)), {"next"})
-
-    def test_compute_normalizes_once(self):
-        with mock.patch.object(changes, "normalize", wraps=changes.normalize) as spy:
-            changes.compute(self.v010, self.v001, (0, 0, 1))
-        self.assertEqual(spy.call_count, 2)   # 모델 하나에 한 번
 
     def test_next_version(self):
         nv = changes.next_version

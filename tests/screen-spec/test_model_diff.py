@@ -1,4 +1,4 @@
-"""화면 모델 비교 코어(구조 차이) 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k model_diff"""
+"""화면 모델 비교 코어(구조 차이) 테스트."""
 import sys
 import unittest
 from pathlib import Path
@@ -121,10 +121,6 @@ class StructureTest(unittest.TestCase):
         shared = el("s")
         r = cmp(m([shared, el("g", "container", [shared])]), m([el("s")]))
         self.assertEqual(r["format"], "screen-spec-diff")
-
-    def test_deterministic_bytes(self):
-        a, b = m([el("a"), el("b")]), m([el("b"), el("a"), el("c")])
-        self.assertEqual(diff.to_json(cmp(a, b)), diff.to_json(cmp(a, b)))
 
 
 def example_result():

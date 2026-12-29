@@ -1,7 +1,7 @@
 // 칸·행·패널 버튼: viewer.js를 jsdom에서 돌려 렌더 결과 HTML 위 동작을 본다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { open } from "./harness.mjs";
+import { nextHash, open } from "./harness.mjs";
 
 function row(document, name) {
   return document.querySelector('.ss-row[data-row="' + name + '"]');
@@ -61,4 +61,22 @@ test("handler errors after open fail the test", async () => {
   assert.throws(() => key("x"), /key boom/);
   window.matchMedia("(max-width: 1099px)").addEventListener("change", () => { throw new Error("narrow boom"); });
   assert.throws(() => setNarrow(true), /narrow boom/);
+});
+
+test("frame label moves the state and keeps the selection; blank frame selects the screen", async () => {
+  for (const hash of ["", "compare/default"]) {
+    const v = await open("inspect.html", { hash });
+    const cell = (id) => row(v.document, "after").querySelector(`.ss-cell[data-state="${id}"]`);
+    const look = () => [v.document.querySelector(".ss-layer.is-selected").getAttribute("data-el"),
+      row(v.document, "after").querySelector(".ss-cell.is-current").getAttribute("data-state")];
+    v.click(v.document.querySelector('.ss-layer[data-el="logo"]'));
+    let moved = nextHash(v.window);
+    v.click(cell("offline").querySelector(".ss-frame-label"));   // 이름표는 선택을 그대로 둔다(#74)
+    await moved;
+    assert.deepEqual(look(), ["logo", "offline"], hash);
+    moved = nextHash(v.window);
+    v.click(cell("loading").querySelector(".ss-frame"));
+    await moved;
+    assert.deepEqual(look(), [null, "loading"], hash);
+  }
 });

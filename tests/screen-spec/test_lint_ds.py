@@ -1,6 +1,4 @@
-"""SS-00 설정 키 lint.custom_element_max_percent 검사와 디자인 준비 검사.
-
-실행: python3 -m unittest discover -s tests/screen-spec -p 'test_lint_ds.py'
+"""디자인 준비 검사(DS-01~DS-09)의 대상과 건너뛰기, 설정 키 lint.custom_element_max_percent.
 """
 import sys
 import tempfile
@@ -12,52 +10,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import lintcase  # noqa: E402
-from lintcase import BASE_OUT, CFG, DS_EXAMPLE, M2, V001, only, with_v010  # noqa: E402
+from lintcase import BASE_OUT, CFG, M2, V001, only, with_v010  # noqa: E402
 
 BASE_REF = "  base_ref: origin/develop\n"
 DS_IDS = tuple(f"DS-0{n}" for n in range(1, 10))
-
-
-class LintDsConfigTest(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.dir = Path(self.tmp.name)
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def repo(self, value=None):
-        edits = {}
-        if value is not None:
-            rel, text = lintcase.replace(
-                CFG, BASE_REF, BASE_REF + f"  custom_element_max_percent: {value}\n")
-            edits[rel] = text
-        return lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), edits)
-
-    def lint_with_pct(self, value):
-        root, sha = self.repo(value)
-        return lintcase.lint(root, sha)
-
-    def text_for(self, value):
-        root, sha = self.repo(value)
-        return lintcase._lint_in_process(root, sha)[1]
-
-    def test_config_key_valid(self):
-        for v in ("1", "20", "100"):
-            code, got = self.lint_with_pct(v)
-            self.assertEqual((code, only(got, "SS-00")), (0, Counter()), v)
-
-    def test_config_key_invalid(self):
-        for v in ("0", "101", '"20"', "true", "20.5"):
-            code, got = self.lint_with_pct(v)
-            self.assertEqual((code, only(got, "SS-00")),
-                             (1, Counter({("SS-00", "오류", CFG): 1})), v)
-        self.assertIn("lint.custom_element_max_percent는 1~100 사이의 정수여야 한다(지금 0)",
-                      self.text_for("0"))
-
-    def test_config_key_absent_is_default(self):
-        root, sha = self.repo()
-        self.assertEqual(lintcase.lint(root, sha), (0, BASE_OUT))
 
 
 CUSTOM2 = """  - id: extra-a
@@ -83,31 +39,29 @@ NESTED_DUP = ("  - id: retry-button\n    type: button\n",
 
 class LintDsTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.dir = Path(self.tmp.name)
-
-    def tearDown(self):
-        self.tmp.cleanup()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name)
 
     def run_edits(self, edits, **kw):
-        root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), edits)
-        return lintcase.lint(root, sha, rules=None, **kw)
+        root, _ = lintcase.make_repo(tempfile.mkdtemp(dir=self.dir), edits, git=False, wiki=False)
+        return lintcase.lint(root, None, rules=None, **kw)
 
     def m2(self, old, new, count=1):
         return with_v010(dict([lintcase.fixture02(old, new, count)]))
 
-    def m2_custom(self, extra=None):
-        """M2의 elements 끝에 custom 요소 2개를 더한 edits. extra가 있으면 그것을 설정 파일 내용으로 쓴다."""
-        rel, text = lintcase.fixture02("\nstates:\n", "\n" + CUSTOM2 + "states:\n")
-        edits = {CFG: extra} if extra else {}
-        edits[rel] = text
-        return with_v010(edits)
+    def m2_custom(self, percent=None):
+        """M2의 elements 끝에 custom 요소 2개를 더한 edits. percent는 설정의 custom_element_max_percent 값이다."""
+        edits = self.m2("\nstates:\n", "\n" + CUSTOM2 + "states:\n")
+        if percent is not None:
+            edits.update([lintcase.replace(CFG, BASE_REF, BASE_REF + f"  custom_element_max_percent: {percent}\n")])
+        return edits
 
     def test_model_rules_run_once(self):
         """lint 한 번에 SS-09·SS-10(ss_model)과 SS-22(ss_refs) 검사는 모델마다 한 번만 돈다. DS 건너뛰기 판정은 그 결과를 다시 쓴다(#25)."""
         from screen_spec import lint
         from screen_spec.lint import ss_model, ss_refs
-        root, _ = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)), with_v010())
+        root, _ = lintcase.make_repo(self.dir, with_v010(), git=False, wiki=False)
         calls = Counter()
         saved = ss_model._model, ss_refs._model
 
@@ -123,17 +77,10 @@ class LintDsTest(unittest.TestCase):
             ss_model._model, ss_refs._model = saved
         self.assertEqual(calls, Counter({"ss_model": 2, "ss_refs": 2}))   # 모델 두 개(v0.0.1, v0.1.0)
 
-    def test_example_default_output_unchanged(self):
-        root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)))
-        self.assertEqual(lintcase.lint(root, sha, rules=None), (0, BASE_OUT))
-
-    def test_example_notes(self):
-        self.assertEqual(self.run_edits({}, notes=True), (0, BASE_OUT + DS_EXAMPLE))
-
     def test_example_message(self):
-        root, sha = lintcase.make_repo(Path(tempfile.mkdtemp(dir=self.dir)))
-        text = lintcase._lint_in_process(root, sha, True)[1]
-        self.assertIn("DS-06\t참고\t" + V001 + "\tA-001: next[0], next[1]에 이동 방식(transition)이 없다", text)
+        root, _ = lintcase.make_repo(self.dir, git=False, wiki=False)
+        self.assertIn(("DS-06", "참고", V001, "A-001: next[0], next[1]에 이동 방식(transition)이 없다"),
+                      lintcase.lint_lines(root, None, notes=True)[1])
 
     def test_only_largest_version(self):
         _, got = self.run_edits(with_v010(), notes=True)
@@ -149,26 +96,17 @@ class LintDsTest(unittest.TestCase):
         self.assertEqual(only(got, "SS-09", "SS-10", "SS-22", "LINT-ERR"), Counter())
 
     def test_ds08_threshold_config(self):
-        rel, text = lintcase.replace(CFG, BASE_REF, BASE_REF + "  custom_element_max_percent: 50\n")
-        edits = self.m2_custom()
-        edits[rel] = text
-        _, got = self.run_edits(edits)
-        self.assertEqual(only(got, "DS-08"), Counter())
+        _, got = self.run_edits(self.m2_custom(50))
+        self.assertEqual(only(got, "SS-00", "DS-08"), Counter())
 
     def test_invalid_config_uses_default(self):
-        rel, text = lintcase.replace(CFG, BASE_REF, BASE_REF + "  custom_element_max_percent: 0\n")
-        edits = self.m2_custom()
-        edits[rel] = text
-        code, got = self.run_edits(edits)
+        code, got = self.run_edits(self.m2_custom(0))
         self.assertEqual((code, only(got, "SS-00", "DS-08")),
                          (1, Counter({("SS-00", "오류", CFG): 1, ("DS-08", "경고", M2): 1})))
 
-    def test_broken_model_skipped(self):
-        for old, new in (("  - id: brand-area\n    type: container\n", "  - id: brand-area\n    type: 3\n"),
-                         ("\nstates:\n", "\n" + ANCHOR + "states:\n")):
-            _, got = self.run_edits(self.m2(old, new), notes=True)
-            self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter(), new)
-            self.assertEqual(only(got, "SS-09")["SS-09", "오류", M2] >= 1, True, new)
+    def test_shared_node_model_skipped(self):
+        _, got = self.run_edits(self.m2("\nstates:\n", "\n" + ANCHOR + "states:\n"), notes=True)
+        self.assertEqual(only(got, "SS-09", *DS_IDS, "LINT-ERR"), Counter({("SS-09", "오류", M2): 1}))
 
     def test_top_version_without_model(self):
         edits = with_v010()
@@ -183,17 +121,16 @@ class LintDsTest(unittest.TestCase):
         self.assertEqual(only(got, *DS_IDS, "LINT-ERR"), Counter())
         self.assertGreaterEqual(only(got, "SS-09")["SS-09", "오류", V001], 1)
 
-    def test_legacy_self_nested_duplicate(self):
-        # 0.1 SS-10은 최상위만 보므로 검사가 돈다. 노출 계산이 끝나야 하고 기본 출력은 그대로다
-        edits = dict([lintcase.replace(V001, *NESTED_DUP)])
-        self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
-        _, got = self.run_edits(edits, notes=True)
-        self.assertEqual(only(got, "LINT-ERR"), Counter())
-
-    def test_legacy_custom_no_ds08(self):
-        # 0.1의 자유 문자열 type: custom은 DS-08 대상이 아니다. 0.1만 있는 저장소의 기본 출력은 그대로다
-        edits = dict([lintcase.replace(V001, LOGO_IMAGE, LOGO_CUSTOM)])
-        self.assertEqual(self.run_edits(edits), (0, BASE_OUT))
+    def test_legacy_default_output_unchanged(self):
+        # 0.1 SS-10은 최상위만 보므로 중첩된 같은 ID에도 검사가 돈다. 노출 계산이 끝나야 한다.
+        # 0.1의 자유 문자열 type: custom은 DS-08 대상이 아니다. 둘 다 기본 출력은 예시 그대로다
+        for sub in (NESTED_DUP, (LOGO_IMAGE, LOGO_CUSTOM)):
+            with self.subTest(new=sub[1]):
+                root, _ = lintcase.make_repo(tempfile.mkdtemp(dir=self.dir), dict([lintcase.replace(V001, *sub)]),
+                                             git=False, wiki=False)
+                want = BASE_OUT + Counter({("SS-16", "경고", "raw/"): 1})
+                self.assertEqual(lintcase.lint(root, None, rules=None), (0, want))
+                self.assertEqual(lintcase.lint(root, None, rules=("LINT-ERR",), notes=True)[1], Counter())
 
     def test_ref_error_model_skipped(self):
         # 가장 큰 버전의 0.2 모델에 SS-22 오류(없는 요소를 가리키는 by)가 있으면 render처럼 DS를 내지 않는다

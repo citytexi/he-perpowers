@@ -639,7 +639,7 @@ python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint --root <대상 �
 ## 이 저장소에서 개발할 때
 
 ```bash
-python3 -m unittest discover -s tests/screen-spec
+python3 tests/screen-spec/run.py   # 모듈 이름을 주면 그것만 돌린다. 실패한 모듈의 출력만 나온다
 claude plugin validate .
 claude --plugin-dir plugins/screen-spec   # 설치 없이 작업 중인 플러그인을 불러온다
 ```

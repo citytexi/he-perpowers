@@ -1,6 +1,5 @@
-"""SS-21과 예시 전체 lint, CLI 사례 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k example"""
+"""SS-21과 예시 전체 lint 사례 테스트."""
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -30,29 +29,7 @@ class ExampleLint(unittest.TestCase):
             root, first = lintcase.make_repo(tmp)
             self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
 
-    def test_example_has_fresh_map(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root, first = lintcase.make_repo(tmp)
-            _code, out = lintcase.lint(root, first, rules=None, notes=True)
-        self.assertEqual([k for k in out if k[0].startswith("SM-")], [])
-
-    def test_make_repo_src(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            src = Path(tmp) / "src"
-            shutil.copytree(lintcase.EXAMPLE, src)
-            repo = Path(tmp) / "repo"
-            repo.mkdir()
-            root, first = lintcase.make_repo(repo, src=src)
-            self.assertEqual(lintcase.lint(root, first, rules=None), (0, BASE_OUT))
-
     def test_example_lint_notes(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root, first = lintcase.make_repo(tmp)
-            code, out = lintcase.lint(root, first, rules=None, notes=True)
-        # 예시의 WK-05 대상(SRC, CON)은 둘 다 인바운드가 둘 이상이고 impl_paths가 비어 있어 참고 줄이 없다
-        self.assertEqual((code, out), (0, BASE_OUT + lintcase.DS_EXAMPLE))
-
-    def test_example_lint_notes_weak(self):
         # 참고 줄이 --notes에서만 나오고 종료 코드에 세지 않는지 본다(WK-05 약연결)
         page = "wiki/concepts/약연결.md"
         idx = (lintcase.EXAMPLE / "wiki/index.md").read_text(encoding="utf-8")
@@ -88,33 +65,11 @@ class ExampleLint(unittest.TestCase):
                      for p in sorted((root / "wiki").rglob("*")) if p.is_file()}
             self.assertEqual(after, before)
 
-    def test_draft_left(self):
-        code, out = run({D + RAW_NAME: "x"})
-        self.assertEqual(code, 0)
-        self.assertEqual(out, BASE_OUT + Counter({("SS-21", "경고", D + RAW_NAME): 1}))
-
-    def test_draft_new_version_ok(self):
-        code, out = run({D + "A-001-스플래시-기획-v0.0.2.md": "x"})
-        self.assertEqual((code, out), (0, BASE_OUT))
-
-    def test_draft_unknown_app_ignored(self):
-        code, out = run({"drafts/other/A-001_스플래시/" + RAW_NAME: "x"})
-        self.assertEqual((code, out), (0, BASE_OUT))
-
-    def test_cli_matches_run(self):
-        from screen_spec import lint as lintpkg
-        name = "A-001-스플래시-기획-v0.0.1.screen.yaml"
-        bad = "raw/sample/A-001_스플래시/A-001-기획-v0.0.1.md"
-        edits = {D + RAW_NAME: "x", bad: "x"}
-        with tempfile.TemporaryDirectory() as tmp:
-            root, first = lintcase.make_repo(tmp, edits)
-            res = subprocess.run(lintcase.CLI + ["lint", "--root", str(root), "--base", first],
-                                 capture_output=True, text=True, encoding="utf-8", check=False)
-            expected = [lintpkg.format_issue(i) for i in lintpkg.run(root, first)]
-        levels = {line.split("\t")[1] for line in expected}
-        self.assertEqual(levels, {"오류", "경고"})
-        self.assertEqual(res.stdout.splitlines(), expected)
-        self.assertEqual(res.returncode, 1)
+    def test_drafts(self):
+        # 이미 raw/에 있는 버전의 초안만 알린다. 새 버전과 설정에 없는 앱은 조용하다
+        code, out = run({D + RAW_NAME: "x", D + "A-001-스플래시-기획-v0.0.2.md": "x",
+                         "drafts/other/A-001_스플래시/" + RAW_NAME: "x"})
+        self.assertEqual((code, out), (0, BASE_OUT + Counter({("SS-21", "경고", D + RAW_NAME): 1})))
 
 
 if __name__ == "__main__":

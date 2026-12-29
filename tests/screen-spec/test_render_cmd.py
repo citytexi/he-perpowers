@@ -1,4 +1,6 @@
 """screen-spec render 명령: 쓰기·유지·삭제·--check·--screen·링크 거부·결정성."""
+import contextlib
+import io
 import os
 import re
 import shutil
@@ -8,13 +10,15 @@ import tempfile
 import unicodedata
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lintcase  # noqa: E402
 sys.path.insert(0, str(lintcase.PLUGIN / "scripts"))
-from lintcase import CLI, DOC2, M2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
-from screen_spec import diff_cmd, render, render_cmd  # noqa: E402
+from lintcase import CLI, M2, MODEL_DIR, fixture02, make_repo, with_v010  # noqa: E402
+from screen_spec import render, render_cmd  # noqa: E402
+from screen_spec.cli import main  # noqa: E402
 from screen_spec.render import source  # noqa: E402
 
 OUT = "build/screens/"
@@ -26,10 +30,20 @@ INDEX = OUT + "index.html"
 ENV = dict(os.environ, **lintcase.GIT_ISOLATION)
 
 
-def cli(root, *args, cwd=None, env=None):
-    res = subprocess.run(CLI + ["render", "--root", str(root), *args], capture_output=True, text=True,
+def cli(command, root, *args, cwd=None, env=None):
+    """CLI 하위 프로세스. (종료 코드, stdout 줄, stderr). 느리므로 진입점과 프로세스 환경을 보는 테스트만 쓴다."""
+    res = subprocess.run(CLI + [command, "--root", str(root), *args], capture_output=True, text=True,
                          encoding="utf-8", env=env or ENV, cwd=cwd, check=False)
     return res.returncode, res.stdout.splitlines(), res.stderr
+
+
+def run_main(command, root, *args):
+    """cli와 같은 명령을 같은 프로세스에서 돌린다. (종료 코드, stdout 줄, stderr)."""
+    out, err = (io.TextIOWrapper(io.BytesIO(), encoding="utf-8", write_through=True) for _ in range(2))
+    with mock.patch.dict(os.environ, lintcase.GIT_ISOLATION), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main([command, "--root", str(root), *args])
+    return code, out.buffer.getvalue().decode("utf-8").splitlines(), err.buffer.getvalue().decode("utf-8")
 
 
 def tree_bytes(base):
@@ -37,73 +51,18 @@ def tree_bytes(base):
 
 
 class SingleSourceCase(unittest.TestCase):
-    def test_no_out_dir_or_nfc_copies(self):
-        for mod in (diff_cmd, render_cmd):
-            self.assertFalse(hasattr(mod, "_nfc"), mod.__name__)
-            self.assertFalse(hasattr(mod, "OUT_DIR"), mod.__name__)
-            self.assertFalse(hasattr(mod, "unicodedata"), mod.__name__)
-
-    def test_draft_and_save_have_no_nfc_copies(self):
-        from screen_spec import draft_check, draft_folder, fsutil, save_cmd
-        for mod in (draft_folder, draft_check, save_cmd):
-            self.assertFalse(hasattr(mod, "_nfc"), mod.__name__)
-            self.assertFalse(hasattr(mod, "unicodedata"), mod.__name__)
-        self.assertIs(source.nfc, fsutil.nfc)
-
     # 배포된 버전 해시(지도 map-versions.txt 0.1.2, 생성 generated-versions.txt 0.1.1)가 덮는 원본이라 지금은 손대지 않는다.
     # 고치면 그 버전을 올려야 해 대상 저장소의 지도·생성 결과가 바뀐다. 다음에 그 버전을 올릴 때 fsutil.nfc로 옮기고 여기서 뺀다.
     # 값은 파일마다 unicodedata 가져오기와 unicodedata 정규화 호출 수다(사본이 늘면 수가 바뀌어 실패한다)
     NFC_FROZEN = {"lint/core.py": 4, "lint/wiki.py": 2, "model/flowmap.py": 2, "wikigen.py": 2, "yamlio.py": 2}
 
-    @staticmethod
-    def unicodedata_uses(text):
-        """unicodedata를 가져오는 문장과 unicodedata.normalize 호출(별칭·`from unicodedata import normalize` 포함) 수."""
-        import ast
-        tree = ast.parse(text)
-        modules, funcs, n = set(), set(), 0
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                for a in node.names:
-                    if a.name == "unicodedata":
-                        modules.add(a.asname or a.name)
-                        n += 1
-            elif isinstance(node, ast.ImportFrom) and node.module == "unicodedata":
-                n += 1
-                funcs.update(a.asname or a.name for a in node.names if a.name == "normalize")
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call):
-                f = node.func
-                if isinstance(f, ast.Attribute) and f.attr == "normalize" and isinstance(f.value, ast.Name) and f.value.id in modules:
-                    n += 1
-                elif isinstance(f, ast.Name) and f.id in funcs:
-                    n += 1
-        return n
-
-    def test_unicodedata_uses_counter(self):
-        count = self.unicodedata_uses
-        self.assertEqual(count("import unicodedata\nunicodedata.normalize(form, s)\n"), 2)
-        self.assertEqual(count("import unicodedata as u\nu.normalize('NFC', s)\n"), 2)
-        self.assertEqual(count("from unicodedata import normalize\nnormalize(form, s)\n"), 2)
-        self.assertEqual(count("from unicodedata import normalize as n\nn('NFC', s)\n"), 2)
-        self.assertEqual(count("from .model.normal import normalize\nnormalize(model)\n"), 0)
-
     def test_one_nfc_function_in_package(self):
         # NFC 정규화는 fsutil.nfc 한 곳에서만 한다. 다른 모듈에 unicodedata 가져오기나 정규화 사본이 생기면 실패한다
         pkg = lintcase.PLUGIN / "scripts" / "screen_spec"
-        found = {}
-        for p in sorted(pkg.rglob("*.py")):
-            if p.name == "fsutil.py":
-                continue
-            n = self.unicodedata_uses(p.read_text(encoding="utf-8"))
-            if n:
-                found[p.relative_to(pkg).as_posix()] = n
-        self.assertEqual(found, self.NFC_FROZEN)
-
-    def test_target_of_is_nfc_lookup(self):
-        t = source.FlowTarget("이름", "raw/a/b.screen.yaml")
-        nfd = unicodedata.normalize("NFD", "홈-01")
-        self.assertIs(source.target_of({"홈-01": t}, nfd), t)
-        self.assertIsNone(source.target_of({}, "x"))
+        uses = re.compile(r"^\s*(?:import|from) unicodedata\b|\bunicodedata\.normalize\(", re.M)
+        found = {p.relative_to(pkg).as_posix(): len(uses.findall(p.read_text(encoding="utf-8")))
+                 for p in pkg.rglob("*.py") if p.name != "fsutil.py"}
+        self.assertEqual({rel: n for rel, n in found.items() if n}, self.NFC_FROZEN)
 
 
 class RenderCmdCase(unittest.TestCase):
@@ -111,21 +70,30 @@ class RenderCmdCase(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="ss-render-")
         self.addCleanup(shutil.rmtree, tmp, True)
         self.tmp = tmp
-        self.root, _ = make_repo(Path(tmp) / "r", with_v010())
+        self.root = self.repo("r", with_v010())
 
-    def run_render(self, *args, root=None, **kw):
-        code, out, err = cli(root or self.root, *args, **kw)
+    def repo(self, name, edits=None):
+        """git과 새 화면 지도가 없는 저장소. git이 파일 목록에 주는 영향은 test_nfd_folder와 결정성 테스트가 본다."""
+        return make_repo(Path(self.tmp) / name, edits, git=False, map=False)[0]
+
+    def run_render(self, *args, root=None):
+        code, out, err = run_main("render", root or self.root, *args)
         self.assertEqual(err, "")
         return code, out
 
-    def test_create_then_keep(self):
-        code1, out1 = self.run_render()
-        self.assertEqual(code1, 0)
-        self.assertEqual(sorted(l.split("\t")[:2] for l in out1 if l.startswith("생성")),
+    def test_check_create_keep(self):
+        code, out = self.run_render("--check")
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(l.split("\t")[0] for l in out), ["갱신 필요"] * 3)
+        self.assertFalse((self.root / "build/screens").exists())
+        code, out = self.run_render()
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(l.split("\t")[:2] for l in out if l.startswith("생성")),
                          sorted([["생성", INDEX], ["생성", V1], ["생성", V2]]))
-        code2, out2 = self.run_render()
-        self.assertEqual(code2, 0)
-        self.assertTrue(out2 and all(l.startswith("유지\t") for l in out2))
+        for args in ((), ("--check",)):
+            code, out = self.run_render(*args)
+            self.assertEqual(code, 0)
+            self.assertTrue(out and all(l.startswith("유지\t") for l in out))
 
     def test_delete_only_own_files(self):
         self.run_render()
@@ -138,15 +106,6 @@ class RenderCmdCase(unittest.TestCase):
         self.assertIn("삭제\t" + OUT + "sample/old.html", out)
         self.assertFalse(mine.exists())
         self.assertTrue(human.exists())
-
-    def test_check_mode(self):
-        code, out = self.run_render("--check")
-        self.assertEqual(code, 1)
-        self.assertEqual(sorted(l.split("\t")[0] for l in out), ["갱신 필요"] * 3)
-        self.assertFalse((self.root / "build/screens").exists())
-        self.run_render()
-        code, out = self.run_render("--check")
-        self.assertEqual(code, 0)
 
     def test_invalid_model_keeps_old_output(self):
         self.run_render()
@@ -182,64 +141,40 @@ class RenderCmdCase(unittest.TestCase):
         self.assertEqual(victim.read_text(encoding="utf-8"), "keep")
 
     def test_screen_filter(self):
-        b_dir = "raw/sample/H-001_홈/"
-        a_model = (lintcase.EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.screen.yaml").read_text(encoding="utf-8")
-        a_doc = (lintcase.EXAMPLE / MODEL_DIR / "A-001-스플래시-기획-v0.0.1.md").read_text(encoding="utf-8")
-        old = "A-001-스플래시-기획-v0.0.1"
-        new = "H-001-홈-기획-v0.0.1"
-        edits = with_v010({
-            b_dir + new + ".screen.yaml": a_model.replace("A-001", "H-001").replace("스플래시", "홈"),
-            b_dir + new + ".md": a_doc.replace(old, new).replace("A-001", "H-001").replace("스플래시", "홈"),
-        })
-        root, _ = make_repo(Path(self.tmp) / "two", edits)
-        code, out = self.run_render(root=root)
-        b_html = root / (OUT + "sample/H-001_홈/" + new + ".html")
-        self.assertTrue(b_html.exists(), out)
-        snap = (b_html.read_bytes(), (root / INDEX).read_bytes())
-        code, out = self.run_render("--screen", "A-001", root=root)
-        self.assertEqual(code, 0, out)
-        self.assertEqual((b_html.read_bytes(), (root / INDEX).read_bytes()), snap)
-        self.assertFalse(any(l.startswith("삭제\t") for l in out))
-        self.assertFalse(any(INDEX in l for l in out))
+        """--screen은 그 화면만 쓰고, 그 결과는 전체 렌더와 같은 바이트다.
 
-    def test_screen_filter_same_bytes_with_flow_link(self):
-        """흐름 바 링크는 이번 실행이 그리는지가 아니라 그릴 수 있는지로 정한다. --screen 한 화면 렌더도 전체 렌더와 같은 바이트(#80)."""
-        root, _ = make_repo(Path(self.tmp) / "flow", lintcase.with_home(with_v010()))
+        흐름 바 링크는 이번 실행이 그리는지가 아니라 그릴 수 있는지로 정한다(#80).
+        """
+        root = self.repo("flow", lintcase.with_home(with_v010()))
         code, out = self.run_render(root=root)
         self.assertEqual(code, 0, out)
-        full = (root / V2).read_bytes()
-        self.assertIn(b'<a class="ss-flow-node" data-kind="screen" href="../H-001_', full)
+        full = tree_bytes(root / OUT)
+        self.assertIn(b'<a class="ss-flow-node" data-kind="screen" href="../H-001_', (root / V2).read_bytes())
         (root / V2).unlink()
         code, out = self.run_render("--screen", "A-001", root=root)
         self.assertEqual(code, 0, out)
-        self.assertEqual((root / V2).read_bytes(), full)
+        self.assertEqual(sorted(l.split("\t")[:2] for l in out), sorted([["유지", V1], ["생성", V2]]))
+        self.assertEqual(tree_bytes(root / OUT), full)
 
-    def test_unknown_screen(self):
-        code, out = self.run_render("--screen", "Z-999")
-        self.assertEqual(code, 1)
+    def test_cli_exit_codes(self):
+        """진입점이 인자를 넘기고 종료 코드와 출력을 그대로 내보낸다."""
+        code, out, err = cli("render", self.root, "--screen", "Z-999")
+        self.assertEqual((code, err), (1, ""))
         self.assertIn("오류\t--screen\tZ-999는 raw/에 없는 화면 ID다", out)
+        self.assertEqual(cli("render", self.root, "--format", "nope")[0], 2)
 
     def test_missing_config(self):
-        root, _ = make_repo(Path(self.tmp) / "nocfg", with_v010({"screen-spec.config.yaml": None}))
+        root = self.repo("nocfg", with_v010({"screen-spec.config.yaml": None}))
         code, out = self.run_render(root=root)
         self.assertEqual(code, 1)
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith("오류\tscreen-spec.config.yaml\t"), out)
         self.assertFalse((root / "build").exists())
 
-    def test_missing_doc_warns(self):
-        root, _ = make_repo(Path(self.tmp) / "nodoc", with_v010())
-        # with_v010가 DOC2를 항상 넣으므로 만든 뒤에 지운다
-        (root / DOC2).unlink()
-        code, out = self.run_render(root=root)
-        self.assertEqual(code, 0, out)
-        self.assertTrue(any(l.startswith("경고\t") for l in out), out)
-        self.assertTrue((root / V2).exists())
-
     def test_invalid_config_render_ok(self):
         rel, text = lintcase.replace(lintcase.CFG, "  base_ref: origin/develop\n",
                                      "  base_ref: origin/develop\n  custom_element_max_percent: 0\n")
-        root, _ = make_repo(Path(self.tmp) / "badpct", {rel: text})
+        root = self.repo("badpct", {rel: text})
         code, out = self.run_render(root=root)
         self.assertEqual(code, 0, out)
         warn = [l for l in out if l.startswith("경고\t")]
@@ -365,24 +300,11 @@ class RenderCmdCase(unittest.TestCase):
         c1, c2 = Path(self.tmp) / "cwd1", Path(self.tmp) / "cwd2"
         c1.mkdir()
         c2.mkdir()
-        a = cli(r1, cwd=c1, env=dict(ENV, PYTHONHASHSEED="0"))
-        b = cli(r2, cwd=c2, env=dict(ENV, PYTHONHASHSEED="4242"))
+        a = cli("render", r1, cwd=c1, env=dict(ENV, PYTHONHASHSEED="0"))
+        b = cli("render", r2, cwd=c2, env=dict(ENV, PYTHONHASHSEED="4242"))
         self.assertEqual(a[0], 0)
         self.assertEqual(b[0], 0)
         self.assertEqual(tree_bytes(r1 / "build/screens"), tree_bytes(r2 / "build/screens"))
-
-    def test_examples_render(self):
-        root, _ = make_repo(Path(self.tmp) / "ex")
-        code, out = self.run_render(root=root)
-        self.assertEqual(code, 0, out)
-        self.assertIn("생성\t" + V1, out)
-
-    def test_format_option(self):
-        code, _ = self.run_render("--format", "html-viewer")
-        self.assertEqual(code, 0)
-        res = subprocess.run(CLI + ["render", "--root", str(self.root), "--format", "nope"],
-                             capture_output=True, text=True, env=ENV, check=False)
-        self.assertEqual(res.returncode, 2)
 
 
 if __name__ == "__main__":

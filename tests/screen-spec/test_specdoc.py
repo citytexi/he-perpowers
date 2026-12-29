@@ -1,4 +1,4 @@
-"""specdoc 해석 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k specdoc"""
+"""specdoc 해석 테스트."""
 import datetime
 import sys
 import unittest

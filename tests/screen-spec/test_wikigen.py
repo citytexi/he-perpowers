@@ -1,4 +1,4 @@
-"""위키 생성기 테스트. 실행: python3 -m unittest discover -s tests/screen-spec"""
+"""위키 생성기 테스트."""
 import sys
 import unicodedata
 import unittest
@@ -86,9 +86,6 @@ class GenerateTest(unittest.TestCase):
         b = wikigen.generate(wikigen.WikiSettings(("x/",), True, True))
         self.assertEqual({k for k in a if a[k] != b[k]}, set(wikigen.CONFIG_DEPENDENT))
 
-    def test_retired(self):
-        self.assertEqual(wikigen.retired(), [])
-
     @staticmethod
     def retired_problems(entries):
         """은퇴 목록 항목 중 sync가 지우면 안 되는 것: (항목, 이유) 목록."""
@@ -129,25 +126,11 @@ class GenerateTest(unittest.TestCase):
                         self.assertEqual(wiki.sensitive_hits(data.decode("utf-8")), [])
 
 
-RULES_HEADINGS = ["디렉터리 구조", "공통 규칙", "근거 우선순위", "판본 상태 작업", "페이지 생성 기준", "파일명",
-                  "ingest", "query", "lint", "페이지 템플릿 공통 규약", "open-questions", "이미지", "확장성 경로",
-                  "index와 log"]
 TEMPLATE_KIND = {"source.md": "source", "concept.md": "concept", "entity.md": "entity",
                  "synthesis-analysis.md": "synthesis", "synthesis-lint.md": "synthesis", "screen.md": "concept"}
 CONV_HEADINGS = ["1. 계층과 신뢰도", "2. 판본 상태", "3. 미결 상태", "4. 상충 마커", "5. 동음이의",
                  "6. 링크와 의존 방향", "7. 검증", "8. 개인정보"]
 LINT_CMD = "python3 <체크아웃>/plugins/screen-spec/bin/screen-spec lint --root"
-
-
-def _headings(text):
-    """코드 펜스 밖의 `## ` 제목 줄을 차례로 돌려준다."""
-    out, fence = [], False
-    for line in text.split("\n"):
-        if line.startswith("```"):
-            fence = not fence
-        elif not fence and line.startswith("## "):
-            out.append(line[3:].strip())
-    return out
 
 
 def _frontmatter(text):
@@ -159,10 +142,6 @@ def _frontmatter(text):
 
 
 class ContentTest(unittest.TestCase):
-    def test_rules_headings(self):
-        text = (PLUGIN / "docs" / "wiki-rules.md").read_text(encoding="utf-8")
-        self.assertEqual(_headings(text), RULES_HEADINGS)
-
     def test_conventions_variants(self):
         base = wikigen.generate(wikigen.WikiSettings())["wiki/conventions.md"].decode("utf-8")
         self.assertIn("이 저장소는 구현 문서 경로를 지정하지 않았다", base)
@@ -175,9 +154,8 @@ class ContentTest(unittest.TestCase):
         for text in (base, full):
             for needle in ("conventions.local.md", "screen-spec sync", LINT_CMD):
                 self.assertIn(needle, text)
-        self.assertEqual(_headings(base), CONV_HEADINGS)
-        for text in (base, full):
-            self.assertNotIn("Task 3", text)
+        # 템플릿과 이미 설치된 저장소의 사람 파일(conventions.local.md 등)이 `conventions.md §5`처럼 번호로 가리킨다
+        self.assertEqual([line[3:] for line in base.split("\n") if line.startswith("## ")], CONV_HEADINGS)
 
     def test_conventions_mixed_privacy(self):
         for flags in ((False, True), (True, False)):
@@ -194,11 +172,6 @@ class ContentTest(unittest.TestCase):
         row = next(line for line in text.split("\n") if line.startswith("| `partial` |"))
         self.assertIn("**현행 정본**", row)
         self.assertIn("🔁", row)
-
-    def test_claude_md(self):
-        text = wikigen.generate(wikigen.WikiSettings())["wiki/CLAUDE.md"].decode("utf-8")
-        for needle in ("/screen-spec:", "conventions.md", "conventions.local.md", "screen-spec sync"):
-            self.assertIn(needle, text)
 
     def test_templates(self):
         folder = PLUGIN / "templates" / "wiki"

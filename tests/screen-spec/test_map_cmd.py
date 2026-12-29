@@ -1,4 +1,4 @@
-"""screen-spec map 명령 테스트. 실행: python3 -m unittest discover -s tests/screen-spec -k map_cmd"""
+"""screen-spec map 명령 테스트."""
 import datetime
 import os
 import subprocess
@@ -24,10 +24,10 @@ def kinds(lines):
 
 
 class MapCmdTest(unittest.TestCase):
-    def repo(self, **kw):
+    def repo(self, git=False, **kw):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root, _ = lintcase.make_repo(tmp.name, **kw)
+        root, _ = lintcase.make_repo(tmp.name, git=git, **kw)
         return Path(root)
 
     def test_create_then_keep(self):
@@ -38,15 +38,6 @@ class MapCmdTest(unittest.TestCase):
         lines, code = map_cmd.run(root, False, D2)
         self.assertEqual((lines, code), ([f"유지\t{map_cmd.MAP_REL}"], 0))
         self.assertEqual((root / map_cmd.MAP_REL).read_bytes(), first)
-
-    def test_update(self):
-        root = self.repo()
-        map_cmd.run(root, False, D1)
-        path = root / map_cmd.MAP_REL
-        path.write_text(path.read_text(encoding="utf-8") + "\n손 편집\n", encoding="utf-8")
-        lines, code = map_cmd.run(root, False, D2)
-        self.assertEqual((lines, code), ([f"갱신\t{map_cmd.MAP_REL}"], 0))
-        self.assertNotIn("손 편집", path.read_text(encoding="utf-8"))
 
     def test_check_reports_needed(self):
         root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
@@ -101,23 +92,13 @@ class MapCmdTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(lines, ["오류\tscreen-ids.yaml\t등록부를 읽을 수 없어 지도를 만들지 않았다"])
 
-    def test_exception_keeps_old(self):
+    def test_exception_is_one_line_and_keeps_old(self):
+        """설정·위키 상태를 읽거나 지도를 만들다 난 예외는 traceback 대신 오류 한 줄, 종료 코드 1이다. 기존 지도는 그대로다."""
         root = self.repo()
         map_cmd.run(root, False, D1)
         path = root / map_cmd.MAP_REL
         old = path.read_bytes()
-        with mock.patch.object(flowmap, "build", side_effect=RuntimeError("boom\n둘째 줄")):
-            lines, code = map_cmd.run(root, False, D2)
-        self.assertEqual((lines, code), ([f"오류\t{map_cmd.MAP_REL}\tRuntimeError: boom"], 1))
-        self.assertEqual(path.read_bytes(), old)
-
-    def test_exception_before_build_is_one_line(self):
-        """설정·위키 상태를 읽다 난 예외도 traceback 대신 오류 한 줄, 종료 코드 1이다. 기존 지도는 그대로다."""
-        root = self.repo()
-        map_cmd.run(root, False, D1)
-        path = root / map_cmd.MAP_REL
-        old = path.read_bytes()
-        for target, name in ((map_cmd, "build_context"), (map_cmd.wiki, "state")):
+        for target, name in ((map_cmd, "build_context"), (map_cmd.wiki, "state"), (flowmap, "build")):
             with self.subTest(name), mock.patch.object(target, name, side_effect=RuntimeError("boom\n둘째 줄")):
                 lines, code = map_cmd.run(root, False, D2)
                 self.assertEqual((lines, code), ([f"오류\t{map_cmd.MAP_REL}\tRuntimeError: boom"], 1))
@@ -179,7 +160,7 @@ class MapCmdTest(unittest.TestCase):
         self.assertNotIn("손 편집", path.read_text(encoding="utf-8"))
 
     def test_cli_map(self):
-        root = self.repo(edits={map_cmd.MAP_REL: None}, map=False)
+        root = self.repo(git=True, edits={map_cmd.MAP_REL: None}, map=False)
         res = subprocess.run(lintcase.CLI + ["map", "--root", str(root)], capture_output=True, text=True,
                              encoding="utf-8", env=dict(os.environ, **lintcase.GIT_ISOLATION))
         self.assertEqual(res.stderr, "")
