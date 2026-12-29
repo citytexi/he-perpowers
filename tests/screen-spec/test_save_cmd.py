@@ -25,7 +25,7 @@ RAW_DIR = "raw/sample/A-001_스플래시/"
 PARENT_SOURCE = "wiki/sources/A-001-스플래시-기획-v0.0.1.md"
 H_RAW = "raw/shop/H-001_홈/"
 REAL_UNLINK = os.unlink
-LINT_IDS = ("SS-", "WK-", "SM-", "DS-")
+LINT_IDS = ("SS-", "WK-", "SM-", "DS-", "DC-")
 
 
 def nth_fails(n, exc):

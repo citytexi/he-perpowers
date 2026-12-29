@@ -8,7 +8,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from . import fsutil, levels, lint, outfile, yamlio
+from . import draft_na, fsutil, levels, lint, outfile, yamlio
 from .model import flowmap
 from .draft_folder import (DRAFTS, RAW, DraftError, _entries, _error, _saved,
                            _schema_error, ensure_dir, listed_files, load_draft, parent_of, real)
@@ -168,7 +168,7 @@ def _root_relative(root, filename):
 
 
 def check(root, arg):
-    """(출력 줄, 종료 코드). 초안 한 쌍과 등록부의 lint 줄, 초안 화면이 관련된 SM-02 줄."""
+    """(출력 줄, 종료 코드). 초안 한 쌍과 등록부의 lint 줄, 초안 화면이 관련된 SM-02 줄, na 범주의 DC 줄."""
     try:
         draft = load_draft(root, arg)
     except DraftError as exc:
@@ -185,7 +185,7 @@ def check(root, arg):
                 return _error(draft.model_rel, message)
         files = listed_files(root)
         _saved(root, draft, files)
-        parent_of(root, draft, files)
+        _parent, parent_rel = parent_of(root, draft, files)
     except DraftError as exc:
         return _error(exc.rel, exc.args[0])
     # 초안 한 쌍과 그 상위 폴더(raw/, raw/<앱>/, 화면 폴더) 경로의 줄은 초안 탓일 수 있으므로 drafts 경로로 낸다.
@@ -215,5 +215,8 @@ def check(root, arg):
         if _involves(alert, draft.screen_id):
             issue = flowmap.to_issue(alert)
             out.append(dataclasses.replace(issue, path=remap.get(fsutil.nfc(issue.path), issue.path)))
+    # progress.yaml은 사본에 없고 lint도 보지 않으므로 실제 트리에서 따로 본다
+    parent_md = parent_rel[:-len(MODEL_SUFFIX)] + ".md" if parent_rel else None
+    out.extend(draft_na.check(root, draft, parent_md))
     out = sorted(dict.fromkeys(out), key=lint.sort_key)
     return [lint.format_issue(i) for i in out], 1 if any(i.level == levels.ERROR for i in out) else 0
