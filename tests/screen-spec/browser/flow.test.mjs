@@ -102,7 +102,11 @@ for (const height of [350, 500, 700]) {
 
 test("a clipped condition is shown whole when focused", async () => {
   await withPage({ width: 1100, height: 800 }, async (page) => {
-    const when = page.locator('.ss-flow-when[tabindex="0"]').first();
+    // 글꼴마다 글자 폭이 달라, 어디서나 잘리도록 문구를 늘리고 창 크기를 바꿔 다시 재게 한다
+    const when = page.locator(".ss-flow-when").first();
+    await when.evaluate((el) => { el.textContent = "아주 긴 조건 문구 ".repeat(60); el.removeAttribute("tabindex"); });
+    await page.setViewportSize({ width: 1120, height: 800 });
+    await page.waitForFunction(() => document.querySelector(".ss-flow-when").hasAttribute("tabindex"));
     const hidden = () => when.evaluate((el) => el.scrollHeight - el.clientHeight);
     assert.ok(await hidden() > EPS, "the long condition is not clipped");
     await when.focus();
